@@ -4,6 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
+use memos_desktop::core::breadcrumbs;
 use memos_desktop::core::db::{DbError, ReadOnlyStore};
 use memos_desktop::core::model::{GraphMode, QueryFilter};
 use memos_desktop::telemetry::{
@@ -230,6 +231,105 @@ fn local_crash_report_works_offline_and_strips_sensitive_data() {
     );
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn crash_report_carries_context_breadcrumbs_and_a_scrubbed_log_tail() {
+    let _cleanup = GuardCleanup::acquire();
+    let dir = temp_dir("crash-context");
+    let canary = "LOG_TAIL_MEMORY_CANARY_777";
+    register_sensitive_text(canary);
+    // A log line that (wrongly) contains memory text must be scrubbed on the
+    // way into the report.
+    fs::write(
+        dir.join("memos-desktop.log"),
+        format!("INFO first line\nWARN something about {canary} happened\nINFO last line\n"),
+    )
+    .unwrap();
+    breadcrumbs::warn("store", "slow read", &[("ms", 512)]);
+
+    let path = write_local_crash_report(&dir, "ctx-install", "boom", None, "0: frame")
+        .expect("write report");
+    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(
+        name.starts_with("crash-") && name.ends_with(&format!("-{}.txt", std::process::id())),
+        "{name}"
+    );
+    let contents = fs::read_to_string(&path).unwrap();
+    for needle in [
+        "thread: ",
+        "uptime_s: ",
+        "pid: ",
+        "sqlite_version: ",
+        "recent events",
+        "slow read  ms=512",
+        "log tail (scrubbed):",
+        "INFO last line",
+    ] {
+        assert!(
+            contents.contains(needle),
+            "missing {needle:?} in:\n{contents}"
+        );
+    }
+    assert!(
+        !contents.contains(canary),
+        "log tail leaked canary:\n{contents}"
+    );
+
+    // The debug report bundles the same report and tail, still scrubbed.
+    let bundle = telemetry::build_debug_report("diag line", &dir, "ctx-install");
+    assert!(bundle.contains("## Latest crash report"));
+    assert!(bundle.contains("slow read"));
+    assert!(bundle.contains("INFO last line"));
+    assert!(!bundle.contains(canary));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn crash_reports_are_pruned_to_the_newest_ones() {
+    let dir = temp_dir("crash-prune");
+    for i in 0..(telemetry::MAX_CRASH_REPORTS + 5) {
+        fs::write(dir.join(format!("crash-{:013}-1.txt", 1_000 + i)), "x").unwrap();
+        // Distinct mtimes on coarse filesystems are not guaranteed; names
+        // break ties, newest name wins.
+    }
+    fs::write(dir.join("memos-desktop.log"), "keep me").unwrap();
+    let removed = telemetry::prune_crash_reports(&dir, telemetry::MAX_CRASH_REPORTS);
+    assert_eq!(removed, 5);
+    let left: Vec<String> = fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(left.contains(&"memos-desktop.log".to_string()));
+    assert_eq!(
+        left.iter().filter(|n| n.starts_with("crash-")).count(),
+        telemetry::MAX_CRASH_REPORTS
+    );
+    assert!(
+        telemetry::latest_crash_report(&dir).is_some(),
+        "latest report is found"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn log_level_options_map_bare_levels_to_the_app_target() {
+    let opts = telemetry::LogOptions {
+        level: Some("debug".to_string()),
+        stderr: false,
+    };
+    assert_eq!(opts.filter_directive(), "memos_desktop=debug,warn");
+    let full = telemetry::LogOptions {
+        level: Some("memos_desktop=trace,gpui=info".to_string()),
+        stderr: false,
+    };
+    assert_eq!(full.filter_directive(), "memos_desktop=trace,gpui=info");
+    let upper = telemetry::LogOptions {
+        level: Some(" WARN ".to_string()),
+        stderr: false,
+    };
+    assert_eq!(upper.filter_directive(), "memos_desktop=warn,warn");
 }
 
 #[test]

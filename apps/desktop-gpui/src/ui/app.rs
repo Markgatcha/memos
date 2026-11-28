@@ -316,10 +316,25 @@ pub fn launch_main_app(
             cx.new(|cx| MemOSApp::new(db, st, tel, tl_win, options, window, cx))
         });
         timeline.record_span("window_open", window_open_start, Instant::now());
-        if let Err(err) = open_res {
-            tracing::error!(error = %err, "failed to open main GPUI window");
-            let _ = timeline.write_report_if_configured();
-            cx.quit();
+        // Every exit path goes through `cx.quit()`, so this is the clean-quit
+        // signal: without it the next start reports this run as a crash.
+        let tel_quit = telemetry.clone();
+        cx.on_app_quit(move |_| {
+            tel_quit.end_session();
+            async {}
+        })
+        .detach();
+        match open_res {
+            Ok(handle) => {
+                crate::core::breadcrumbs::record("app", "window open", &[]);
+                let _ = handle.update(cx, |app, _window, cx| app.notice_previous_session(cx));
+            }
+            Err(err) => {
+                crate::core::breadcrumbs::error("app", "window open failed", &[]);
+                tracing::error!(error = %err, "failed to open main GPUI window");
+                let _ = timeline.write_report_if_configured();
+                cx.quit();
+            }
         }
     });
 }
@@ -1844,6 +1859,14 @@ impl MemOSApp {
     }
 
     fn switch_view(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
+        crate::core::breadcrumbs::record(
+            "ui",
+            match mode {
+                ViewMode::List => "show list",
+                ViewMode::Graph => "show graph",
+            },
+            &[],
+        );
         self.dismiss_popovers(PopoverOwner::None, cx);
         self.active_surface = WorkspaceSurface::Memories;
         self.sidebar.update(cx, |s, cx| {
@@ -2208,6 +2231,7 @@ impl MemOSApp {
     ) {
         self.dismiss_popovers(PopoverOwner::None, cx);
         self.close_all_modals();
+        crate::core::breadcrumbs::record("ui", "open health", &[]);
         self.health_filter = filter;
         self.show_health_modal = true;
         self._peek_anim_task = None;
@@ -2219,6 +2243,7 @@ impl MemOSApp {
     fn open_dream_diff_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.dismiss_popovers(PopoverOwner::None, cx);
         self.close_all_modals();
+        crate::core::breadcrumbs::record("ui", "open dream diff", &[]);
         self.show_dream_diff_modal = true;
         self.dream_diff_loading = true;
         window.focus(&self.focus_handle, cx);
@@ -3211,6 +3236,7 @@ impl MemOSApp {
     }
 
     fn open_today_view(&mut self, cx: &mut Context<Self>) {
+        crate::core::breadcrumbs::record("ui", "show today", &[]);
         self.dismiss_popovers(PopoverOwner::None, cx);
         self.active_surface = WorkspaceSurface::Today;
         self.sidebar
@@ -3246,6 +3272,7 @@ impl MemOSApp {
     }
 
     fn open_review_view(&mut self, cx: &mut Context<Self>) {
+        crate::core::breadcrumbs::record("ui", "show review", &[]);
         self.dismiss_popovers(PopoverOwner::None, cx);
         self.active_surface = WorkspaceSurface::Review;
         self.sidebar
@@ -5107,13 +5134,48 @@ impl MemOSApp {
         }));
     }
 
+    /// Startup notice when the last run ended without quitting and without a
+    /// crash report (a panic already showed the crash dialog at the time).
+    fn notice_previous_session(&mut self, cx: &mut Context<Self>) {
+        let vanished = telemetry::previous_sessions()
+            .iter()
+            .any(|p| p.end == crate::core::session_marker::PreviousEnd::Vanished);
+        if vanished && !self.smoke_exit_after_first_frame {
+            self.set_notice_for(
+                "MemOS closed unexpectedly last time. Copy diagnostics from the palette if it keeps happening.",
+                Duration::from_secs(12),
+                cx,
+            );
+        }
+    }
+
+    fn toggle_verbose_logging(&mut self, cx: &mut Context<Self>) {
+        let on = !telemetry::verbose_logging_enabled();
+        match telemetry::set_verbose_logging(on) {
+            Ok(_) if on => self.set_notice(
+                "Verbose logging on until you quit. Open logs folder from the palette to read it.",
+                cx,
+            ),
+            Ok(_) => self.set_notice("Verbose logging off", cx),
+            Err(err) => self.set_notice(format!("Could not change logging: {err}"), cx),
+        }
+    }
+
     fn set_notice(&mut self, msg: impl Into<String>, cx: &mut Context<Self>) {
+        self.set_notice_for(msg, Duration::from_millis(2600), cx);
+    }
+
+    /// A notice that stays up longer, for messages read once at startup.
+    fn set_notice_for(
+        &mut self,
+        msg: impl Into<String>,
+        visible: Duration,
+        cx: &mut Context<Self>,
+    ) {
         self.status_notice = Some(msg.into());
         cx.notify();
         self._notice_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(2600))
-                .await;
+            cx.background_executor().timer(visible).await;
             let _ = this.update(cx, |app, cx| {
                 app.status_notice = None;
                 cx.notify();
@@ -5242,6 +5304,7 @@ impl MemOSApp {
             PaletteAction::OptimizeStore => self.optimize_store(cx),
             PaletteAction::OpenLogs => self.open_logs_folder(cx),
             PaletteAction::CopyDiagnostics => self.copy_diagnostics(cx),
+            PaletteAction::ToggleVerboseLogging => self.toggle_verbose_logging(cx),
             PaletteAction::ClearFilters => self.clear_filters(cx),
         }
         window.focus(&self.focus_handle, cx);

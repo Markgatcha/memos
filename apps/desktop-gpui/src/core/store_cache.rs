@@ -8,9 +8,13 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
+use crate::core::breadcrumbs::{self, Level};
 use crate::core::db::{DbError, ReadOnlyStore};
+
+/// Reads at or above this many milliseconds (wait + query) are logged as slow.
+pub const SLOW_READ_MS: i64 = 250;
 
 type FileStamp = (u64, Option<SystemTime>);
 
@@ -47,18 +51,57 @@ impl SharedStore {
     ///
     /// The lock is held for the duration of `f`; all callers are short
     /// read-only queries, and SQLite serialises them on the connection anyway.
+    ///
+    /// Every call is timed and recorded as a breadcrumb tagged with the
+    /// caller's source line, and reads slower than [`SLOW_READ_MS`] (including
+    /// time spent waiting for the connection) are logged as warnings, so a
+    /// janky moment in a report points at the exact query site.
+    #[track_caller]
     pub fn with_store<T>(
         &self,
         path: &Path,
         f: impl FnOnce(&ReadOnlyStore) -> Result<T, DbError>,
     ) -> Result<T, DbError> {
+        let site = std::panic::Location::caller();
+        let requested = Instant::now();
         let mut slot = self.lock();
-        ensure_open_locked(&mut slot, path)?;
-        let store = slot
-            .store
-            .as_ref()
-            .expect("ensure_open_locked leaves the store populated");
-        f(store)
+        let wait_ms = requested.elapsed().as_millis() as i64;
+        let result = ensure_open_locked(&mut slot, path).and_then(|()| {
+            let store = slot
+                .store
+                .as_ref()
+                .expect("ensure_open_locked leaves the store populated");
+            f(store)
+        });
+        drop(slot);
+        let total_ms = requested.elapsed().as_millis() as i64;
+        let ok = i64::from(result.is_ok());
+        let fields = [("ms", total_ms), ("wait_ms", wait_ms), ("ok", ok)];
+        if total_ms >= SLOW_READ_MS {
+            breadcrumbs::record_at(Level::Warn, "store", "slow read", &fields, site);
+            crate::core_warn!(
+                ms = total_ms,
+                wait_ms,
+                ok = result.is_ok(),
+                site = %format_args!("{}:{}", site.file(), site.line()),
+                "slow store read"
+            );
+        } else {
+            let level = if result.is_ok() {
+                Level::Info
+            } else {
+                Level::Warn
+            };
+            breadcrumbs::record_at(level, "store", "read", &fields, site);
+            crate::core_debug!(
+                ms = total_ms,
+                wait_ms,
+                ok = result.is_ok(),
+                site = %format_args!("{}:{}", site.file(), site.line()),
+                "store read"
+            );
+        }
+        result
     }
 
     /// Drop the cached connection (used after the configured database changes).

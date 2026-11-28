@@ -52,6 +52,7 @@ pub enum PaletteAction {
     OptimizeStore,
     OpenLogs,
     CopyDiagnostics,
+    ToggleVerboseLogging,
     ClearFilters,
 }
 
@@ -397,6 +398,7 @@ fn static_palette_commands() -> Vec<PaletteEntry> {
         ("Keyboard shortcuts", "Every key the workbench understands", "Help", Some("?"), Actions, PaletteAction::OpenShortcuts, "keys hotkeys"),
         ("Open logs folder", "Rotating logs and local crash reports", "Diagnostics", None, Actions, PaletteAction::OpenLogs, "debug"),
         ("Copy diagnostics", "Versions, counts and log paths. No memory text", "Diagnostics", None, Actions, PaletteAction::CopyDiagnostics, "support debug"),
+        ("Toggle verbose logging", "Debug-level logs until you quit. No memory text", "Diagnostics", None, Actions, PaletteAction::ToggleVerboseLogging, "debug log level trace troubleshoot"),
     ];
 
     entries

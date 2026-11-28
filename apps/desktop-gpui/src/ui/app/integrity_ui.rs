@@ -86,6 +86,14 @@ impl MemOSApp {
                 }
                 app.integrity.state = match result {
                     Ok(report) => {
+                        crate::core::breadcrumbs::record(
+                            "integrity",
+                            report.status.label(),
+                            &[
+                                ("entries", report.entries_checked as i64),
+                                ("ms", elapsed_ms as i64),
+                            ],
+                        );
                         crate::core_info!(
                             status = report.status.label(),
                             entries = report.entries_checked,

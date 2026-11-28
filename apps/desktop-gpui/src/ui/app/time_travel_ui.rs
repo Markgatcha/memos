@@ -47,6 +47,7 @@ impl MemOSApp {
 
     /// Open the bar (palette command). Starts at "now" until a bar is picked.
     pub(super) fn open_time_travel(&mut self, cx: &mut Context<Self>) {
+        crate::core::breadcrumbs::record("ui", "open time travel", &[]);
         self.time_travel.open = true;
         if self.active_surface != super::WorkspaceSurface::Memories {
             self.active_surface = super::WorkspaceSurface::Memories;

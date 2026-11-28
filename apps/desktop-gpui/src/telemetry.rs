@@ -5,16 +5,19 @@ use std::io::{self, Write};
 use std::panic;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, Once, OnceLock, RwLock};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime};
 
 use directories::{BaseDirs, ProjectDirs};
 use sentry::protocol::{Context as SentryContext, Event, User, Value as SentryValue};
 use sentry::types::Dsn;
 use serde::Serialize;
 use tracing_appender::non_blocking::WorkerGuard;
-use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::{EnvFilter, Registry, reload};
+
+use crate::core::breadcrumbs;
+use crate::core::session_marker::{self, PreviousSession, SessionMarker};
 
 use crate::core::harness::Detection;
 use crate::core::model::DbOverview;
@@ -26,12 +29,110 @@ pub const GPUI_VERSION: &str = "1.29.2";
 pub const LOG_MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 pub const LOG_MAX_FILES: usize = 5;
 const LOG_BASENAME: &str = "memos-desktop.log";
+/// Crash reports kept in the log directory; older ones are pruned.
+pub const MAX_CRASH_REPORTS: usize = 20;
+/// Default filter: the app at info, dependencies at warn.
+pub const DEFAULT_LOG_FILTER: &str = "memos_desktop=info,warn";
+/// Filter used by "verbose logging" (palette toggle and `--verbose`).
+pub const VERBOSE_LOG_FILTER: &str = "memos_desktop=debug,gpui=info,warn";
 const MAX_TRACKED_SENSITIVE_SAMPLES: usize = 64;
 
 static TRACING_INIT: Once = Once::new();
 static PANIC_HOOK_INIT: Once = Once::new();
 static SENSITIVE_REGISTRY: OnceLock<RwLock<SensitiveData>> = OnceLock::new();
 static CRASH_TEST_REPORT_CAPTURE: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+static LOG_RELOAD: OnceLock<reload::Handle<EnvFilter, Registry>> = OnceLock::new();
+static LOG_FILTER: Mutex<String> = Mutex::new(String::new());
+static BASE_LOG_FILTER: OnceLock<String> = OnceLock::new();
+static PREVIOUS_SESSIONS: OnceLock<Vec<PreviousSession>> = OnceLock::new();
+
+/// How logging is configured for this run.
+///
+/// Precedence for the filter: `--log-level` / `--verbose`, then
+/// `MEMOS_DESKTOP_LOG`, then `RUST_LOG`, then [`DEFAULT_LOG_FILTER`]. A bare
+/// level (`debug`) applies to the app only; anything with `=` or `,` is used
+/// as a full `tracing` directive.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LogOptions {
+    pub level: Option<String>,
+    /// Mirror log lines to stderr (`--log-stderr` or `MEMOS_DESKTOP_LOG_STDERR=1`).
+    pub stderr: bool,
+}
+
+impl LogOptions {
+    pub fn from_env() -> Self {
+        Self {
+            level: None,
+            stderr: env_flag("MEMOS_DESKTOP_LOG_STDERR"),
+        }
+    }
+
+    pub fn filter_directive(&self) -> String {
+        let pick = self
+            .level
+            .clone()
+            .or_else(|| env::var("MEMOS_DESKTOP_LOG").ok())
+            .or_else(|| env::var("RUST_LOG").ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        match pick {
+            None => DEFAULT_LOG_FILTER.to_string(),
+            Some(raw) if raw.contains('=') || raw.contains(',') => raw,
+            Some(level) => match level.to_ascii_lowercase().as_str() {
+                "trace" | "debug" | "info" | "warn" | "error" | "off" => {
+                    format!("memos_desktop={},warn", level.to_ascii_lowercase())
+                }
+                // A bare target such as `memos_desktop` is a valid directive.
+                _ => level,
+            },
+        }
+    }
+}
+
+fn env_flag(name: &str) -> bool {
+    env::var(name)
+        .map(|v| matches!(v.trim(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false)
+}
+
+/// The filter currently applied to the log file.
+pub fn current_log_filter() -> String {
+    LOG_FILTER.try_lock().map(|g| g.clone()).unwrap_or_default()
+}
+
+/// Whether verbose (debug) logging is on right now.
+pub fn verbose_logging_enabled() -> bool {
+    current_log_filter() == VERBOSE_LOG_FILTER
+}
+
+/// Switch verbose logging on or off for the rest of this run. Off restores the
+/// filter the app started with. Takes effect immediately; nothing persists.
+pub fn set_verbose_logging(on: bool) -> Result<String, String> {
+    let Some(handle) = LOG_RELOAD.get() else {
+        return Err("file logging is not running".to_string());
+    };
+    let next = if on {
+        VERBOSE_LOG_FILTER.to_string()
+    } else {
+        BASE_LOG_FILTER
+            .get()
+            .cloned()
+            .unwrap_or_else(|| DEFAULT_LOG_FILTER.to_string())
+    };
+    let filter = EnvFilter::try_new(&next).map_err(|e| e.to_string())?;
+    handle.reload(filter).map_err(|e| e.to_string())?;
+    if let Ok(mut g) = LOG_FILTER.lock() {
+        g.clone_from(&next);
+    }
+    tracing::info!(filter = %next, "log filter changed");
+    breadcrumbs::record("log", if on { "verbose on" } else { "verbose off" }, &[]);
+    Ok(next)
+}
+
+/// Sessions found to have ended uncleanly when this one started.
+pub fn previous_sessions() -> &'static [PreviousSession] {
+    PREVIOUS_SESSIONS.get().map(Vec::as_slice).unwrap_or(&[])
+}
 
 #[derive(Default)]
 struct SensitiveData {
@@ -731,7 +832,86 @@ fn is_sensitive_key(key: &str) -> bool {
     )
 }
 
-/// Write a scrubbed local crash report to `<log_dir>/crash-<unix_secs>.txt`.
+/// Last `max_lines` lines of the current log file, scrubbed. Reads at most
+/// 64 KB from the end so a large log never slows the crash path.
+pub fn log_tail(dir: &Path, max_lines: usize, ctx: &ScrubContext) -> String {
+    use std::io::{Seek, SeekFrom};
+    let path = dir.join(LOG_BASENAME);
+    let Ok(mut file) = File::open(&path) else {
+        return "  (no log file yet)\n".to_string();
+    };
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let start = len.saturating_sub(64 * 1024);
+    if file.seek(SeekFrom::Start(start)).is_err() {
+        return "  (log file unreadable)\n".to_string();
+    }
+    let mut buf = Vec::new();
+    let _ = io::Read::read_to_end(&mut file, &mut buf);
+    let text = String::from_utf8_lossy(&buf);
+    let mut lines: Vec<&str> = text.lines().collect();
+    if start > 0 && !lines.is_empty() {
+        lines.remove(0); // first line is probably cut mid-way
+    }
+    let skip = lines.len().saturating_sub(max_lines);
+    let mut out = String::new();
+    for line in &lines[skip..] {
+        out.push_str("  ");
+        out.push_str(&scrub_text(line, ctx));
+        out.push('\n');
+    }
+    if out.is_empty() {
+        out.push_str("  (log is empty)\n");
+    }
+    out
+}
+
+/// Keep the newest `keep` crash reports in `dir`, delete the rest.
+pub fn prune_crash_reports(dir: &Path, keep: usize) -> usize {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut reports: Vec<(SystemTime, PathBuf)> = entries
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.starts_with("crash-") && name.ends_with(".txt")
+        })
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    if reports.len() <= keep {
+        return 0;
+    }
+    // Newest first by mtime, then by name (names carry the timestamp).
+    reports.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    let mut removed = 0;
+    for (_, path) in reports.into_iter().skip(keep) {
+        if fs::remove_file(path).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+/// Newest crash report in `dir`, if any.
+pub fn latest_crash_report(dir: &Path) -> Option<PathBuf> {
+    fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.starts_with("crash-") && name.ends_with(".txt")
+        })
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .max_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)))
+        .map(|(_, p)| p)
+}
+
+/// Write a scrubbed local crash report to `<dir>/crash-<unix_ms>-<pid>.txt`.
+///
+/// Besides the panic itself the report carries the context needed to triage
+/// it without a reproduction: thread, uptime, log filter, the app's recent
+/// breadcrumbs (static labels and numbers only) and the tail of the log, all
+/// passed through the scrubber. Only the newest [`MAX_CRASH_REPORTS`] are kept.
 pub fn write_local_crash_report(
     dir: &Path,
     install_id: &str,
@@ -741,37 +921,67 @@ pub fn write_local_crash_report(
 ) -> io::Result<PathBuf> {
     fs::create_dir_all(dir)?;
     let _ = restrict_dir(dir);
-    let now_secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let report_path = dir.join(format!("crash-{now_secs}.txt"));
+    let now_ms = session_marker::now_unix_ms();
+    let now_secs = now_ms / 1000;
+    let pid = std::process::id();
+    let mut report_path = dir.join(session_marker::crash_report_name(now_ms, pid));
+    // Two panics in the same millisecond (e.g. on two threads) keep both.
+    let mut n = 1;
+    while report_path.exists() {
+        report_path = dir.join(format!("crash-{now_ms}-{pid}-{n}.txt"));
+        n += 1;
+    }
 
     let ctx = ScrubContext::from_environment(install_id);
     let scrubbed_message = scrub_text(message, &ctx);
     let scrubbed_location = location.map(|loc| scrub_text(loc, &ctx));
     let scrubbed_bt = scrub_text(backtrace, &ctx);
+    let thread = std::thread::current();
+    let thread_name = scrub_text(thread.name().unwrap_or("unnamed"), &ctx);
+    let (crumbs, dropped) = breadcrumbs::snapshot();
+    let crumb_text = breadcrumbs::format(&crumbs, dropped, 60);
+    let tail = log_tail(dir, 40, &ctx);
+    let filter = current_log_filter();
 
     let report = format!(
         "MemOS Desktop Crash Report\n\
          app_version: {APP_VERSION}\n\
          gpui_version: {GPUI_VERSION}\n\
+         sqlite_version: {sqlite}\n\
          os: {os} ({arch})\n\
          install_id: {install_id}\n\
          timestamp_unix_s: {now_secs}\n\
+         pid: {pid}\n\
+         thread: {thread_name}\n\
+         uptime_s: {uptime:.1}\n\
+         log_filter: {filter}\n\
          error_kind: panic\n\
          location: {loc}\n\
          message: {scrubbed_message}\n\
          \n\
          backtrace:\n\
-         {scrubbed_bt}\n",
+         {scrubbed_bt}\n\
+         \n\
+         recent events (oldest first; labels and numbers only):\n\
+         {crumb_text}\
+         \n\
+         log tail (scrubbed):\n\
+         {tail}",
+        sqlite = rusqlite::version(),
         os = env::consts::OS,
         arch = env::consts::ARCH,
+        uptime = breadcrumbs::uptime_ms() as f64 / 1000.0,
         loc = scrubbed_location.as_deref().unwrap_or("unknown"),
+        filter = if filter.is_empty() {
+            "(logging not initialised)"
+        } else {
+            filter.as_str()
+        },
     );
 
     fs::write(&report_path, &report)?;
     let _ = restrict_file(&report_path);
+    let _ = prune_crash_reports(dir, MAX_CRASH_REPORTS);
     if let Some(cell) = CRASH_TEST_REPORT_CAPTURE.get()
         && let Ok(mut guard) = cell.lock()
     {
@@ -800,46 +1010,126 @@ pub struct TelemetryHandle {
     pub log_dir: PathBuf,
     _log_guard: Option<WorkerGuard>,
     sentry_guard: Mutex<Option<sentry::ClientInitGuard>>,
+    session: Mutex<Option<SessionMarker>>,
 }
 
 impl TelemetryHandle {
     /// Initialize non-blocking rotating file logs (`5 × 2 MB`) and install the local panic hook.
     /// Does NOT initialize Sentry unless `settings.crash_reporting_enabled()` is true and a DSN exists.
     pub fn init(settings: &AppSettings) -> Self {
+        Self::init_with(settings, &LogOptions::from_env())
+    }
+
+    /// [`init`](Self::init) with explicit log options (`--log-level`, `--verbose`, `--log-stderr`).
+    pub fn init_with(settings: &AppSettings, options: &LogOptions) -> Self {
+        breadcrumbs::start();
         let dir = log_dir();
         let mut guard_slot = None;
 
         TRACING_INIT.call_once(|| {
-            if let Ok(writer) = SizeRotatingFileWriter::new(
+            let directive = options.filter_directive();
+            let filter = EnvFilter::try_new(&directive)
+                .unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_FILTER));
+            let applied = if EnvFilter::try_new(&directive).is_ok() {
+                directive
+            } else {
+                DEFAULT_LOG_FILTER.to_string()
+            };
+            let (filter_layer, reload_handle) = reload::Layer::new(filter);
+
+            let file_layer = SizeRotatingFileWriter::new(
                 dir.clone(),
                 LOG_BASENAME,
                 LOG_MAX_FILE_BYTES,
                 LOG_MAX_FILES,
-            ) {
+            )
+            .ok()
+            .map(|writer| {
                 let (non_blocking, worker_guard) = tracing_appender::non_blocking(writer);
-                let filter = EnvFilter::try_from_default_env()
-                    .unwrap_or_else(|_| EnvFilter::new("memos_desktop=info,warn"));
-                let _ = tracing_subscriber::registry()
-                    .with(filter)
-                    .with(
-                        tracing_subscriber::fmt::layer()
-                            .with_writer(non_blocking)
-                            .with_ansi(false),
-                    )
-                    .try_init();
                 guard_slot = Some(worker_guard);
+                tracing_subscriber::fmt::layer()
+                    .with_writer(non_blocking)
+                    .with_ansi(false)
+                    .with_thread_names(true)
+            });
+            let stderr_layer = options.stderr.then(|| {
+                tracing_subscriber::fmt::layer()
+                    .with_writer(io::stderr)
+                    .with_thread_names(true)
+            });
+            if tracing_subscriber::registry()
+                .with(filter_layer)
+                .with(file_layer)
+                .with(stderr_layer)
+                .try_init()
+                .is_ok()
+            {
+                let _ = LOG_RELOAD.set(reload_handle);
+                let _ = BASE_LOG_FILTER.set(applied.clone());
+                if let Ok(mut g) = LOG_FILTER.lock() {
+                    *g = applied;
+                }
             }
         });
 
         install_panic_hook(dir.clone(), settings.install_id.clone());
 
+        // One header line per run, so every log section says what produced it.
+        tracing::info!(
+            version = APP_VERSION,
+            gpui = GPUI_VERSION,
+            sqlite = rusqlite::version(),
+            os = env::consts::OS,
+            arch = env::consts::ARCH,
+            pid = std::process::id(),
+            filter = %current_log_filter(),
+            "session start"
+        );
+
         let handle = Self {
             log_dir: dir,
             _log_guard: guard_slot,
             sentry_guard: Mutex::new(None),
+            session: Mutex::new(None),
         };
         handle.sync_sentry_from_settings(settings);
         handle
+    }
+
+    /// Claim this run's session marker and report sessions that ended
+    /// uncleanly. Only the main app calls this (not `--diagnostics`,
+    /// `--self-test` or the crash dialog).
+    pub fn begin_session(&self) -> &'static [PreviousSession] {
+        let (marker, previous) = SessionMarker::begin(&self.log_dir, APP_VERSION);
+        for p in &previous {
+            tracing::warn!(pid = p.pid, version = %p.version, "{}", p.describe());
+            breadcrumbs::warn(
+                "session",
+                match p.end {
+                    session_marker::PreviousEnd::Crashed { .. } => "previous session crashed",
+                    session_marker::PreviousEnd::Vanished => "previous session vanished",
+                },
+                &[("pid", i64::from(p.pid))],
+            );
+        }
+        let _ = PREVIOUS_SESSIONS.set(previous);
+        if let Ok(mut slot) = self.session.lock() {
+            *slot = marker;
+        }
+        previous_sessions()
+    }
+
+    /// Clean quit: remove the session marker so the next start does not
+    /// report this run as a crash.
+    pub fn end_session(&self) {
+        let marker = self.session.lock().ok().and_then(|mut slot| slot.take());
+        if let Some(marker) = marker {
+            tracing::info!(
+                uptime_ms = breadcrumbs::uptime_ms(),
+                "session end (clean quit)"
+            );
+            marker.end();
+        }
     }
 
     /// Enable or disable the Sentry client when user consent changes.
@@ -904,8 +1194,23 @@ fn install_panic_hook(dir: PathBuf, install_id: String) {
                 .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()));
             let bt = std::backtrace::Backtrace::force_capture().to_string();
 
+            breadcrumbs::record_unsited(breadcrumbs::Level::Error, "panic", "panic", &[]);
             let report_path =
                 write_local_crash_report(&dir, &install_id, &msg, loc.as_deref(), &bt).ok();
+            // Also put the panic in the log itself, scrubbed, so a log read on
+            // its own still shows where the run ended.
+            let ctx = ScrubContext::from_environment(install_id.clone());
+            tracing::error!(
+                thread = std::thread::current().name().unwrap_or("unnamed"),
+                location = %scrub_text(loc.as_deref().unwrap_or("unknown"), &ctx),
+                message = %scrub_text(&msg, &ctx),
+                report = %report_path
+                    .as_ref()
+                    .and_then(|p| p.file_name())
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "(not written)".to_string()),
+                "panic"
+            );
 
             let suppress_dialog =
                 env::var("MEMOS_NO_CRASH_DIALOG").ok().as_deref() == Some("1") || cfg!(test);
@@ -955,6 +1260,43 @@ pub fn build_diagnostics_text(
         resolved_db.path.exists()
     ));
     lines.push(format!("log_dir: {}", log_directory.display()));
+    lines.push(format!(
+        "log_filter: {}",
+        match current_log_filter() {
+            f if f.is_empty() => "(logging not initialised)".to_string(),
+            f => f,
+        }
+    ));
+    lines.push(format!(
+        "uptime_s: {:.1}",
+        breadcrumbs::uptime_ms() as f64 / 1000.0
+    ));
+    let previous = previous_sessions();
+    if previous.is_empty() {
+        lines.push("previous_session: clean (or first run)".to_string());
+    } else {
+        for p in previous {
+            lines.push(format!("previous_session: {}", p.describe()));
+        }
+    }
+    match latest_crash_report(log_directory) {
+        Some(path) => {
+            let age = path
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.elapsed().ok())
+                .map(|d| format!("{} min ago", d.as_secs() / 60))
+                .unwrap_or_else(|| "age unknown".to_string());
+            lines.push(format!(
+                "last_crash_report: {} ({age})",
+                path.file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            ));
+        }
+        None => lines.push("last_crash_report: none".to_string()),
+    }
 
     if let Ok(entries) = fs::read_dir(log_directory) {
         let mut files: Vec<(String, u64)> = entries
@@ -1010,7 +1352,35 @@ pub fn build_diagnostics_text(
         ));
     }
 
+    let (crumbs, dropped) = breadcrumbs::snapshot();
+    lines.push("recent events (labels and numbers only):".to_string());
+    lines.push(
+        breadcrumbs::format(&crumbs, dropped, 40)
+            .trim_end()
+            .to_string(),
+    );
+
     lines.join("\n")
+}
+
+/// Everything support needs in one text file: diagnostics, the newest crash
+/// report (already scrubbed when written) and the last 200 log lines, scrubbed
+/// again. Used by `--debug-report <path>`. Never includes memory text.
+pub fn build_debug_report(diagnostics: &str, log_directory: &Path, install_id: &str) -> String {
+    let ctx = ScrubContext::from_environment(install_id);
+    let mut out = String::new();
+    out.push_str("MemOS Desktop debug report\n");
+    out.push_str("==========================\n\n");
+    out.push_str("## Diagnostics\n\n");
+    out.push_str(diagnostics.trim_end());
+    out.push_str("\n\n## Latest crash report\n\n");
+    match latest_crash_report(log_directory).and_then(|p| fs::read_to_string(p).ok()) {
+        Some(body) => out.push_str(&scrub_text(&body, &ctx)),
+        None => out.push_str("(none)\n"),
+    }
+    out.push_str("\n## Log tail (last 200 lines, scrubbed)\n\n");
+    out.push_str(&log_tail(log_directory, 200, &ctx));
+    out
 }
 
 /// Trigger an intentional crash-test panic in debug builds to verify local report + scrubber.

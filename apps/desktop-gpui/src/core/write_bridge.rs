@@ -140,6 +140,22 @@ pub fn humanize_writer_error(raw: &str) -> String {
 }
 
 impl BridgeError {
+    /// Stable, content-free label for logs and breadcrumbs.
+    pub fn kind_label(&self) -> &'static str {
+        match self {
+            BridgeError::InvalidCommand { .. } => "invalid command",
+            BridgeError::SpawnFailed { .. } => "spawn failed",
+            BridgeError::NegotiationFailed { .. } => "negotiation failed",
+            BridgeError::CapabilityMissing { .. } => "capability missing",
+            BridgeError::Timeout { .. } => "timeout",
+            BridgeError::MalformedLine { .. } => "malformed response",
+            BridgeError::RpcError { .. } => "rpc error",
+            BridgeError::ToolError { .. } => "tool error",
+            BridgeError::ProcessExited { .. } => "writer exited",
+            BridgeError::Io { .. } => "io error",
+        }
+    }
+
     /// Concise, user-readable, content-free summary for UI banners and toasts.
     pub fn ui_summary(&self) -> String {
         match self {
@@ -846,6 +862,44 @@ impl JsonRpcSession {
     }
 
     pub fn call_tool(
+        &mut self,
+        tool_name: &str,
+        arguments: Value,
+        timeout: Duration,
+    ) -> Result<Value, BridgeError> {
+        let started = Instant::now();
+        let result = self.call_tool_inner(tool_name, arguments, timeout);
+        let ms = started.elapsed().as_millis() as i64;
+        let label = static_tool_label(tool_name);
+        match &result {
+            Ok(_) => {
+                crate::core::breadcrumbs::record("mcp", label, &[("ms", ms), ("ok", 1)]);
+                crate::core_debug!(tool = label, ms, "writer tool call");
+            }
+            Err(err) => {
+                let code = match err {
+                    BridgeError::RpcError { code, .. } => *code,
+                    _ => 0,
+                };
+                crate::core::breadcrumbs::warn(
+                    "mcp",
+                    label,
+                    &[("ms", ms), ("ok", 0), ("rpc_code", code)],
+                );
+                crate::core::breadcrumbs::warn("mcp", err.kind_label(), &[]);
+                crate::core_warn!(
+                    tool = label,
+                    ms,
+                    kind = err.kind_label(),
+                    rpc_code = code,
+                    "writer tool call failed"
+                );
+            }
+        }
+        result
+    }
+
+    fn call_tool_inner(
         &mut self,
         tool_name: &str,
         arguments: Value,
@@ -1991,6 +2045,24 @@ fn sanitize_single_line(raw: &str, max_chars: usize) -> String {
         out.push(ch);
     }
     out
+}
+
+/// Map a tool name to a static label for breadcrumbs (which only accept
+/// `&'static str`). Unknown tools collapse to one label rather than carry a
+/// runtime string.
+pub fn static_tool_label(tool_name: &str) -> &'static str {
+    match tool_name {
+        "memos_store" => "memos_store",
+        "memos_supersede" => "memos_supersede",
+        "memos_forget" => "memos_forget",
+        "memos_review" => "memos_review",
+        "memos_ingest" => "memos_ingest",
+        "memos_audit_answer" => "memos_audit_answer",
+        "memos_explain_recall" => "memos_explain_recall",
+        "memos_search" => "memos_search",
+        "memos_recall" => "memos_recall",
+        _ => "other tool",
+    }
 }
 
 #[cfg(test)]

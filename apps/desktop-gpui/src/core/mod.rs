@@ -40,6 +40,7 @@ macro_rules! core_warn {
     ($($t:tt)*) => {};
 }
 
+pub mod breadcrumbs;
 pub mod capture;
 pub mod compare;
 pub mod context_pack;
@@ -49,6 +50,7 @@ pub mod harness;
 pub mod health;
 pub mod integrity;
 pub mod model;
+pub mod session_marker;
 pub mod settings;
 pub mod store_cache;
 pub mod store_init;
