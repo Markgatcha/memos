@@ -50,7 +50,14 @@ Per-platform notes:
 | `--smoke-exit-after-first-frame` | Exit cleanly after rendering the first frame and completing initial DB load; used for repeatable startup timing runs. |
 | `--self-test` | Exercise onboarding state transitions, core view constructors, DB path resolution, and harness discovery without requiring interactive display input, then exit `0`. |
 | `--crash-test` | *(Debug builds only)* Verifies the telemetry scrubber removes a synthetic secret string and triggers a local crash report panic test. |
+| `--verbose`, `-v` | Debug-level app logs for this run (same as `--log-level debug`). |
+| `--log-level <level>` | `trace`, `debug`, `info`, `warn`, `error` for the app, or a full `tracing` directive such as `memos_desktop=trace,gpui=info` (also `--log-level=<level>`). |
+| `--log-stderr` | Mirror log lines to stderr as well as the log file. |
+| `--debug-report <path>` | Write one support file with diagnostics, the latest crash report and the last 200 log lines (all scrubbed, no memory text) to `<path>`, or `-` for stdout, then exit. |
 | `MEMOS_DESKTOP_HOME` | Override the platform settings/log directory for isolated testing (e.g. forcing first-run onboarding). |
+| `MEMOS_DESKTOP_LOG` | Log filter when no flag is given (falls back to `RUST_LOG`, then `memos_desktop=info,warn`). |
+| `MEMOS_DESKTOP_LOG_STDERR=1` | Same as `--log-stderr`. |
+| `MEMOS_NO_CRASH_DIALOG=1` | Write crash reports but do not open the recovery window (CI, scripted runs). |
 
 ## First-Run Onboarding
 
@@ -151,6 +158,9 @@ Notes:
 - **Offline crash recovery & logs**:
   - Rotating file logs (`5 × 2 MB`) are stored in the platform data log directory (accessible via Command Palette → **Open Logs Directory** or `--diagnostics`).
   - Unhandled panics always write a scrubbed local crash report and open a recovery window with **Copy diagnostics** and **Open logs** buttons — even with network telemetry disabled.
+  - Crash reports (`crash-<unix_ms>-<pid>.txt`, newest 20 kept) carry the thread, uptime, pid, SQLite version and log filter, the last 60 **recent events** and the last 40 log lines. Recent events are an in-memory flight recorder of store reads (duration, wait, source line of the caller), writer tool calls (tool, duration, error kind, RPC code), surface changes and integrity checks. They can only hold fixed labels and numbers, so they cannot contain memory text.
+  - **Unexpected exits are detected.** Each run holds `session-<pid>.lock` in the log directory; a clean quit removes it. If the next start finds a released marker, it logs whether that run crashed (and names its report) or vanished without one (killed, out of memory, native or GPU-driver abort, power loss), and shows a status-bar notice for the latter.
+  - Store reads slower than 250 ms are logged as warnings with the calling source line; **Toggle verbose logging** in the palette switches to debug logs until you quit. **Copy diagnostics** now includes the log filter, uptime, previous-session outcome, latest crash report and recent events.
   - Provide `MEMOS_DESKTOP_SENTRY_DSN` at build or runtime to enable remote scrubbed crash uploads after opt-in; without a DSN, telemetry remains local-only.
 
 ## Tools Matrix & Phase 3 Seams (`src/core/harness/`)
