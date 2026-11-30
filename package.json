@@ -128,6 +128,7 @@
     "redteam:quarantine": "tsx scripts/redteam-quarantine.ts",
     "eval:retrieval:check": "tsx scripts/eval-retrieval.ts --check",
     "eval:retrieval:baseline": "tsx scripts/eval-retrieval.ts --write-baseline",
+    "validate:leaderboard": "tsx scripts/validate-leaderboard.ts",
     "bench:convomem": "tsx scripts/bench-convomem.ts",
     "download:convomem": "tsx scripts/download-convomem.ts",
     "docs:llms": "node scripts/gen-llms-txt.mjs",
