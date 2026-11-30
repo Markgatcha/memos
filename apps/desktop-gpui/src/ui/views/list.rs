@@ -1141,10 +1141,12 @@ impl Render for MemoryListView {
             .w_full()
             .min_w(px(0.))
             .overflow_hidden()
-            .pt(px(18.))
+            // Same inset as the Today and Review headers so titles don't
+            // jump when switching surfaces.
+            .pt(px(22.))
             .pb(px(12.))
-            .pl(px(16.))
-            .pr(px(16.) + self.overlay_right_inset)
+            .pl(px(20.))
+            .pr(px(20.) + self.overlay_right_inset)
             .border_b_1()
             .border_color(theme.border_subtle)
             .flex()
