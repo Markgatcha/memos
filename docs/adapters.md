@@ -9,6 +9,7 @@ Adapters bridge MemOS with AI frameworks. They handle memory retrieval (injectin
 | OpenAI | `@mem-os/sdk/openai` | OpenAI Chat Completions | TypeScript |
 | Anthropic | `@mem-os/sdk/anthropic` | Anthropic Messages | TypeScript |
 | Vercel AI SDK | `@mem-os/sdk/vercel` | Vercel AI SDK v5+ (`ai`) | TypeScript |
+| LangGraph.js | `@mem-os/sdk/langgraph` | LangGraph JS 1.x `BaseStore` | TypeScript |
 | Ollama | `adapters/ollama.py` | Ollama | Python |
 | LangChain | `adapters/langchain.py` | LangChain | Python |
 | CrewAI | `adapters/crewai.py` | CrewAI | Python |
@@ -193,6 +194,87 @@ const { plugin } = await createVercelMemory({
   },
 });
 ```
+
+## LangGraph.js store
+
+A durable long-term memory store for [LangGraph JS](https://langchain-ai.github.io/langgraphjs/)
+(`@langchain/langgraph` 1.x). `MemOSStore` implements LangGraph's
+`BaseStore` contract (`get` / `put` / `search` / `delete` /
+`listNamespaces`, all routed through `batch`), so anything a graph node
+writes with `config.store` survives restarts and is searchable with MemOS
+hybrid retrieval.
+
+### Installation
+
+```bash
+npm install @mem-os/sdk @langchain/langgraph @langchain/core
+```
+
+`@langchain/langgraph` is an optional peer dependency: the adapter never
+imports it at runtime.
+
+### Usage
+
+```ts
+import { Annotation, START, StateGraph, type LangGraphRunnableConfig } from "@langchain/langgraph";
+import { createLangGraphStore } from "@mem-os/sdk/langgraph";
+
+const { memos, store } = await createLangGraphStore({ dbPath: "./agent.db" });
+const State = Annotation.Root({ userId: Annotation<string>, recalled: Annotation<string[]> });
+const graph = new StateGraph(State)
+  .addNode("recall", async (s, config: LangGraphRunnableConfig) => {
+    await config.store?.put(["user", s.userId, "facts"], "colour", { text: "Favourite colour is teal" });
+    const hits = (await config.store?.search(["user", s.userId], { query: "favourite colour" })) ?? [];
+    return { recalled: hits.map((h) => `${h.value.text} (${h.score?.toFixed(2)})`) };
+  })
+  .addEdge(START, "recall")
+  .compile({ store });
+await graph.invoke({ userId: "alice", recalled: [] });
+await memos.close();
+```
+
+### Namespaces and scopes
+
+LangGraph namespaces are label tuples and reject `:` inside a label, so
+scopes are written as **leading label pairs**: `["user", "alice"]`,
+`["agent", "coder"]`, `["run", "r1"]`. They map onto the MemOS scope
+string (`u:alice/a:coder/r:r1`), and any remaining labels become path
+segments:
+
+| LangGraph namespace | MemOS namespace |
+|---------------------|-----------------|
+| `["user", "alice", "prefs"]` | `u:alice/prefs` |
+| `["user", "alice", "agent", "coder"]` | `u:alice/a:coder` |
+| `["docs", "faq"]` | `docs/faq` |
+
+So items written by a graph are visible to native scope recall
+(`memos.search({ scope: { user: "alice" } })`, `memos search --scope
+user:alice`). Write scope pairs in user → agent → run order for that
+interop; other orders still work inside the store.
+
+### Behaviour
+
+- **Identity.** Each `(namespace, key)` is one memory with a deterministic
+  id, so `put` is an upsert, `get` is a primary-key read, and
+  `put(ns, key, null)` / `delete` removes it.
+- **Indexing.** The memory text is every string in the value by default;
+  pass `index: ["field", "items[*].text"]` to `put` (or `fields` to the
+  store) to choose fields, or `index: false` to store without making the
+  item query-searchable.
+- **Search.** With `query`, results keep MemOS relevance `score`s in
+  descending order; ties break on most recently updated, then namespace and
+  key, so ordering is stable. Without `query`, items come most recently
+  updated first. `filter` matches value fields exactly or with `$eq`, `$ne`,
+  `$gt`, `$gte`, `$lt`, `$lte`. Namespace prefixes match whole labels (`*`
+  is a wildcard label).
+- **Write screening.** Values go through the MemOS write-gate quarantine
+  screen like any other memory; flagged items stay readable with `get` but
+  are kept out of `search` until released. Opt out with
+  `createLangGraphStore({ store: { screenWrites: false } })` for trusted data.
+- **Checkpoints are not stored here.** Graph-state checkpointing is
+  LangGraph's separate `BaseCheckpointSaver` contract; pair this store with
+  `@langchain/langgraph-checkpoint-sqlite` (or another saver) for thread
+  state.
 
 ## Building a custom adapter
 
