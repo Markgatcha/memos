@@ -20,6 +20,8 @@ gui = [
     "dep:open",
 ]
 cli = []
+# Perf tooling: GPUI draw-time histograms for `--bench-frames` (docs/desktop-perf.md).
+frame-bench = ["gui", "gpui/profiler"]
 
 [[bin]]
 name = "memos-desktop"

@@ -16,6 +16,7 @@ struct CliArgs {
     crash_test: bool,
     crash_dialog: Option<PathBuf>,
     smoke_exit_after_first_frame: bool,
+    bench_frames: u32,
     self_test: bool,
     no_fun: bool,
     help: bool,
@@ -48,6 +49,10 @@ fn parse_args() -> CliArgs {
             }
         } else if s == "--smoke-exit-after-first-frame" {
             parsed.smoke_exit_after_first_frame = true;
+        } else if s == "--bench-frames" {
+            if let Some(val) = args.next() {
+                parsed.bench_frames = val.to_string_lossy().parse().unwrap_or(0);
+            }
         } else if s == "--self-test" {
             parsed.self_test = true;
         } else if s == "--no-fun" {
@@ -67,7 +72,7 @@ fn main() {
     if cli.help {
         println!(
             "MemOS Desktop v{} (read-only GPUI viewer)\n\
-             Usage: memos-desktop [--db <path>] [--startup-report <path>] [--diagnostics] [--self-test] [--no-fun] [--help]\n\
+             Usage: memos-desktop [--db <path>] [--startup-report <path>] [--bench-frames <n>] [--diagnostics] [--self-test] [--no-fun] [--help]\n\
              Env:   MEMOS_DB, MEMOS_DESKTOP_HOME, MEMOS_DESKTOP_SENTRY_DSN",
             telemetry::APP_VERSION
         );
@@ -131,7 +136,9 @@ fn main() {
         telemetry,
         timeline,
         LaunchOptions {
-            smoke_exit_after_first_frame: cli.smoke_exit_after_first_frame,
+            // A frame bench is a smoke run that redraws N more frames before exiting.
+            smoke_exit_after_first_frame: cli.smoke_exit_after_first_frame || cli.bench_frames > 0,
+            bench_frames: cli.bench_frames,
             no_fun: cli.no_fun,
         },
     );

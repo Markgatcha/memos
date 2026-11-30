@@ -231,6 +231,8 @@ struct ForgetTarget {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LaunchOptions {
     pub smoke_exit_after_first_frame: bool,
+    /// Extra full redraws after the first list page, then print draw timings and exit.
+    pub bench_frames: u32,
     pub no_fun: bool,
 }
 
@@ -345,6 +347,8 @@ pub struct MemOSApp {
     palette_return_focus: Option<FocusHandle>,
     timeline: Arc<StartupTimeline>,
     smoke_exit_after_first_frame: bool,
+    bench_frames_total: u32,
+    bench_frames_left: u32,
     no_fun: bool,
     first_frame_logged: bool,
     first_frame_done: bool,
@@ -1004,6 +1008,8 @@ impl MemOSApp {
             palette_return_focus: None,
             timeline,
             smoke_exit_after_first_frame: options.smoke_exit_after_first_frame,
+            bench_frames_total: options.bench_frames,
+            bench_frames_left: options.bench_frames,
             no_fun: effective_no_fun,
             first_frame_logged: false,
             first_frame_done: false,
@@ -1421,6 +1427,15 @@ impl MemOSApp {
 
     fn maybe_finish_startup_exit(&self, cx: &mut Context<Self>) {
         if !self.smoke_exit_after_first_frame || !self.first_frame_done {
+            return;
+        }
+        if self.bench_frames_left > 0 {
+            // A frame bench waits for the first list page; `render` then
+            // drives the remaining frames and quits.
+            if self.initial_load_done {
+                let _ = self.timeline.write_report_if_configured();
+                cx.notify();
+            }
             return;
         }
         if !self.timeline.has_report_path() || self.initial_load_done {
@@ -7953,6 +7968,26 @@ impl Drop for MemOSApp {
     }
 }
 
+/// Prints GPUI `Window::draw` timings for `--bench-frames` (whole-run histogram).
+#[cfg(feature = "frame-bench")]
+fn report_bench_frames(window: &Window, frames: u32) {
+    let snapshot = window.frame_duration_snapshot();
+    let draws = &snapshot.draw_duration_histogram;
+    let us = |nanos: u64| nanos as f64 / 1000.0;
+    println!(
+        "BENCH_FRAMES: frames={frames}, draws={}, draw_p50_us={:.0}, draw_p95_us={:.0}, draw_max_us={:.0}",
+        draws.len(),
+        us(draws.value_at_quantile(0.5)),
+        us(draws.value_at_quantile(0.95)),
+        us(draws.max()),
+    );
+}
+
+#[cfg(not(feature = "frame-bench"))]
+fn report_bench_frames(_window: &Window, frames: u32) {
+    eprintln!("--bench-frames: drew {frames} frames; build with `--features frame-bench` for timings");
+}
+
 impl Render for MemOSApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Read once per frame; the DB watcher backs off when this is false,
@@ -7962,6 +7997,15 @@ impl Render for MemOSApp {
             self.window_active = active;
             self.graph_view
                 .update(cx, |graph, cx| graph.set_window_active(active, cx));
+        }
+        if self.bench_frames_left > 0 && self.first_frame_done && self.initial_load_done {
+            self.bench_frames_left -= 1;
+            if self.bench_frames_left == 0 {
+                report_bench_frames(window, self.bench_frames_total);
+                cx.defer(|cx| cx.quit());
+            } else {
+                window.request_animation_frame();
+            }
         }
         let first_render_start = if !self.first_frame_logged {
             Some(Instant::now())
