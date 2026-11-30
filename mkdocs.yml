@@ -68,6 +68,7 @@ nav:
       - UMT and MemOS config: umt-integration.md
       - LLM Guardian integration: guardian-integration.md
       - Remote MCP and OAuth: remote-mcp.md
+      - Retrieval checks in CI: ci.md
   - Reference:
       - CLI commands: reference/cli.md
       - MCP tools: reference/mcp-tools.md

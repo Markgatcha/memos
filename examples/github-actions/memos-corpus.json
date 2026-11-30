@@ -1,0 +1,26 @@
+{
+  "memories": [
+    { "id": "pref-pnpm", "content": "The team uses pnpm instead of npm for every JavaScript project.", "type": "preference" },
+    { "id": "pref-dark", "content": "Alice prefers dark mode in her editor and terminal.", "type": "preference" },
+    { "id": "fact-deploy", "content": "Production deploys run every Tuesday at 14:00 UTC after the release review.", "type": "fact" },
+    { "id": "fact-db", "content": "The billing service stores invoices in PostgreSQL 16 on the eu-west cluster.", "type": "fact" },
+    { "id": "fact-oncall", "content": "Bob is the on-call engineer for the payments API this week.", "type": "fact" },
+    { "id": "fact-allergy", "content": "Carol is allergic to peanuts, so team lunches avoid nut dishes.", "type": "fact" },
+    { "id": "proc-rotate", "content": "To rotate the API signing key, run scripts/rotate-key.sh and then restart the gateway.", "type": "fact" },
+    { "id": "fact-timezone", "content": "Dana works from Auckland, which is twelve hours ahead of London.", "type": "fact" },
+    { "id": "pref-tabs", "content": "The Go services are formatted with gofmt; the Python code uses ruff format with 100-character lines.", "type": "preference" },
+    { "id": "fact-budget", "content": "The 2026 cloud budget for the data platform is capped at 40,000 dollars per month.", "type": "fact" }
+  ],
+  "cases": [
+    { "query": "Which package manager do we use for JavaScript?", "relevantIds": ["pref-pnpm"] },
+    { "query": "What theme does Alice like in her editor?", "relevantIds": ["pref-dark"] },
+    { "query": "When do production deploys happen?", "relevantIds": ["fact-deploy"] },
+    { "query": "Where are invoices stored for billing?", "relevantIds": ["fact-db"] },
+    { "query": "Who is on call for the payments API?", "relevantIds": ["fact-oncall"] },
+    { "query": "Does anyone on the team have a peanut allergy?", "relevantIds": ["fact-allergy"] },
+    { "query": "How do I rotate the API signing key?", "relevantIds": ["proc-rotate"] },
+    { "query": "What time zone is Dana in?", "relevantIds": ["fact-timezone"] },
+    { "query": "How is the Python code formatted?", "relevantIds": ["pref-tabs"] },
+    { "query": "What is the monthly cloud budget for the data platform?", "relevantIds": ["fact-budget"] }
+  ]
+}

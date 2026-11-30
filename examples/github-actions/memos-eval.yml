@@ -1,0 +1,45 @@
+# Retrieval regression check for MemOS.
+#
+# Copy this file to .github/workflows/memos-eval.yml and commit an eval corpus
+# (start from examples/github-actions/memos-corpus.json in the MemOS repo) at
+# the path given in `corpus:` below. The job fails, with the missed queries
+# listed, when Hit@5 drops below 80%, and uploads the report as an artifact.
+#
+# No secrets are needed: the default embedding provider (model2vec) is bundled
+# with @mem-os/sdk and runs locally on the runner.
+#
+# Pin `uses:` to a MemOS release tag that contains the action (the first is the
+# release after v1.6.27), or better, to that tag's full commit SHA.
+
+name: memos-eval
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  retrieval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: MemOS retrieval regression check
+        id: memos
+        uses: Markgatcha/memos/action@v1.6.28
+        with:
+          corpus: memos-corpus.json
+          k: "5"
+          threshold: "0.8"
+          embedding-provider: model2vec
+          memos-version: "1.6.27"
+
+      - name: Print the score
+        if: always()
+        env:
+          HIT_AT_K: ${{ steps.memos.outputs.hit-at-k }}
+          MRR: ${{ steps.memos.outputs.mrr }}
+        run: echo "Hit@5=${HIT_AT_K} MRR=${MRR}"
