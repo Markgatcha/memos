@@ -229,6 +229,16 @@ fn temp_db_path(label: &str) -> PathBuf {
     env::temp_dir().join(format!("memos-gpui-{label}-{}.db", std::process::id()))
 }
 
+/// Opt-in: `MEMOS_BENCH_EXPORT_DIR=<dir>` keeps a copy of each synthetic store
+/// so app-level startup can be timed against the same data (docs/desktop-perf.md).
+fn export_synthetic_store(db_path: &Path, label: &str) {
+    if let Some(dir) = env::var_os("MEMOS_BENCH_EXPORT_DIR") {
+        let dir = PathBuf::from(dir);
+        let _ = fs::create_dir_all(&dir);
+        fs::copy(db_path, dir.join(format!("{label}.db"))).expect("export synthetic store");
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn current_rss_bytes() -> Option<u64> {
     #[repr(C)]
@@ -295,6 +305,7 @@ fn smoke_10k_nodes_startup_search_p95_and_graph_layout() {
     let db_path = temp_db_path("smoke-10k");
     let _ = fs::remove_file(&db_path);
     build_synthetic_store(&db_path, 10_000, true);
+    export_synthetic_store(&db_path, "smoke-10k");
 
     let t_open = Instant::now();
     let store = ReadOnlyStore::open(&db_path).expect("open 10k synthetic db read-only");
@@ -490,6 +501,7 @@ fn smoke_50k_nodes_resident_memory_under_200mb() {
     let db_path = temp_db_path("smoke-50k");
     let _ = fs::remove_file(&db_path);
     build_synthetic_store(&db_path, 50_000, false);
+    export_synthetic_store(&db_path, "smoke-50k");
 
     let t_open = Instant::now();
     let store = ReadOnlyStore::open(&db_path).expect("open 50k db");
