@@ -42,6 +42,10 @@ pub enum Command {
     Health,
     Harness,
     Doctor,
+    /// `memos reminders [--due]`: scheduled event reminders, soonest first.
+    Reminders {
+        due_only: bool,
+    },
     /// `memos backup [--output <path>]`: consistent snapshot plus manifest.
     Backup {
         output: Option<PathBuf>,
@@ -406,6 +410,7 @@ pub fn help_text() -> String {
          \x20 health                       Assess store health and schema state\n\
          \x20 harness                      Detect installed AI coding harnesses & MemOS MCP config\n\
          \x20 doctor                       Run read-only environment & database checks\n\
+         \x20 reminders [--due]            Scheduled event reminders, soonest first (only due ones with --due)\n\
          \x20 backup [--output <path>]     Snapshot the store (WAL included) + manifest for `memos restore`\n\
          \x20 export [--format json|markdown] [--output <path>]\n\
          \x20                              Export every memory in the shape `memos export` writes\n\
@@ -474,6 +479,19 @@ fn parse_output_args(
         i += 1;
     }
     Ok((format, output))
+}
+
+/// `2026-11-29T08:00:00.000Z`, the shape `memos reminders --json` uses.
+fn format_timestamp_iso(ms: i64) -> String {
+    time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
+        .ok()
+        .and_then(|dt| {
+            dt.format(time::macros::format_description!(
+                "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
+            ))
+            .ok()
+        })
+        .unwrap_or_default()
 }
 
 fn graph_mode_key(mode: GraphMode) -> &'static str {
@@ -652,6 +670,18 @@ where
             }
         }
         "graph" => parse_graph_args(tail)?,
+        "reminders" => {
+            let mut due_only = false;
+            for arg in tail {
+                match arg.as_str() {
+                    "--due" => due_only = true,
+                    other => {
+                        return Err(format!("unknown argument for `reminders`: {other}"));
+                    }
+                }
+            }
+            Command::Reminders { due_only }
+        }
         "backup" => {
             let (_, output) = parse_output_args("backup", tail, false)?;
             Command::Backup { output }
@@ -1034,6 +1064,52 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
             }
         }
         Command::Doctor => run_doctor(parsed.db_path.as_deref(), parsed.json),
+        Command::Reminders { due_only } => {
+            let resolved = resolve_cli_db(parsed.db_path.as_deref());
+            let store = open_read_only_store(&resolved.path)?;
+            let now = now_unix_ms();
+            let reminders = store
+                .load_reminders(now, due_only.then_some(now))
+                .map_err(|e| e.to_string())?;
+            if parsed.json {
+                let rows: Vec<serde_json::Value> = reminders
+                    .iter()
+                    .map(|r| {
+                        serde_json::json!({
+                            "id": r.id,
+                            "kind": r.kind,
+                            "label": r.label,
+                            "reminderAt": format_timestamp_iso(r.reminder_at_ms),
+                            "reminderAtMs": r.reminder_at_ms,
+                            "due": r.due,
+                            "preview": r.preview,
+                        })
+                    })
+                    .collect();
+                print_json(&rows)
+            } else if reminders.is_empty() {
+                println!(
+                    "{}",
+                    if due_only {
+                        "No reminders due."
+                    } else {
+                        "No scheduled reminders."
+                    }
+                );
+                Ok(())
+            } else {
+                for r in &reminders {
+                    let due = if r.due && !due_only { " (due)" } else { "" };
+                    println!(
+                        "• {} — {}{due}",
+                        format_timestamp_ms(r.reminder_at_ms),
+                        r.label
+                    );
+                    println!("  {}", r.preview);
+                }
+                Ok(())
+            }
+        }
         Command::Backup { output } => {
             let resolved = resolve_cli_db(parsed.db_path.as_deref());
             let target = output.unwrap_or_else(|| PathBuf::from(export::default_backup_name()));
@@ -1425,6 +1501,19 @@ mod tests {
         assert!(parse_args_from(["show"]).is_err());
         assert!(parse_args_from(["unknown-cmd"]).is_err());
         assert!(parse_args_from(Vec::<String>::new()).is_err());
+    }
+
+    #[test]
+    fn parses_reminders() {
+        assert_eq!(
+            parse_args_from(["reminders"]).unwrap().command,
+            Command::Reminders { due_only: false }
+        );
+        assert_eq!(
+            parse_args_from(["reminders", "--due"]).unwrap().command,
+            Command::Reminders { due_only: true }
+        );
+        assert!(parse_args_from(["reminders", "--soon"]).is_err());
     }
 
     #[test]
