@@ -12,15 +12,19 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Any
 
+# public name -> (module, attribute in that module)
 _LAZY_EXPORTS = {
-    "MemOSPydanticMemory": "memos.adapters.pydantic_ai",
+    "MemOSPydanticMemory": ("memos.adapters.pydantic_ai", "MemOSPydanticMemory"),
+    "MemOSLlamaIndexMemory": ("memos.adapters.llamaindex", "MemOSMemory"),
+    "MemOSMemoryBlock": ("memos.adapters.llamaindex", "MemOSMemoryBlock"),
 }
 
 __all__ = sorted(_LAZY_EXPORTS)
 
 
 def __getattr__(name: str) -> Any:
-    module = _LAZY_EXPORTS.get(name)
-    if module is None:
+    target = _LAZY_EXPORTS.get(name)
+    if target is None:
         raise AttributeError(f"module 'memos.adapters' has no attribute {name!r}")
-    return getattr(import_module(module), name)
+    module, attribute = target
+    return getattr(import_module(module), attribute)

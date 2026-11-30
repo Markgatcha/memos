@@ -14,6 +14,7 @@ Adapters bridge MemOS with AI frameworks. They handle memory retrieval (injectin
 | LangChain | `adapters/langchain.py` | LangChain | Python |
 | CrewAI | `adapters/crewai.py` | CrewAI | Python |
 | Pydantic AI | `memos.adapters.pydantic_ai` | Pydantic AI 2.x | Python |
+| LlamaIndex | `memos.adapters.llamaindex` | `llama-index-core` 0.14 | Python |
 
 The TypeScript adapters have **no hard dependency** on their framework —
 they emit structurally compatible tool/message shapes, so you only install
@@ -174,6 +175,61 @@ memory = MemOSPydanticMemory(
     inject_context=True,      # False = tools only
 )
 ```
+
+## LlamaIndex adapter (Python)
+
+Persistent memory for [LlamaIndex](https://docs.llamaindex.ai) chat engines
+and agents, over the MemOS HTTP API (tested with `llama-index-core` 0.14.26).
+
+### Installation
+
+```bash
+pip install "mem-os-python[llamaindex]"
+memos-server
+```
+
+### Usage
+
+`MemOSMemory` is a `BaseMemory`, so it goes anywhere LlamaIndex accepts
+`memory=`:
+
+```python
+from llama_index.core.chat_engine import SimpleChatEngine
+from llama_index.llms.openai import OpenAI
+from memos.adapters.llamaindex import MemOSMemory
+
+memory = MemOSMemory(session_id="alice")
+chat = SimpleChatEngine.from_defaults(llm=OpenAI(model="gpt-4o"), memory=memory)
+
+chat.chat("I always take my coffee with oat milk")
+print(chat.chat("How do I take my coffee?"))  # recalled from MemOS
+```
+
+| Method | Behaviour |
+|--------|-----------|
+| `put(message)` | Appends to the chat buffer; user messages of at least `min_message_length` characters are stored in MemOS |
+| `get(input=None)` | Returns the buffer, led by a system message of memories relevant to `input` (or the latest user message) |
+| `get_all()` | The buffer only |
+| `set(messages)` | Replaces the buffer (no MemOS write) |
+| `reset()` | Clears the buffer; stored memories are kept |
+| `remember` / `recall` / `forget` | Direct store / search / delete |
+
+For LlamaIndex's newer `Memory` class, use the long-term block instead:
+user turns flushed out of short-term memory are stored in MemOS, and
+relevant memories are rendered into the `<memos>` section of the memory
+template.
+
+```python
+from llama_index.core.memory import Memory
+from memos.adapters.llamaindex import MemOSMemoryBlock
+
+memory = Memory.from_defaults(session_id="alice", memory_blocks=[MemOSMemoryBlock()])
+```
+
+Both read `MEMOS_URL` / `MEMOS_API_KEY`, pass the same SSRF guard as the
+other Python adapters, accept an optional `token_budget` for the recalled
+block, and raise `ConnectionError` with a start-the-server hint when MemOS
+is not running.
 
 ## Vercel AI SDK adapter
 
