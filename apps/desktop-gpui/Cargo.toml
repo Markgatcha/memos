@@ -89,7 +89,9 @@ codegen-units = 1
 panic = "abort"
 
 # The app crate is mostly GPUI element-building code. Optimizing it for size
-# saves ~2.2 MB with list, search and startup timings unchanged; graph-view
-# draw time is ~7% higher (6.4 vs 5.9 ms per frame).
+# saves ~2.2 MB. Search, overview, startup and list drawing are unchanged;
+# the graph view pays for it: layout ~6% and per-frame draw ~7% slower
+# (20.6 vs 19.4 ms per layout, 6.4 vs 5.9 ms per frame). Trade-off and
+# numbers: docs/desktop-perf.md.
 [profile.release.package.memos-desktop]
 opt-level = "s"
