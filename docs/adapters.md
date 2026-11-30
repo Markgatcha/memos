@@ -13,6 +13,7 @@ Adapters bridge MemOS with AI frameworks. They handle memory retrieval (injectin
 | Ollama | `adapters/ollama.py` | Ollama | Python |
 | LangChain | `adapters/langchain.py` | LangChain | Python |
 | CrewAI | `adapters/crewai.py` | CrewAI | Python |
+| Pydantic AI | `memos.adapters.pydantic_ai` | Pydantic AI 2.x | Python |
 
 The TypeScript adapters have **no hard dependency** on their framework —
 they emit structurally compatible tool/message shapes, so you only install
@@ -118,6 +119,59 @@ memory = MemOSMemory(
     auto_extract_facts=True,
     min_message_length=15,
     return_messages=True,  # Return BaseMessage objects or strings
+)
+```
+
+## Pydantic AI adapter
+
+Persistent memory for [Pydantic AI](https://ai.pydantic.dev) agents. One
+`FunctionToolset` carries three memory tools and a dynamic instruction that
+injects memories relevant to the run's prompt, bounded by a token budget.
+
+### Installation
+
+```bash
+pip install "mem-os-python[pydantic-ai]"
+memos-server   # the adapter talks to the MemOS HTTP API on :7400
+```
+
+### Usage
+
+```python
+from pydantic_ai import Agent
+from memos.adapters.pydantic_ai import MemOSPydanticMemory
+
+memory = MemOSPydanticMemory(token_budget=400)
+agent = Agent("openai:gpt-4o", toolsets=[memory.toolset])
+
+agent.run_sync("Remember that I prefer dark mode.")
+print(agent.run_sync("Which theme do I like?").output)
+```
+
+| Tool | What it does |
+|------|--------------|
+| `search_memories` | Recall memories (`id`, `content`, `type`, `tags`, `score`) |
+| `store_memory` | Persist a fact or preference (`metadata.source = "pydantic_ai"`) |
+| `forget_memory` | Delete a memory by id |
+
+Before each model request the toolset's instruction searches MemOS for the
+prompt and adds a block of `- [type] content [mem:<id>]` lines in relevance
+order, stopping before the block would exceed `token_budget` (estimated the
+same way as the TypeScript `estimateTokens`). If nothing matches, or the
+server is unreachable, no block is added and the run continues with the
+tools alone. HTTP calls run in a worker thread, and importing or
+constructing the adapter makes no network call.
+
+### Configuration
+
+```python
+memory = MemOSPydanticMemory(
+    "http://localhost:7400",  # default: $MEMOS_URL
+    api_key=None,             # default: $MEMOS_API_KEY (sent as a Bearer token)
+    token_budget=600,         # max estimated tokens in the injected block
+    max_memories=8,           # memories considered per block / default search limit
+    min_score=0.0,            # drop recalled memories scoring below this
+    inject_context=True,      # False = tools only
 )
 ```
 
