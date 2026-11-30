@@ -1761,15 +1761,6 @@ impl DetailView {
             origin_parts.join(" · ")
         };
 
-        let trust_pct = (detail.trust_score * 100.0).round().clamp(0.0, 100.0) as i32;
-        let mut signal_parts = vec![format!("Trusted {trust_pct}%")];
-        if detail.access_count == 1 {
-            signal_parts.push("read once".to_string());
-        } else if detail.access_count > 1 {
-            signal_parts.push(format!("read {} times", detail.access_count));
-        }
-        let signal_line = signal_parts.join(" · ");
-
         div()
             .id("detail-receipts")
             .w_full()
@@ -1815,7 +1806,7 @@ impl DetailView {
                                 format!("{n} receipts")
                             }
                         } else {
-                            "No history yet".to_string()
+                            "No receipts yet".to_string()
                         },
                     )),
             )
@@ -1825,13 +1816,6 @@ impl DetailView {
                     .line_height(px(17.))
                     .text_color(theme.text_secondary)
                     .child(SharedString::from(origin_line)),
-            )
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .line_height(px(17.))
-                    .text_color(theme.text_muted)
-                    .child(SharedString::from(signal_line)),
             )
             .when(!causal.is_empty(), |col| {
                 col.child(
@@ -1948,14 +1932,6 @@ impl DetailView {
                                 ),
                             )
                         }),
-                )
-            })
-            .when(!has_receipts, |col| {
-                col.child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(theme.text_muted)
-                        .child("No tamper-log receipts recorded for this memory."),
                 )
             })
             .into_any_element()
