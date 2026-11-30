@@ -256,6 +256,38 @@ pub struct BriefContradictionPair {
     pub detected_at: i64,
 }
 
+/// A scheduled event reminder (`memos reminders` parity): a current,
+/// unquarantined memory whose `metadata.event.status` is `scheduled`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReminderItem {
+    pub id: String,
+    pub short_id: String,
+    /// `metadata.event.label`, else the memory's first line.
+    pub label: String,
+    pub kind: String,
+    pub preview: String,
+    pub reminder_at_ms: i64,
+    pub due: bool,
+}
+
+/// Format when a reminder fires relative to `now_ms`: `due now`,
+/// `due 2h ago`, or `in 3d`.
+pub fn format_reminder_when(reminder_at_ms: i64, now_ms: i64) -> String {
+    if reminder_at_ms > now_ms {
+        format!(
+            "in {}",
+            format_duration_units((reminder_at_ms - now_ms) / 1000)
+        )
+    } else if now_ms - reminder_at_ms < 60_000 {
+        "due now".to_string()
+    } else {
+        format!(
+            "due {} ago",
+            format_duration_units((now_ms - reminder_at_ms) / 1000)
+        )
+    }
+}
+
 /// Pure SQLite read-only snapshot for the Today / Brief view (last 24h & upcoming expirations).
 #[derive(Clone, Debug, Default)]
 pub struct BriefSnapshot {
@@ -270,6 +302,12 @@ pub struct BriefSnapshot {
     pub contradiction_count: usize,
     pub needs_review_items: Vec<MemoryListItem>,
     pub needs_review_count: usize,
+    /// Due reminders plus those firing in the next 7 days, soonest first.
+    pub reminders: Vec<ReminderItem>,
+    /// Size of that window (may exceed `reminders.len()`).
+    pub reminder_count: usize,
+    /// How many of them are already due.
+    pub reminders_due: usize,
     /// Distinct nodes across the four node sections plus unresolved
     /// contradiction pairs. Sections can overlap; this does not.
     pub unique_count: usize,
@@ -286,6 +324,7 @@ impl BriefSnapshot {
             && self.expiring_items.is_empty()
             && self.contradiction_pairs.is_empty()
             && self.needs_review_items.is_empty()
+            && self.reminders.is_empty()
     }
 }
 
@@ -1012,6 +1051,16 @@ pub fn describe_filter_target(filter: &QueryFilter) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn formats_reminder_times() {
+        let now = 1_795_953_600_000_i64;
+        assert_eq!(format_reminder_when(now, now), "due now");
+        assert_eq!(format_reminder_when(now - 30_000, now), "due now");
+        assert!(format_reminder_when(now - 2 * 3_600_000, now).starts_with("due "));
+        assert!(format_reminder_when(now - 2 * 3_600_000, now).ends_with(" ago"));
+        assert!(format_reminder_when(now + 3 * 86_400_000, now).starts_with("in "));
+    }
+
     use super::*;
 
     #[test]

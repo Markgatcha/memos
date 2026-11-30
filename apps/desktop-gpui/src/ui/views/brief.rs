@@ -6,8 +6,8 @@ use gpui::{
 };
 
 use crate::core::model::{
-    BriefContradictionPair, BriefSnapshot, MemoryListItem, QueryFilter, SortOrder,
-    format_relative_age, format_time_relative_and_absolute,
+    BriefContradictionPair, BriefSnapshot, MemoryListItem, QueryFilter, ReminderItem, SortOrder,
+    format_relative_age, format_reminder_when, format_time_relative_and_absolute,
 };
 use crate::ui::views::{ThemePalette, render_vertical_scroll_overlay, status_dot, tabular_nums};
 
@@ -106,6 +106,10 @@ pub struct BriefRowCursorItem {
 /// Keyboard order, matching the visual order: attention, changes, upcoming.
 pub fn brief_selectable_ids(snapshot: &BriefSnapshot) -> Vec<String> {
     let mut ids = Vec::new();
+    let reminders_on_top = reminders_lead(snapshot);
+    if reminders_on_top {
+        ids.extend(snapshot.reminders.iter().map(|r| r.id.clone()));
+    }
     for pair in &snapshot.contradiction_pairs {
         ids.push(pair.node_a_id.clone());
     }
@@ -118,12 +122,20 @@ pub fn brief_selectable_ids(snapshot: &BriefSnapshot) -> Vec<String> {
     for item in &snapshot.changed_items {
         ids.push(item.id.clone());
     }
+    if !reminders_on_top {
+        ids.extend(snapshot.reminders.iter().map(|r| r.id.clone()));
+    }
     for item in &snapshot.expiring_items {
         ids.push(item.id.clone());
     }
     let mut seen = HashSet::new();
     ids.retain(|id| seen.insert(id.clone()));
     ids
+}
+
+/// Due reminders lead the page; upcoming ones sit under "Coming up".
+pub fn reminders_lead(snapshot: &BriefSnapshot) -> bool {
+    snapshot.reminders_due > 0
 }
 
 pub fn format_brief_date_utc(now_ms: i64) -> String {
@@ -513,6 +525,178 @@ impl BriefView {
             .into_any_element()
     }
 
+    /// One reminder: label, when it fires, and the memory's first line.
+    fn render_reminder_row(
+        &self,
+        ix: usize,
+        item: &ReminderItem,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = self.theme;
+        let is_selected = self.selected_id.as_deref() == Some(item.id.as_str());
+        let id_for_click = item.id.clone();
+        let when = format_reminder_when(item.reminder_at_ms, self.snapshot.now_ms);
+        let detail_line = if item.kind.is_empty() || item.preview == item.label {
+            item.preview.clone()
+        } else {
+            format!("{} · {}", item.kind, item.preview)
+        };
+        let aria: SharedString = format!("Reminder: {}, {when}", item.label).into();
+        div()
+            .id(("brief-reminder", ix))
+            .focusable()
+            .role(Role::ListItem)
+            .aria_label(aria)
+            .aria_selected(is_selected)
+            .cursor_pointer()
+            .w_full()
+            .min_w(px(0.))
+            .px(px(12.))
+            .py(px(9.))
+            .rounded(px(6.))
+            .bg(if is_selected {
+                theme.bg_selected
+            } else {
+                gpui::transparent_black()
+            })
+            .hover(move |s| {
+                s.bg(if is_selected {
+                    theme.bg_selected
+                } else {
+                    theme.bg_hover
+                })
+            })
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.selected_id = Some(id_for_click.clone());
+                cx.emit(BriefEvent::OpenMemory(id_for_click.clone()));
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(7.))
+                            .min_w(px(0.))
+                            .flex_1()
+                            .child(status_dot(if item.due {
+                                theme.accent
+                            } else {
+                                theme.text_muted
+                            }))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.))
+                                    .text_size(px(14.))
+                                    .line_height(px(19.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(theme.text_primary)
+                                    .truncate()
+                                    .child(SharedString::from(item.label.clone())),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_features(tabular_nums())
+                            .font_weight(if item.due {
+                                FontWeight::MEDIUM
+                            } else {
+                                FontWeight::NORMAL
+                            })
+                            .text_color(if item.due {
+                                theme.accent
+                            } else {
+                                theme.text_muted
+                            })
+                            .flex_shrink_0()
+                            .child(SharedString::from(when)),
+                    ),
+            )
+            .child(
+                div()
+                    .pl(px(15.))
+                    .text_size(px(12.))
+                    .text_color(theme.text_muted)
+                    .truncate()
+                    .child(SharedString::from(detail_line)),
+            )
+            .into_any_element()
+    }
+
+    /// Reminders card (`memos reminders`): no "View all", since no list
+    /// filter selects scheduled events.
+    fn render_reminders_card(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = self.theme;
+        let due = self.snapshot.reminders_due;
+        let explanation = if due > 0 {
+            format!("{due} due · scheduled events up to 7 days ahead")
+        } else {
+            "Scheduled events firing in the next 7 days".to_string()
+        };
+        let rows: Vec<AnyElement> = self
+            .snapshot
+            .reminders
+            .iter()
+            .enumerate()
+            .map(|(ix, r)| self.render_reminder_row(ix, r, cx))
+            .collect();
+        div()
+            .id("brief-reminders")
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(
+                div()
+                    .min_w(px(0.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(1.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_baseline()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(theme.text_primary)
+                                    .child("Reminders"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .font_features(tabular_nums())
+                                    .text_color(theme.text_muted)
+                                    .child(SharedString::from(
+                                        self.snapshot.reminder_count.to_string(),
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_muted)
+                            .truncate()
+                            .child(SharedString::from(explanation)),
+                    ),
+            )
+            .child(div().flex().flex_col().gap(px(2.)).children(rows))
+            .into_any_element()
+    }
+
     fn render_group_heading(&self, title: &'static str) -> AnyElement {
         div()
             .pt(px(4.))
@@ -706,6 +890,11 @@ impl Render for BriefView {
                 .into_any_element()
         } else {
             let mut sections: Vec<AnyElement> = Vec::new();
+            let reminders_on_top = reminders_lead(&self.snapshot);
+            if reminders_on_top {
+                sections.push(self.render_group_heading("Due now"));
+                sections.push(self.render_reminders_card(cx));
+            }
             let attention = !self.snapshot.contradiction_pairs.is_empty()
                 || !self.snapshot.needs_review_items.is_empty();
             if attention {
@@ -776,8 +965,12 @@ impl Render for BriefView {
                     cx,
                 ));
             }
-            if !self.snapshot.expiring_items.is_empty() {
+            let upcoming_reminders = !reminders_on_top && !self.snapshot.reminders.is_empty();
+            if !self.snapshot.expiring_items.is_empty() || upcoming_reminders {
                 sections.push(self.render_group_heading("Coming up"));
+            }
+            if upcoming_reminders {
+                sections.push(self.render_reminders_card(cx));
             }
             if !self.snapshot.expiring_items.is_empty() {
                 let rows = self
@@ -875,6 +1068,35 @@ mod tests {
     }
 
     #[test]
+    fn reminders_lead_the_keyboard_order_only_when_due() {
+        let reminder = |id: &str, due: bool| ReminderItem {
+            id: id.to_string(),
+            short_id: id.to_string(),
+            label: id.to_string(),
+            kind: "meeting".to_string(),
+            preview: id.to_string(),
+            reminder_at_ms: 0,
+            due,
+        };
+        let mut snap = BriefSnapshot {
+            new_items: vec![mk_item("n1")],
+            expiring_items: vec![mk_item("e1")],
+            reminders: vec![reminder("rem1", false)],
+            reminder_count: 1,
+            ..Default::default()
+        };
+        assert_eq!(brief_selectable_ids(&snap), vec!["n1", "rem1", "e1"]);
+        snap.reminders = vec![reminder("rem1", true)];
+        snap.reminders_due = 1;
+        assert_eq!(brief_selectable_ids(&snap), vec!["rem1", "n1", "e1"]);
+        let only = BriefSnapshot {
+            reminders: vec![reminder("rem1", false)],
+            ..Default::default()
+        };
+        assert!(!only.is_empty(), "a reminder alone is not an empty Today");
+    }
+
+    #[test]
     fn brief_selectable_ids_and_section_filters_work() {
         let now_ms = 1_793_577_600_000_i64;
         assert_eq!(format_brief_date_utc(now_ms), "2026-11-02");
@@ -909,6 +1131,7 @@ mod tests {
             needs_review_items: vec![mk_item("r1")],
             needs_review_count: 1,
             unique_count: 5,
+            ..Default::default()
         };
         assert!(!populated.is_empty());
         assert_eq!(populated.total_count(), 5);

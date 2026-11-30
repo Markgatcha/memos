@@ -9,9 +9,9 @@ use thiserror::Error;
 use crate::core::model::{
     BriefContradictionPair, BriefSnapshot, ContextPreviewItem, DbOverview, EdgeDirection,
     FacetCount, GraphEdgeData, GraphMode, GraphNodeData, GraphSnapshot, KNOWN_TABLES,
-    LinkedContradiction, LinkedEdge, MemoryDetail, MemoryListItem, QueryFilter, SortOrder,
-    TableSummary, TamperReceipt, WriterSchemaPreflight, citation_token, make_single_line_preview,
-    parse_citation_prefix, short_citation_id,
+    LinkedContradiction, LinkedEdge, MemoryDetail, MemoryListItem, QueryFilter, ReminderItem,
+    SortOrder, TableSummary, TamperReceipt, WriterSchemaPreflight, citation_token,
+    make_single_line_preview, parse_citation_prefix, short_citation_id,
 };
 use crate::core::write_bridge::ReviewQueueItem;
 
@@ -2899,6 +2899,102 @@ impl ReadOnlyStore {
 
     /// Load the pure SQLite Today / Brief snapshot (`now_ms - 24h`, upcoming 7d expirations,
     /// unresolved contradictions, and inferred/low-trust rows needing review).
+    /// Scheduled event reminders, soonest first (`memos reminders`).
+    ///
+    /// Mirrors the SDK's `isScheduledEventNode`: `metadata.event.status` is
+    /// `scheduled`, `metadata.event.reminder_at` is an ISO string, and the
+    /// memory is current (`valid_to IS NULL`) and not quarantined. With
+    /// `until_ms`, only reminders due by then are returned.
+    pub fn load_reminders(
+        &self,
+        now_ms: i64,
+        until_ms: Option<i64>,
+    ) -> Result<Vec<ReminderItem>, DbError> {
+        if !self.schema.has_col("nodes", "metadata") {
+            return Ok(Vec::new());
+        }
+        let summary = self.schema.node_col_expr("n", "summary", "''");
+        let mut sql = format!(
+            "SELECT n.id, n.content, {summary}, \
+                json_extract(n.metadata, '$.event.label'), \
+                json_extract(n.metadata, '$.event.kind'), \
+                CAST(ROUND((julianday(json_extract(n.metadata, '$.event.reminder_at')) \
+                    - 2440587.5) * 86400000.0) AS INTEGER) AS reminder_ms, \
+                COALESCE(n.created_at, 0) \
+             FROM nodes n \
+             WHERE n.metadata LIKE '%reminder_at%' \
+               AND json_valid(n.metadata) \
+               AND json_extract(n.metadata, '$.event.status') = 'scheduled' \
+               AND json_type(n.metadata, '$.event.reminder_at') = 'text'"
+        );
+        if self.schema.has_col("nodes", "valid_to") {
+            sql.push_str(" AND n.valid_to IS NULL");
+        }
+        if self.schema.has_col("nodes", "quarantined") {
+            sql.push_str(" AND COALESCE(n.quarantined, 0) = 0");
+        }
+        let mut stmt = self
+            .conn
+            .prepare(&sql)
+            .map_err(|e| DbError::from_sqlite(&e, false))?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                    row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                    row.get::<_, Option<i64>>(5)?,
+                    row.get::<_, i64>(6)?,
+                ))
+            })
+            .map_err(|e| DbError::from_sqlite(&e, false))?;
+
+        let mut out: Vec<(ReminderItem, i64)> = Vec::new();
+        for row in rows {
+            let (id, content, summary, label, kind, reminder_ms, created_at) =
+                row.map_err(|e| DbError::from_sqlite(&e, false))?;
+            // An unparseable reminder_at is skipped, as the SDK does.
+            let Some(reminder_at_ms) = reminder_ms else {
+                continue;
+            };
+            if until_ms.is_some_and(|until| reminder_at_ms > until) {
+                continue;
+            }
+            let text = if summary.trim().is_empty() {
+                content
+            } else {
+                summary
+            };
+            let preview = make_single_line_preview(&text, 140);
+            let label = label
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .unwrap_or_else(|| preview.clone());
+            out.push((
+                ReminderItem {
+                    short_id: short_citation_id(&id),
+                    id,
+                    label,
+                    kind: kind.unwrap_or_default(),
+                    preview,
+                    reminder_at_ms,
+                    due: reminder_at_ms <= now_ms,
+                },
+                created_at,
+            ));
+        }
+        // Same order as `listReminders`: reminder time, creation time, id.
+        out.sort_by(|(a, a_created), (b, b_created)| {
+            a.reminder_at_ms
+                .cmp(&b.reminder_at_ms)
+                .then(a_created.cmp(b_created))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        Ok(out.into_iter().map(|(item, _)| item).collect())
+    }
+
     pub fn load_brief(
         &self,
         now_ms: i64,
@@ -2982,6 +3078,15 @@ impl ReadOnlyStore {
             .count_brief_unique_nodes(now_ms)?
             .saturating_add(contradiction_count);
 
+        // A store without the JSON1 functions (or odd metadata) must not
+        // break the whole brief; reminders are simply left out.
+        let upcoming = self
+            .load_reminders(now_ms, Some(week_ahead))
+            .unwrap_or_default();
+        let reminders_due = upcoming.iter().filter(|r| r.due).count();
+        let reminder_count = upcoming.len();
+        let reminders: Vec<ReminderItem> = upcoming.into_iter().take(limit).collect();
+
         Ok(BriefSnapshot {
             now_ms,
             new_items,
@@ -2994,6 +3099,9 @@ impl ReadOnlyStore {
             contradiction_count,
             needs_review_items,
             needs_review_count,
+            reminders,
+            reminder_count,
+            reminders_due,
             unique_count,
         })
     }
@@ -3573,6 +3681,97 @@ mod tests {
     use super::*;
     use std::env;
     use uuid::Uuid;
+
+    #[test]
+    fn loads_scheduled_reminders_like_the_sdk() {
+        let tmp = env::temp_dir().join(format!("memos-reminders-{}.db", Uuid::new_v4()));
+        {
+            let rw = Connection::open(&tmp).unwrap();
+            rw.execute_batch(
+                "CREATE TABLE nodes (
+                    id TEXT PRIMARY KEY, content TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '',
+                    type TEXT NOT NULL DEFAULT 'event', importance REAL NOT NULL DEFAULT 0.5,
+                    metadata TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                    valid_to INTEGER, quarantined INTEGER NOT NULL DEFAULT 0
+                 );",
+            )
+            .unwrap();
+            let ev = |status: &str, at: &str, label: &str| {
+                format!(
+                    r#"{{"event":{{"kind":"meeting","label":"{label}","at":"{at}","grain":"minute","status":"{status}","reminder_at":"{at}"}}}}"#
+                )
+            };
+            let rows = [
+                (
+                    "r-due",
+                    ev("scheduled", "2026-11-29T08:00:00.000Z", "Standup"),
+                    None,
+                    0,
+                ),
+                (
+                    "r-soon",
+                    ev("scheduled", "2026-11-30T09:30:00Z", "Dentist"),
+                    None,
+                    0,
+                ),
+                (
+                    "r-far",
+                    ev("scheduled", "2027-03-01T09:00:00.000Z", "Renew passport"),
+                    None,
+                    0,
+                ),
+                (
+                    "r-done",
+                    ev("completed", "2026-11-29T07:00:00.000Z", "Old"),
+                    None,
+                    0,
+                ),
+                (
+                    "r-closed",
+                    ev("scheduled", "2026-11-29T07:30:00.000Z", "Closed"),
+                    Some(1i64),
+                    0,
+                ),
+                (
+                    "r-quar",
+                    ev("scheduled", "2026-11-29T07:45:00.000Z", "Quarantined"),
+                    None,
+                    1,
+                ),
+                ("r-bad", ev("scheduled", "not a date", "Bad"), None, 0),
+                ("plain", "{\"note\":true}".to_string(), None, 0),
+            ];
+            for (id, meta, valid_to, quarantined) in rows {
+                rw.execute(
+                    "INSERT INTO nodes (id, content, metadata, created_at, updated_at, valid_to, quarantined)
+                     VALUES (?1, ?2, ?3, 1, 1, ?4, ?5)",
+                    rusqlite::params![id, format!("content of {id}"), meta, valid_to, quarantined],
+                )
+                .unwrap();
+            }
+        }
+        let store = ReadOnlyStore::open(&tmp).unwrap();
+        // 2026-11-29T12:00:00Z
+        let now = 1_795_953_600_000_i64;
+        let all = store.load_reminders(now, None).unwrap();
+        let ids: Vec<&str> = all.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, vec!["r-due", "r-soon", "r-far"]);
+        assert!(all[0].due && !all[1].due);
+        assert_eq!(all[1].label, "Dentist");
+        assert_eq!(all[1].reminder_at_ms, 1_796_031_000_000);
+
+        let week = store
+            .load_reminders(now, Some(now + 7 * 86_400_000))
+            .unwrap();
+        assert_eq!(week.len(), 2);
+
+        let brief = store.load_brief(now, &HashSet::new(), 5).unwrap();
+        assert_eq!(brief.reminder_count, 2);
+        assert_eq!(brief.reminders_due, 1);
+        assert!(!brief.is_empty());
+        drop(store);
+        let _ = std::fs::remove_file(&tmp);
+    }
 
     #[test]
     fn opens_read_only_and_rejects_writes() {
