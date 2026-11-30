@@ -27,6 +27,8 @@ pub enum DetailEvent {
     Compare(String),
     EditSelected,
     ForgetSelected,
+    /// Open the picker to link this memory to another one (`memos link`).
+    LinkSelected,
     /// Release the selected quarantined memory (`memos quarantine release`).
     ReleaseQuarantine(String),
     /// Make the version this memory superseded current again (`memos revert`).
@@ -1426,7 +1428,15 @@ impl DetailView {
     ) -> Vec<AnyElement> {
         use crate::ui::views::kit::{ButtonKind, button};
         let theme = self.theme;
-        let mut out = Vec::new();
+        let mut out = vec![
+            button("btn-link-memory", "Link…", ButtonKind::Subtle, &theme)
+                .tooltip(tooltip_view(
+                    "Connect this memory to another one, like memos link",
+                    theme,
+                ))
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailEvent::LinkSelected)))
+                .into_any_element(),
+        ];
         if detail.quarantined {
             let id = detail.id.clone();
             out.push(

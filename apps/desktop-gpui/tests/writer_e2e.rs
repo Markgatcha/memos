@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use memos_desktop::core::db::ReadOnlyStore;
 use memos_desktop::core::model::EdgeDirection;
-use memos_desktop::core::write_bridge::{StoreInput, WriteBridge};
+use memos_desktop::core::write_bridge::{LinkInput, StoreInput, WriteBridge};
 
 fn temp_db() -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -88,6 +88,28 @@ fn release_and_revert_through_a_real_writer() {
     // A memory with no earlier version cannot be reverted.
     let lone = store(&bridge, "The parking garage closes at 22:00");
     assert!(bridge.revert(&lone).is_err());
+
+    // Link (the inspector's Link… picker): a typed edge the read path sees.
+    let linked = bridge
+        .link(LinkInput {
+            source_id: lone.clone(),
+            target_id: v1.clone(),
+            relation: Some("supports".to_string()),
+            weight: None,
+        })
+        .expect("link");
+    assert_eq!(linked.relation.as_deref(), Some("supports"));
+    {
+        let ro = ReadOnlyStore::open(&db).unwrap();
+        let detail = ro.load_node_detail(&lone).unwrap().expect("lone detail");
+        assert!(
+            detail.edges.iter().any(|e| e.relation == "supports"
+                && e.direction == EdgeDirection::Outgoing
+                && e.peer_id == v1),
+            "linked edge visible from the source: {:?}",
+            detail.edges
+        );
+    }
 
     // Quarantine release: an injection-shaped write is quarantined on store.
     let flagged = store(

@@ -35,8 +35,8 @@ use crate::core::settings::{
 };
 use crate::core::store_cache::SharedStore;
 use crate::core::write_bridge::{
-    BridgeError, IngestInput, IngestResult, PingResult, ReviewInput, StoreInput, WriteBridge,
-    detect_local_writer, parse_extensions_csv, recommended_writer_command,
+    BridgeError, IngestInput, IngestResult, LinkInput, PingResult, ReviewInput, StoreInput,
+    WriteBridge, detect_local_writer, parse_extensions_csv, recommended_writer_command,
 };
 use crate::telemetry::{self, StartupTimeline, TelemetryHandle};
 use crate::ui::motion::prefers_reduced_motion;
@@ -62,6 +62,7 @@ mod capture_ui;
 mod compare_ui;
 mod export_ui;
 mod health_ui;
+mod link_ui;
 mod pack_ui;
 mod search_ui;
 mod shortcuts;
@@ -198,6 +199,10 @@ enum WriteRetryAction {
     Review {
         id: String,
         approve: bool,
+    },
+    /// `memos_link` between the inspected memory and a picked target.
+    Link {
+        input: LinkInput,
     },
     /// `memos_quarantine_release`.
     ReleaseQuarantine {
@@ -399,6 +404,7 @@ pub struct MemOSApp {
     pack: pack_ui::PackState,
     compare: compare_ui::CompareState,
     capture: capture_ui::CaptureState,
+    link: link_ui::LinkState,
     search_ui: search_ui::SearchUiState,
     show_save_view_modal: bool,
     save_view_input: Entity<TextInput>,
@@ -597,6 +603,8 @@ impl MemOSApp {
         let mut subs = Vec::new();
         let (capture, capture_sub) = capture_ui::CaptureState::new(theme, window, cx);
         subs.push(capture_sub);
+        let (link, link_sub) = link_ui::LinkState::new(theme, window, cx);
+        subs.push(link_sub);
         let (search_ui, search_ui_sub) = search_ui::SearchUiState::new(theme, window, cx);
         subs.push(search_ui_sub);
 
@@ -813,6 +821,7 @@ impl MemOSApp {
                 }
                 DetailEvent::EditSelected => this.open_edit_memory_composer(window, cx),
                 DetailEvent::ForgetSelected => this.open_forget_confirm(cx),
+                DetailEvent::LinkSelected => this.open_link_modal(window, cx),
                 DetailEvent::ReleaseQuarantine(id) => {
                     this.run_gated_write(WriteRetryAction::ReleaseQuarantine { id: id.clone() }, cx)
                 }
@@ -1052,6 +1061,7 @@ impl MemOSApp {
             pack: pack_ui::PackState::default(),
             compare: compare_ui::CompareState::default(),
             capture,
+            link,
             search_ui,
             show_save_view_modal: false,
             save_view_input,
@@ -2224,6 +2234,7 @@ impl MemOSApp {
         self.pack.open = false;
         self.compare.open = false;
         self.capture.open = false;
+        self.link.open = false;
         self.search_ui.manage_view_id = None;
         self.search_ui.help_open = false;
         self.show_save_view_modal = false;
@@ -2463,6 +2474,7 @@ impl MemOSApp {
             || self.pack.open
             || self.compare.open
             || self.capture.open
+            || self.link.open
             || self.search_ui.manage_view_id.is_some()
             || self.show_save_view_modal
             || self.show_composer_modal
@@ -3160,6 +3172,23 @@ impl MemOSApp {
                                 }),
                             )),
                         },
+                        WriteRetryAction::Link { input } => {
+                            let source = input.source_id.clone();
+                            match bridge.link(input) {
+                                Ok(done) => Ok((
+                                    Some(source),
+                                    None,
+                                    format!(
+                                        "Linked ({})",
+                                        done.relation
+                                            .as_deref()
+                                            .unwrap_or("relates_to")
+                                            .replace('_', " ")
+                                    ),
+                                )),
+                                Err(err) => Err((err, None)),
+                            }
+                        }
                         WriteRetryAction::ReleaseQuarantine { id } => {
                             match bridge.release_quarantine(&id) {
                                 Ok(()) => {
@@ -4972,6 +5001,10 @@ impl MemOSApp {
             }
             if self.capture.open {
                 self.close_quick_capture(window, cx);
+                return;
+            }
+            if self.link.open {
+                self.close_link_modal(window, cx);
                 return;
             }
             if self.search_ui.manage_view_id.is_some() {
@@ -8666,6 +8699,7 @@ impl Render for MemOSApp {
                 .when(self.compare.open, |el| {
                     el.child(self.render_compare_modal(viewport_h, cx))
                 })
+                .when(self.link.open, |el| el.child(self.render_link_modal(cx)))
                 .when(self.capture.open, |el| {
                     el.child(self.render_quick_capture(cx))
                 })
