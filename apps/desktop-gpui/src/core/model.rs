@@ -507,6 +507,103 @@ pub struct GraphSnapshot {
     pub clustered_nodes: usize,
 }
 
+/// Chains the graph builder adds so every mode has structure (same
+/// namespace, tag, entity or timeline neighbours). They are layout aids,
+/// not stored links, so exports leave them out.
+pub fn is_layout_relation(relation: &str) -> bool {
+    relation == "same_namespace"
+        || relation == "timeline"
+        || relation.starts_with("tag:")
+        || relation.starts_with("entity:")
+}
+
+/// Render a graph snapshot as a Mermaid flowchart (`memos graph --mermaid`).
+///
+/// Follows the SDK's `graphToMermaid` rules: ids become `m<index>_<first 8
+/// alphanumerics>`, labels are `type: text` cut to 60 characters with `"`
+/// turned into `'` and `[]{}()<>` removed, and relations keep only word
+/// characters and `-`. `texts` maps memory ids to their content. Cluster hubs read `group · N memories`; conflict
+/// links are dotted. Layout-only chains ([`is_layout_relation`]) are
+/// skipped.
+pub fn graph_to_mermaid(
+    snapshot: &GraphSnapshot,
+    texts: &std::collections::HashMap<String, String>,
+) -> String {
+    fn clean_label(raw: &str) -> String {
+        raw.chars()
+            .map(|c| match c {
+                '"' => '\'',
+                '\n' | '\r' | '\t' => ' ',
+                c => c,
+            })
+            .filter(|c| !matches!(c, '[' | ']' | '{' | '}' | '(' | ')' | '<' | '>'))
+            .collect()
+    }
+
+    let mut lines = vec!["graph TD".to_string()];
+    let ids: Vec<String> = snapshot
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(i, node)| {
+            let source = node.memory_id.as_deref().unwrap_or(&node.key);
+            let short: String = source
+                .chars()
+                .filter(char::is_ascii_alphanumeric)
+                .take(8)
+                .collect();
+            format!("m{i}_{short}")
+        })
+        .collect();
+    for (node, id) in snapshot.nodes.iter().zip(&ids) {
+        let text = if let Some(memory_id) = node.memory_id.as_deref() {
+            // The memory's own text (as the SDK uses), else the canvas label.
+            let source = texts
+                .get(memory_id)
+                .map_or(node.label.as_str(), String::as_str);
+            let body: String = source.trim().chars().take(60).collect();
+            format!("{}: {body}", node.node_type)
+        } else {
+            let noun = if node.cluster_count == 1 {
+                "memory"
+            } else {
+                "memories"
+            };
+            format!("{} · {} {noun}", node.label, node.cluster_count)
+        };
+        lines.push(format!("  {id}[\"{}\"]", clean_label(&text)));
+    }
+    for edge in snapshot
+        .edges
+        .iter()
+        .filter(|e| !is_layout_relation(&e.relation))
+    {
+        let (Some(source), Some(target)) = (ids.get(edge.source_idx), ids.get(edge.target_idx))
+        else {
+            continue;
+        };
+        let relation: String = edge
+            .relation
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == '_' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let relation = if relation.is_empty() {
+            "related".to_string()
+        } else {
+            relation
+        };
+        let arrow = if edge.is_contradiction { "-.->" } else { "-->" };
+        lines.push(format!("  {source} {arrow}|{relation}| {target}"));
+    }
+    lines.join("\n")
+}
+
 /// Kind of memory lifecycle or consolidation event displayed in Dream Diff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DreamDiffKind {
@@ -1051,6 +1148,89 @@ pub fn describe_filter_target(filter: &QueryFilter) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn graph_to_mermaid_follows_the_sdk_rules() {
+        let node = |key: &str, memory_id: Option<&str>, label: &str, count: usize| GraphNodeData {
+            key: key.to_string(),
+            memory_id: memory_id.map(str::to_string),
+            label: label.to_string(),
+            group: "default".to_string(),
+            node_type: "fact".to_string(),
+            importance: 0.5,
+            created_at: 0,
+            cluster_count: count,
+            has_contradiction: false,
+        };
+        let snapshot = GraphSnapshot {
+            mode: GraphMode::Namespace,
+            nodes: vec![
+                node(
+                    "k1",
+                    Some("a3f9c2e1-0000"),
+                    "Deploys need \"two\" [SRE] approvals",
+                    1,
+                ),
+                node("k2", Some("b7d1-9999"), "b7d1 Rollback…", 1),
+                node("hub:work", None, "work", 12),
+            ],
+            edges: vec![
+                GraphEdgeData {
+                    source_idx: 0,
+                    target_idx: 1,
+                    relation: "related to".to_string(),
+                    weight: 1.0,
+                    is_contradiction: false,
+                },
+                GraphEdgeData {
+                    source_idx: 1,
+                    target_idx: 0,
+                    relation: "contradicts".to_string(),
+                    weight: 1.0,
+                    is_contradiction: true,
+                },
+                GraphEdgeData {
+                    source_idx: 0,
+                    target_idx: 1,
+                    relation: "same_namespace".to_string(),
+                    weight: 1.0,
+                    is_contradiction: false,
+                },
+                GraphEdgeData {
+                    source_idx: 2,
+                    target_idx: 0,
+                    relation: "tag:deploy".to_string(),
+                    weight: 1.0,
+                    is_contradiction: false,
+                },
+                GraphEdgeData {
+                    source_idx: 0,
+                    target_idx: 9,
+                    relation: "dangling".to_string(),
+                    weight: 1.0,
+                    is_contradiction: false,
+                },
+            ],
+            total_matching_nodes: 14,
+            clustered_nodes: 12,
+        };
+        assert_eq!(
+            graph_to_mermaid(
+                &snapshot,
+                &[(
+                    "b7d1-9999".to_string(),
+                    "Rollback <steps>\nare (documented)".to_string()
+                )]
+                .into_iter()
+                .collect()
+            ),
+            "graph TD\n  m0_a3f9c2e1[\"fact: Deploys need 'two' SRE approvals\"]\n  \
+             m1_b7d19999[\"fact: Rollback steps are documented\"]\n  \
+             m2_hubwork[\"work · 12 memories\"]\n  \
+             m0_a3f9c2e1 -->|related_to| m1_b7d19999\n  \
+             m1_b7d19999 -.->|contradicts| m0_a3f9c2e1"
+        );
+    }
+
     #[test]
     fn formats_reminder_times() {
         let now = 1_795_953_600_000_i64;

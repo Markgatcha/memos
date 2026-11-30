@@ -38,6 +38,8 @@ pub enum Command {
         limit: usize,
         namespace: Option<String>,
         tag: Option<String>,
+        /// `--mermaid`: print a Mermaid flowchart instead of text/JSON.
+        mermaid: bool,
     },
     Health,
     Harness,
@@ -407,6 +409,7 @@ pub fn help_text() -> String {
          \x20 search <query>               Full-text / citation search ([mem:xxxx] or keywords)\n\
          \x20 show <id>                    Show full details for an ID, prefix, or [mem:xxxx]\n\
          \x20 graph [--mode <mode>]        Build a graph snapshot (namespace|tag|entity|temporal|contradictions)\n\
+         \x20                              --mermaid prints it as a Mermaid flowchart\n\
          \x20 health                       Assess store health and schema state\n\
          \x20 harness                      Detect installed AI coding harnesses & MemOS MCP config\n\
          \x20 doctor                       Run read-only environment & database checks\n\
@@ -820,10 +823,12 @@ fn parse_graph_args(tail: &[String]) -> Result<Command, String> {
     let mut limit = DEFAULT_GRAPH_NODE_CAP;
     let mut namespace = None;
     let mut tag = None;
+    let mut mermaid = false;
 
     let mut iter = tail.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
+            "--mermaid" => mermaid = true,
             "--mode" => {
                 mode = parse_graph_mode(next_flag_value("--mode", &mut iter)?)?;
             }
@@ -877,6 +882,7 @@ fn parse_graph_args(tail: &[String]) -> Result<Command, String> {
     Ok(Command::Graph {
         mode,
         limit,
+        mermaid,
         namespace,
         tag,
     })
@@ -1015,6 +1021,7 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
             limit,
             namespace,
             tag,
+            mermaid,
         } => {
             let resolved = resolve_cli_db(parsed.db_path.as_deref());
             let store = open_read_only_store(&resolved.path)?;
@@ -1028,7 +1035,15 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
             let snap = store
                 .load_graph_snapshot(mode, &filter, &contradiction_ids, limit)
                 .map_err(|e| e.to_string())?;
-            if parsed.json {
+            if mermaid {
+                println!(
+                    "{}",
+                    store
+                        .graph_snapshot_mermaid(&snap)
+                        .map_err(|e| e.to_string())?
+                );
+                Ok(())
+            } else if parsed.json {
                 print_json(&GraphOutput::from_snapshot(resolved.path, snap))
             } else {
                 render_graph_text(&resolved.path, &snap);
@@ -1484,8 +1499,13 @@ mod tests {
                 limit: DEFAULT_GRAPH_NODE_CAP,
                 namespace: None,
                 tag: None,
+                mermaid: false,
             }
         );
+        match parse_args_from(["graph", "--mermaid"]).unwrap().command {
+            Command::Graph { mermaid, .. } => assert!(mermaid),
+            other => panic!("unexpected: {other:?}"),
+        }
 
         let s = parse_args_from(["search", "rust", "ownership", "--sort=importance"]).unwrap();
         match s.command {

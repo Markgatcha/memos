@@ -3330,6 +3330,22 @@ impl ReadOnlyStore {
 
     /// Full-text context items for explicit ids (pinned context packs), in the
     /// order given. Missing ids are skipped.
+    /// `memos graph --mermaid` for a loaded snapshot, labelled with each
+    /// memory's content like the SDK's `graphToMermaid`.
+    pub fn graph_snapshot_mermaid(&self, snapshot: &GraphSnapshot) -> Result<String, DbError> {
+        let ids: Vec<String> = snapshot
+            .nodes
+            .iter()
+            .filter_map(|n| n.memory_id.clone())
+            .collect();
+        let texts: HashMap<String, String> = self
+            .load_context_items_by_ids(&ids)?
+            .into_iter()
+            .map(|item| (item.id, item.content))
+            .collect();
+        Ok(crate::core::model::graph_to_mermaid(snapshot, &texts))
+    }
+
     pub fn load_context_items_by_ids(
         &self,
         ids: &[String],

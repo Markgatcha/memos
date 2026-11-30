@@ -453,6 +453,7 @@ pub struct MemOSApp {
     _init_task: Option<Task<()>>,
     _optimize_task: Option<Task<()>>,
     _export_task: Option<Task<()>>,
+    _mermaid_task: Option<Task<()>>,
     _search_task: Option<Task<()>>,
     _next_page_task: Option<Task<()>>,
     _brief_task: Option<Task<()>>,
@@ -1100,6 +1101,7 @@ impl MemOSApp {
             _init_task: None,
             _optimize_task: None,
             _export_task: None,
+            _mermaid_task: None,
             _search_task: None,
             _next_page_task: None,
             _brief_task: None,
@@ -1799,6 +1801,54 @@ impl MemOSApp {
                         app.detail_view
                             .update(cx, |d, cx| d.set_error(Some(msg), cx));
                     }
+                }
+            });
+        }));
+    }
+
+    /// `memos graph --mermaid` for what the graph shows: current mode and
+    /// filters, same node cap. Built off the UI thread, then copied.
+    fn copy_graph_mermaid(&mut self, cx: &mut Context<Self>) {
+        let db_path = self.resolved_db.path.clone();
+        let mode = self.graph_mode;
+        let filter = self.filter.clone();
+        let overview_clone = self.overview.clone();
+        let shared = self.shared_store.clone();
+        self._mermaid_task = Some(cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move {
+                    shared.with_store(&db_path, |store| {
+                        let overview = match overview_clone {
+                            Some(ov) => ov,
+                            None => store.load_overview()?,
+                        };
+                        let snapshot = store.load_graph_snapshot(
+                            mode,
+                            &filter,
+                            &overview.contradiction_node_ids,
+                            DEFAULT_GRAPH_NODE_CAP,
+                        )?;
+                        Ok::<_, DbError>((
+                            store.graph_snapshot_mermaid(&snapshot)?,
+                            snapshot.nodes.len(),
+                            snapshot.edges.len(),
+                        ))
+                    })
+                })
+                .await;
+            let _ = this.update(cx, |app, cx| match res {
+                Ok((text, nodes, edges)) if nodes > 0 => {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    app.set_notice(
+                        format!("Copied the graph as Mermaid ({nodes} nodes, {edges} links)"),
+                        cx,
+                    );
+                }
+                Ok(_) => app.set_notice("Nothing to copy: the graph is empty", cx),
+                Err(err) => {
+                    let msg = sanitize_db_error(&err, &app.resolved_db.path);
+                    app.set_notice(msg, cx);
                 }
             });
         }));
@@ -5277,6 +5327,7 @@ impl MemOSApp {
             PaletteAction::OpenHarnesses => self.open_harnesses_modal(window, cx),
             PaletteAction::OpenSettings => self.open_settings_modal(window, cx),
             PaletteAction::OptimizeStore => self.optimize_store(cx),
+            PaletteAction::CopyGraphMermaid => self.copy_graph_mermaid(cx),
             PaletteAction::BackupStore => self.start_export_job(export_ui::ExportJob::Backup, cx),
             PaletteAction::ExportStore(format) => {
                 self.start_export_job(export_ui::ExportJob::Export(format), cx)
