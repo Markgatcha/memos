@@ -50,7 +50,7 @@ const hits = await memos.search("package manager");
 ```
 
 On Windows, `.\install.ps1` checks Node.js 20+ / Python 3.11+ and installs the CLI ([Windows install](docs/installation.md#windows-powershell-installer)).
-Self-hosting? `docker run -p 7400:7400 -v memos-data:/data ghcr.io/markgatcha/memos:latest` ([Docker install](docs/installation.md#option-3-docker)).
+Self-hosting? `docker run -p 7400:7400 -v memos-data:/data ghcr.io/markgatcha/memos:latest` ([Docker install](docs/installation.md#option-3--docker)).
 
 **Works with** Claude Code · Cursor · Codex · Gemini CLI · Hermes · OpenClaw · Cline · Zed · Goose · Kilo · Ollama · LangChain · CrewAI · any MCP client. `memos connect <harness>` writes the config for you — see the [harness matrix](docs/harness-matrix.md).
 
