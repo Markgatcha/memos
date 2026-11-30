@@ -283,6 +283,57 @@ pub fn humanize_quarantine_reason(raw: &str) -> Vec<String> {
     out
 }
 
+/// Where a memory came from, as `memos_forget_source` matches it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceSelector {
+    /// Metadata key, e.g. `sourcePath`.
+    pub field: String,
+    pub value: String,
+    /// Short form for titles: a file name, or a URL without its scheme.
+    pub label: String,
+}
+
+/// Pick the field `memos_forget_source` should match to erase everything
+/// that came from the same place as this memory. Same precedence as the
+/// SDK (`sourcePath`, `sourceId`, `url`, `source`). The harness is left out
+/// on purpose: "everything Claude Code ever stored" is rarely what someone
+/// means when looking at one memory, and the SDK would match it by default.
+pub fn memory_source_selector(metadata_json: &str) -> Option<SourceSelector> {
+    let meta: serde_json::Value = serde_json::from_str(metadata_json).ok()?;
+    for field in ["sourcePath", "sourceId", "url", "source"] {
+        let Some(value) = meta.get(field).and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let value = value.trim();
+        if value.is_empty() {
+            continue;
+        }
+        let label = if field == "url" || value.contains("://") {
+            value.split_once("://").map_or(value, |(_, rest)| rest)
+        } else if field == "sourcePath" {
+            value
+                .trim_end_matches(['/', '\\'])
+                .rsplit(['/', '\\'])
+                .next()
+                .unwrap_or(value)
+        } else {
+            value
+        };
+        let label: String = if label.chars().count() > 48 {
+            let head: String = label.chars().take(47).collect();
+            format!("{head}…")
+        } else {
+            label.to_string()
+        };
+        return Some(SourceSelector {
+            field: field.to_string(),
+            value: value.to_string(),
+            label,
+        });
+    }
+    None
+}
+
 /// Linked graph edge shown in the detail pane.
 #[derive(Clone, Debug)]
 pub struct LinkedEdge {
@@ -1617,5 +1668,30 @@ mod tests {
             ..Default::default()
         };
         assert!(!only_pending.is_empty());
+    }
+
+    #[test]
+    fn source_selector_follows_sdk_precedence_and_skips_harness() {
+        let sel = memory_source_selector(
+            r#"{"sourcePath":"C:\\docs\\design-review.md","url":"https://x.dev/a","chunk":2}"#,
+        )
+        .unwrap();
+        assert_eq!(sel.field, "sourcePath");
+        assert_eq!(sel.value, "C:\\docs\\design-review.md");
+        assert_eq!(sel.label, "design-review.md");
+
+        let sel = memory_source_selector(r#"{"url":"https://example.com/meeting/42"}"#).unwrap();
+        assert_eq!(sel.field, "url");
+        assert_eq!(sel.label, "example.com/meeting/42");
+
+        assert_eq!(
+            memory_source_selector(r#"{"sourceId":"import-7","source":"chatgpt"}"#)
+                .unwrap()
+                .field,
+            "sourceId"
+        );
+        // Harness-only and empty values give no selector.
+        assert!(memory_source_selector(r#"{"harness":"claude-code","source":"  "}"#).is_none());
+        assert!(memory_source_selector("not json").is_none());
     }
 }

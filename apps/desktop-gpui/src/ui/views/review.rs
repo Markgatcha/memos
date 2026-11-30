@@ -200,6 +200,8 @@ pub fn review_header_subtitle(
         return "Loading…".to_string();
     }
     let mut parts = vec![match error {
+        // The writer can take a few seconds to start; don't claim zero.
+        None if loading => "Loading approvals…".to_string(),
         Some(ReviewLoadError::CapabilityMissing(_)) => {
             "This writer can't list approvals".to_string()
         }
@@ -1033,7 +1035,7 @@ impl Render for ReviewView {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(kit::segmented(
+            .child(div().flex().child(kit::segmented(
                 "review-tabs",
                 "Review queues",
                 vec![
@@ -1054,7 +1056,7 @@ impl Render for ReviewView {
                     ),
                 ],
                 &theme,
-            ))
+            )))
             .child(
                 div()
                     .text_size(px(kit::text::SM))
@@ -1234,6 +1236,10 @@ mod tests {
             "3 waiting for approval · 0 quarantined"
         );
         assert_eq!(review_header_subtitle(true, 0, 0, None), "Loading…");
+        assert_eq!(
+            review_header_subtitle(true, 0, 2, None),
+            "Loading approvals… · 2 quarantined"
+        );
     }
 
     #[test]

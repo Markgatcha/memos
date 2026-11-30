@@ -27,6 +27,8 @@ pub enum DetailEvent {
     Compare(String),
     EditSelected,
     ForgetSelected,
+    /// Forget every memory from the same source (`memos forget --source`).
+    ForgetSource(crate::core::model::SourceSelector),
     /// Open the picker to link this memory to another one (`memos link`).
     LinkSelected,
     /// Release the selected quarantined memory (`memos quarantine release`).
@@ -1126,6 +1128,34 @@ impl Render for DetailView {
                                                     cx.emit(DetailEvent::ForgetSelected);
                                                 }),
                                             ),
+                                        )
+                                        .when_some(
+                                            crate::core::model::memory_source_selector(
+                                                &detail.metadata_json,
+                                            ),
+                                            |row, selector| {
+                                                let tip: SharedString = format!(
+                                                    "Forget every memory from {}. Shows the count first.",
+                                                    selector.label
+                                                )
+                                                .into();
+                                                row.child(
+                                                    crate::ui::views::kit::button(
+                                                        "btn-forget-source",
+                                                        "Forget source…",
+                                                        crate::ui::views::kit::ButtonKind::Subtle,
+                                                        &theme,
+                                                    )
+                                                    .tooltip(tooltip_view(tip, theme))
+                                                    .on_click(cx.listener(
+                                                        move |_, _, _, cx| {
+                                                            cx.emit(DetailEvent::ForgetSource(
+                                                                selector.clone(),
+                                                            ));
+                                                        },
+                                                    )),
+                                                )
+                                            },
                                         )
                                         .children(self.render_version_actions(&detail, cx)),
                                 )

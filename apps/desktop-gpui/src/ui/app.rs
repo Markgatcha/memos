@@ -64,6 +64,7 @@ use crate::ui::views::{
 mod capture_ui;
 mod compare_ui;
 mod export_ui;
+mod forget_source_ui;
 mod health_ui;
 mod link_ui;
 mod pack_ui;
@@ -405,6 +406,8 @@ pub struct MemOSApp {
     composer_pool: String,
     composer_validation_error: Option<String>,
     forget_confirm_target: Option<ForgetTarget>,
+    forget_source: Option<forget_source_ui::ForgetSourceState>,
+    _forget_source_task: Option<Task<()>>,
     show_ingest_modal: bool,
     ingest_recursive: bool,
     ingest_in_flight: bool,
@@ -843,6 +846,9 @@ impl MemOSApp {
                 }
                 DetailEvent::EditSelected => this.open_edit_memory_composer(window, cx),
                 DetailEvent::ForgetSelected => this.open_forget_confirm(cx),
+                DetailEvent::ForgetSource(selector) => {
+                    this.open_forget_source(selector.clone(), cx)
+                }
                 DetailEvent::LinkSelected => this.open_link_modal(window, cx),
                 DetailEvent::ReleaseQuarantine(id) => {
                     this.run_gated_write(WriteRetryAction::ReleaseQuarantine { id: id.clone() }, cx)
@@ -1070,6 +1076,8 @@ impl MemOSApp {
             composer_pool: "event".to_string(),
             composer_validation_error: None,
             forget_confirm_target: None,
+            forget_source: None,
+            _forget_source_task: None,
             show_ingest_modal: false,
             ingest_recursive: true,
             ingest_in_flight: false,
@@ -2284,6 +2292,7 @@ impl MemOSApp {
         self.show_save_view_modal = false;
         self.show_composer_modal = false;
         self.forget_confirm_target = None;
+        self.forget_source = None;
         self.show_ingest_modal = false;
         self.show_consent_modal = false;
     }
@@ -2523,6 +2532,7 @@ impl MemOSApp {
             || self.show_save_view_modal
             || self.show_composer_modal
             || self.forget_confirm_target.is_some()
+            || self.forget_source.is_some()
             || self.show_ingest_modal
             || self.show_consent_modal
     }
@@ -2721,6 +2731,7 @@ impl MemOSApp {
         if !enabled {
             self.show_composer_modal = false;
             self.forget_confirm_target = None;
+            self.forget_source = None;
             self.show_ingest_modal = false;
             self.write_bridge_error = None;
             self.write_bridge.shutdown();
@@ -5086,6 +5097,10 @@ impl MemOSApp {
                 self.forget_confirm_target = None;
                 window.focus(&self.focus_handle, cx);
                 cx.notify();
+                return;
+            }
+            if self.forget_source.is_some() {
+                self.close_forget_source(cx);
                 return;
             }
             if self.show_composer_modal {
@@ -8867,6 +8882,9 @@ impl Render for MemOSApp {
                 })
                 .when_some(self.forget_confirm_target.clone(), |el, target| {
                     el.child(self.render_forget_confirm_modal(target, cx))
+                })
+                .when(self.forget_source.is_some(), |el| {
+                    el.child(self.render_forget_source_modal(cx))
                 })
                 .when(self.show_consent_modal, |el| {
                     el.child(self.render_consent_modal(cx))
