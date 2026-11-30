@@ -76,7 +76,20 @@ uuid = { version = "1.1", features = ["v4"] }
 debug = 0
 incremental = false
 
+# Release profile choices are measured in docs/desktop-perf.md.
 [profile.release]
 lto = "thin"
 strip = true
 codegen-units = 1
+# Neither this crate nor GPUI catches unwinds outside tests, and GPUI's
+# Win32 callbacks already abort on a panic. The crash hook still writes the
+# local report, spawns the crash dialog and flushes Sentry before the abort.
+# Dropping unwind tables and landing pads cuts the exe by ~32%. Test builds
+# ignore this setting and keep unwinding.
+panic = "abort"
+
+# The app crate is mostly GPUI element-building code. Optimizing it for size
+# saves ~2.2 MB with list, search and startup timings unchanged; graph-view
+# draw time is ~7% higher (6.4 vs 5.9 ms per frame).
+[profile.release.package.memos-desktop]
+opt-level = "s"
