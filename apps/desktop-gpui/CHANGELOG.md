@@ -8,6 +8,10 @@ versioned independently from the `@mem-os/sdk` package.
 
 ### Added
 
+- **Batch review and a quarantine queue.** Review has two queues: **Needs approval** (memories an agent stored with review on) and **Quarantined** (memories the write gate held as possible prompt injection or data theft, listed read-only from SQLite with the reason in plain words). Rows have checkboxes (`Space` toggles the highlighted one) and a **Select all** box; the toolbar approves, rejects, releases or forgets the selection one writer call at a time and shows `Approving 2 of 5…`. Reject and Forget ask for a second click. Memories that fail stay selected and the status line names the first error. The sidebar Review badge counts both queues.
+- **Forget everything from one source (`memos forget --source` parity).** When a memory says where it came from (`sourcePath`, `sourceId`, `url` or `source` in metadata, the SDK's precedence), the inspector offers **Forget source…** in write mode. The dialog runs `memos_forget_source` as a dry run to show how many memories match, then deletes them on confirm; the SDK writes a proof-of-forgetting certificate for each and the status line reports the count. The field is always passed, so a file path never also matches a harness of the same name.
+- **Today leads with decisions.** Under the date, one line of counts (*N quarantined*, *N to approve*, *N conflicts*, *N expiring this week*) links to where each is handled. Quarantined memories get their own section under *Needs your attention* with plain-language reasons, and Today no longer says you're caught up while approvals are waiting.
+
 - **Context pack builder (`C`).** Replaces the single "What the AI sees" preview. Choose the source (**Selected**, **Current view** in list order, or **Pinned**), a token budget (**1k / 2k / 4k / 8k / No limit**, estimated as chars ÷ 4) and a format (**Plain**, **Markdown**, **Citations** digest, or **JSON**). Memories that do not fit are left out whole and counted; text is never cut. Pin or unpin the selection with `P` or **Pin** in the inspector (session-only, up to 100); the status bar shows `N pinned`.
 - **Quick capture (`Ctrl/Cmd+N`, header **Capture**, palette).** One field; `#tag`, `ns:name` and `type:kind` at the start or end become fields, inline hashtags stay in the text and are also tagged. Defaults come from the current filter. `Ctrl/Cmd+Enter` saves through `memos_store`; **More fields…** hands the draft to the full composer. In read-only mode the command explains why and opens Settings.
 - **Contradiction comparison (`X`, inspector **Compare**, Today **Compare**).** Side-by-side text, newer / more-trusted markers, aligned fact rows with differences called out, **Open** and **Pin** per side, and **Forget…** per side only in write mode.
@@ -23,6 +27,11 @@ versioned independently from the `@mem-os/sdk` package.
 
 ### Changed
 
+- **Row markers tell holds apart.** A memory waiting for approval reads *Needs approval* (amber) instead of the red *Quarantined* used for write-gate holds. Rows also say *Outdated* when a newer version superseded the memory and *Expiring* when its TTL runs out within 7 days. Today's rows use the same markers, and expiring rows say when (`expires in 2d`).
+- **Quarantine reasons in words.** The inspector and Dream diff showed rule codes such as `suspicious:role-marker;exfil:imperative-with-destination`. They now say what the memory tried to do ("Imitates a system or role message", "Asks the agent to send data somewhere"), keep the codes as a muted line, and say what quarantine means for recall. An approval hold reads *Waiting for approval*.
+- **Review uses the shared kit.** One primary action at most, danger buttons never filled, and visible keyboard focus on rows, checkboxes and buttons (Today rows too).
+- **Search hint.** The keycap next to search shows `/` (which focuses it) beside the field, instead of `Ctrl K` sitting next to **Syntax**.
+
 - **Smaller, faster-to-content release build (Windows).** The release exe drops from 23.6 MB to 13.0 MB: release builds abort on panic (the crash report, crash dialog and Sentry flush still run first), the app crate is optimized for size, and opt-in crash uploads use the OS TLS stack on Windows instead of bundling rustls. The store's first page now loads while the window is being created, so the first frame already shows rows: rows appear about 13 ms sooner with a warm cache and 36 ms sooner when the store is not cached. Graph layout and drawing are about 6-8% slower in exchange. Numbers and method: `docs/desktop-perf.md`; `--features frame-bench` with `--bench-frames N` measures draw times.
 - **Shared UI kit (`ui/views/kit.rs`).** One set of buttons (primary, secondary, subtle, danger, icon, disabled-with-reason), segmented control, dialog shell, notices, empty states and markers, on a 4 px spacing scale and 11/12/13/14/20 px type scale.
 - **List rows.** Real ellipsis, an aligned age column, a type dot, namespace and up to two tags, and at most one state marker (*Quarantined*, *Conflict*, *Low trust*, *Pinned*) spelled out rather than color-only. Rows no longer slide under the overlay inspector.
@@ -34,6 +43,7 @@ versioned independently from the `@mem-os/sdk` package.
 
 ### Fixed
 
+- **Review never starts the writer in read-only mode.** Reloads triggered while Review was open (store changes, writes) called the writer's `memos_review list` directly; they now go through the same path as opening Review, which lists from SQLite unless write mode is on.
 - **Versions had no history view.** The SDK records supersession as `old --temporal_precedes--> new`, but the inspector's causal lineage only knew a `supersedes` relation the SDK never writes. Versions made by **Edit** or `memos supersede` showed up only as a raw `temporal_precedes` row under Connections, with no earlier or newer version and no current-version status. The Versions block reads both relations.
 
 ## [0.1.0] - 2026-11-17
