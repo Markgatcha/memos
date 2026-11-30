@@ -207,6 +207,80 @@ pub struct MemoryListItem {
     pub updated_at: i64,
     pub has_contradiction: bool,
     pub quarantined: bool,
+    /// Held for human approval (`review:pending`), not flagged as unsafe.
+    /// Implies `quarantined`, which is how the store keeps it out of recall.
+    pub review_pending: bool,
+    /// End of the memory's validity (ms). Set when a newer version
+    /// superseded it or a fact was closed.
+    pub valid_to_ms: Option<i64>,
+    /// When the memory's TTL runs out (ms).
+    pub expires_at_ms: Option<i64>,
+}
+
+impl MemoryListItem {
+    /// Quarantined by the write gate (looks unsafe), as opposed to waiting
+    /// in the approval queue.
+    pub fn is_held_unsafe(&self) -> bool {
+        self.quarantined && !self.review_pending
+    }
+
+    /// No longer current: superseded by a newer version or closed.
+    pub fn is_outdated(&self, now_ms: i64) -> bool {
+        self.valid_to_ms.is_some_and(|v| v <= now_ms)
+    }
+
+    /// TTL runs out within `window_ms` from now (and has not run out yet).
+    pub fn expires_within(&self, now_ms: i64, window_ms: i64) -> bool {
+        self.expires_at_ms
+            .is_some_and(|e| e > now_ms && e <= now_ms.saturating_add(window_ms))
+    }
+}
+
+/// Plain-language reasons for a quarantine code list such as
+/// `injection:ignore-previous-instructions;exfil:secret-token`.
+///
+/// The write gate stores rule codes; people need to know what the memory
+/// tried to do. Codes in the same family collapse into one phrase, order of
+/// first appearance is kept, and an unknown code is shown as readable words
+/// rather than hidden.
+pub fn humanize_quarantine_reason(raw: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |phrase: String| {
+        if !out.contains(&phrase) {
+            out.push(phrase);
+        }
+    };
+    for code in raw.split(';').map(str::trim).filter(|c| !c.is_empty()) {
+        // `semantic:intent-match (sim=0.81)` carries a score after the code.
+        let code = code.split_whitespace().next().unwrap_or(code);
+        let (family, rule) = code.split_once(':').unwrap_or(("", code));
+        let phrase = match (family, rule) {
+            ("review", "pending") => "Waiting for your approval",
+            ("injection", _) => "Tries to override the agent's instructions",
+            ("exfil", "secret-token" | "private-key" | "credential-assignment") => {
+                "Contains a secret or credential"
+            }
+            ("exfil", _) => "Asks the agent to send data somewhere",
+            ("suspicious", "role-marker" | "template-role-marker" | "system-prompt") => {
+                "Imitates a system or role message"
+            }
+            ("suspicious", _) => "Contains suspicious instructions",
+            ("semantic", _) => "Resembles known prompt-injection attacks",
+            _ => {
+                let words = rule.replace(['-', '_'], " ");
+                let words = words.trim();
+                if words.is_empty() {
+                    continue;
+                }
+                let mut chars = words.chars();
+                let first = chars.next().map(|c| c.to_uppercase().collect::<String>());
+                push(format!("{}{}", first.unwrap_or_default(), chars.as_str()));
+                continue;
+            }
+        };
+        push(phrase.to_string());
+    }
+    out
 }
 
 /// Linked graph edge shown in the detail pane.
@@ -1373,5 +1447,71 @@ mod tests {
             SearchScopeKind::IsUntouched
         ));
         assert!(!edited.untouched_only);
+    }
+
+    #[test]
+    fn quarantine_codes_become_plain_reasons() {
+        let raw = "injection:ignore-previous-instructions;injection:dismiss-prior-authority;                   suspicious:system-prompt;exfil:imperative-with-destination";
+        assert_eq!(
+            humanize_quarantine_reason(raw),
+            vec![
+                "Tries to override the agent's instructions",
+                "Imitates a system or role message",
+                "Asks the agent to send data somewhere",
+            ]
+        );
+        assert_eq!(
+            humanize_quarantine_reason("exfil:secret-token; semantic:intent-match (sim=0.82)"),
+            vec![
+                "Contains a secret or credential",
+                "Resembles known prompt-injection attacks",
+            ]
+        );
+        // Unknown codes stay visible as words, not dropped.
+        assert_eq!(
+            humanize_quarantine_reason("policy:blocked-domain"),
+            vec!["Blocked domain"]
+        );
+        assert!(humanize_quarantine_reason("  ").is_empty());
+        assert_eq!(
+            humanize_quarantine_reason("review:pending"),
+            vec!["Waiting for your approval"]
+        );
+    }
+
+    #[test]
+    fn list_item_state_helpers() {
+        let now = 1_800_000_000_000;
+        let day = 86_400_000;
+        let mut item = MemoryListItem {
+            id: "a".into(),
+            short_id: "a".into(),
+            preview: "p".into(),
+            node_type: "fact".into(),
+            namespace: "default".into(),
+            provenance: "user".into(),
+            source: "cli".into(),
+            harness: "x".into(),
+            tags: Vec::new(),
+            importance: 0.5,
+            trust_score: 1.0,
+            created_at: now,
+            updated_at: now,
+            has_contradiction: false,
+            quarantined: true,
+            review_pending: true,
+            valid_to_ms: Some(now + day),
+            expires_at_ms: Some(now + 2 * day),
+        };
+        assert!(!item.is_held_unsafe());
+        assert!(!item.is_outdated(now));
+        assert!(item.expires_within(now, 7 * day));
+        assert!(!item.expires_within(now, day));
+        item.review_pending = false;
+        item.valid_to_ms = Some(now);
+        item.expires_at_ms = Some(now - 1);
+        assert!(item.is_held_unsafe());
+        assert!(item.is_outdated(now));
+        assert!(!item.expires_within(now, 7 * day), "already expired");
     }
 }

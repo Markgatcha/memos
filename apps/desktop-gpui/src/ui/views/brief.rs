@@ -1064,6 +1064,9 @@ mod tests {
             updated_at: 1_700_000_000_000,
             has_contradiction: false,
             quarantined: false,
+            review_pending: false,
+            valid_to_ms: None,
+            expires_at_ms: None,
         }
     }
 

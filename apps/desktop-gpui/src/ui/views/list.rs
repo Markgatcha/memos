@@ -87,8 +87,14 @@ pub struct MemoryListView {
 /// Rows show one marker so a busy store does not turn into a wall of badges.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowMarker {
+    /// Flagged by the write gate as possibly unsafe.
     Quarantined,
+    /// Held in the approval queue; not a safety finding.
+    PendingReview,
     Conflict,
+    /// Superseded by a newer version or otherwise closed.
+    Outdated,
+    Expiring,
     LowTrust,
     Pinned,
 }
@@ -97,9 +103,22 @@ impl RowMarker {
     pub fn label(self) -> &'static str {
         match self {
             RowMarker::Quarantined => "Quarantined",
+            RowMarker::PendingReview => "Needs approval",
             RowMarker::Conflict => "Conflict",
+            RowMarker::Outdated => "Outdated",
+            RowMarker::Expiring => "Expiring",
             RowMarker::LowTrust => "Low trust",
             RowMarker::Pinned => "Pinned",
+        }
+    }
+
+    pub fn color(self, theme: &ThemePalette) -> gpui::Hsla {
+        match self {
+            RowMarker::Quarantined | RowMarker::Conflict => theme.danger,
+            RowMarker::PendingReview | RowMarker::Expiring => theme.warning,
+            RowMarker::Outdated => theme.text_muted,
+            RowMarker::LowTrust => theme.text_secondary,
+            RowMarker::Pinned => theme.accent,
         }
     }
 }
@@ -107,11 +126,21 @@ impl RowMarker {
 /// Trust below this reads as "low trust" in rows, matching Store health.
 pub const LOW_TRUST_THRESHOLD: f32 = 0.5;
 
-pub fn row_marker(item: &MemoryListItem, pinned: bool) -> Option<RowMarker> {
-    if item.quarantined {
+/// Rows flag a memory whose TTL runs out within this window, matching the
+/// Today brief's "Expiring soon" section.
+pub const EXPIRING_SOON_MS: i64 = 7 * 86_400_000;
+
+pub fn row_marker(item: &MemoryListItem, pinned: bool, now_ms: i64) -> Option<RowMarker> {
+    if item.is_held_unsafe() {
         Some(RowMarker::Quarantined)
+    } else if item.review_pending {
+        Some(RowMarker::PendingReview)
     } else if item.has_contradiction {
         Some(RowMarker::Conflict)
+    } else if item.is_outdated(now_ms) {
+        Some(RowMarker::Outdated)
+    } else if item.expires_within(now_ms, EXPIRING_SOON_MS) {
+        Some(RowMarker::Expiring)
     } else if item.trust_score < LOW_TRUST_THRESHOLD {
         Some(RowMarker::LowTrust)
     } else if pinned {
@@ -492,13 +521,8 @@ impl MemoryListView {
                 let meta_line: SharedString = row_meta_line(item).into();
                 let type_label: SharedString = item.node_type.to_string().into();
                 let type_color = theme.type_color(&item.node_type);
-                let marker = row_marker(item, self.pinned_ids.contains(&item.id));
-                let marker_color = match marker {
-                    Some(RowMarker::Quarantined | RowMarker::Conflict) => theme.danger,
-                    Some(RowMarker::LowTrust) => theme.text_secondary,
-                    Some(RowMarker::Pinned) => theme.accent,
-                    None => theme.text_muted,
-                };
+                let marker = row_marker(item, self.pinned_ids.contains(&item.id), now);
+                let marker_color = marker.map_or(theme.text_muted, |m| m.color(&theme));
                 let aria: SharedString = match marker {
                     Some(m) => format!("{preview}. {}, {type_label}, {age} ago", m.label()),
                     None => format!("{preview}. {type_label}, {age} ago"),
@@ -1976,6 +2000,9 @@ mod tests {
             updated_at: 100,
             has_contradiction: false,
             quarantined: false,
+            review_pending: false,
+            valid_to_ms: None,
+            expires_at_ms: None,
         }
     }
 
@@ -2065,5 +2092,32 @@ mod tests {
             vec![sample_item("m250"), sample_item("tail")],
         );
         assert_eq!(added, 1);
+    }
+
+    #[test]
+    fn row_marker_keeps_approval_apart_from_quarantine() {
+        let now = 1_800_000_000_000;
+        let day = 86_400_000;
+        let mut item = sample_item("abcdef1");
+        item.quarantined = true;
+        item.review_pending = true;
+        item.has_contradiction = true;
+        assert_eq!(
+            row_marker(&item, false, now),
+            Some(RowMarker::PendingReview)
+        );
+        item.review_pending = false;
+        assert_eq!(row_marker(&item, false, now), Some(RowMarker::Quarantined));
+        item.quarantined = false;
+        assert_eq!(row_marker(&item, false, now), Some(RowMarker::Conflict));
+        item.has_contradiction = false;
+        item.valid_to_ms = Some(now - day);
+        item.expires_at_ms = Some(now + day);
+        assert_eq!(row_marker(&item, true, now), Some(RowMarker::Outdated));
+        item.valid_to_ms = Some(now + day);
+        assert_eq!(row_marker(&item, true, now), Some(RowMarker::Expiring));
+        item.expires_at_ms = Some(now + 30 * day);
+        assert_eq!(row_marker(&item, true, now), Some(RowMarker::Pinned));
+        assert_eq!(RowMarker::PendingReview.label(), "Needs approval");
     }
 }

@@ -43,6 +43,38 @@ pub struct VersionLinks<'a> {
     pub newer: Vec<&'a LinkedEdge>,
 }
 
+/// What the inspector says about a quarantined memory.
+#[derive(Debug, PartialEq, Eq)]
+pub struct QuarantineCallout {
+    /// Held in the approval queue rather than flagged as unsafe.
+    pub pending: bool,
+    pub title: &'static str,
+    /// Plain-language reasons; never the raw rule codes.
+    pub reasons: Vec<String>,
+    pub consequence: &'static str,
+}
+
+pub fn quarantine_callout(raw_reason: &str) -> QuarantineCallout {
+    if raw_reason.trim() == "review:pending" {
+        return QuarantineCallout {
+            pending: true,
+            title: "Waiting for approval",
+            reasons: Vec::new(),
+            consequence: "Agents won't recall it until you approve it in Review.",
+        };
+    }
+    let mut reasons = crate::core::model::humanize_quarantine_reason(raw_reason);
+    if reasons.is_empty() {
+        reasons.push("Flagged by the write gate".to_string());
+    }
+    QuarantineCallout {
+        pending: false,
+        title: "Quarantined",
+        reasons,
+        consequence: "Agents won't recall it until it is released.",
+    }
+}
+
 /// One line on where this version stands.
 pub fn version_status(closed: bool, links: &VersionLinks<'_>) -> &'static str {
     if closed {
@@ -920,38 +952,65 @@ impl Render for DetailView {
                             .flex_col()
                             .gap(px(16.))
                             .when(detail.quarantined, |el| {
-                                let reason = detail
-                                    .quarantine_reason
-                                    .clone()
-                                    .unwrap_or_else(|| "Flagged as quarantined".to_string());
+                                let raw = detail.quarantine_reason.clone().unwrap_or_default();
+                                let callout = quarantine_callout(&raw);
+                                let (fg, bg) = if callout.pending {
+                                    (theme.warning, theme.warning_soft)
+                                } else {
+                                    (theme.danger, theme.danger_soft)
+                                };
                                 el.child(
                                     div()
+                                        .id("detail-quarantine-callout")
                                         .w_full()
                                         .min_w(px(0.))
                                         .p(px(10.))
                                         .rounded(px(6.))
-                                        .bg(theme.warning_soft)
+                                        .bg(bg)
                                         .flex()
                                         .flex_col()
-                                        .gap(px(2.))
+                                        .gap(px(3.))
                                         .child(
                                             div()
                                                 .text_size(px(12.))
                                                 .font_weight(FontWeight::MEDIUM)
-                                                .text_color(theme.warning)
-                                                .child("Quarantined"),
+                                                .text_color(fg)
+                                                .child(callout.title),
                                         )
-                                        .child(
+                                        .children(callout.reasons.into_iter().map(|reason| {
                                             div()
                                                 .w_full()
                                                 .min_w(px(0.))
                                                 .text_size(px(13.))
                                                 .line_height(px(18.))
                                                 .text_color(theme.text_primary)
-                                                .child(SharedString::from(wrap_unbroken_tokens(
-                                                    &reason, 38,
-                                                ))),
-                                        ),
+                                                .child(SharedString::from(reason))
+                                        }))
+                                        .child(
+                                            div()
+                                                .text_size(px(12.))
+                                                .line_height(px(17.))
+                                                .text_color(theme.text_secondary)
+                                                .child(callout.consequence),
+                                        )
+                                        .when(!callout.pending && !raw.trim().is_empty(), |c| {
+                                            c.child(
+                                                div()
+                                                    .w_full()
+                                                    .min_w(px(0.))
+                                                    .pt(px(2.))
+                                                    .text_size(px(11.))
+                                                    .line_height(px(15.))
+                                                    .font_family(super::kit::MONO_FONT)
+                                                    .text_color(theme.text_muted)
+                                                    .child(SharedString::from(
+                                                        wrap_unbroken_tokens(
+                                                            &raw.replace(';', "; "),
+                                                            44,
+                                                        ),
+                                                    )),
+                                            )
+                                        }),
                                 )
                             })
                             .when(
@@ -2146,6 +2205,30 @@ mod tests {
             recalled_rows
                 .iter()
                 .any(|(k, v)| *k == "Valid to" && v.starts_with("in 1d · "))
+        );
+    }
+
+    #[test]
+    fn quarantine_callout_separates_approval_from_safety() {
+        let pending = quarantine_callout("review:pending");
+        assert!(pending.pending);
+        assert_eq!(pending.title, "Waiting for approval");
+        assert!(pending.reasons.is_empty());
+
+        let unsafe_one =
+            quarantine_callout("suspicious:role-marker;exfil:imperative-with-destination");
+        assert!(!unsafe_one.pending);
+        assert_eq!(unsafe_one.title, "Quarantined");
+        assert_eq!(
+            unsafe_one.reasons,
+            vec![
+                "Imitates a system or role message".to_string(),
+                "Asks the agent to send data somewhere".to_string(),
+            ]
+        );
+        assert_eq!(
+            quarantine_callout("").reasons,
+            vec!["Flagged by the write gate".to_string()]
         );
     }
 }
