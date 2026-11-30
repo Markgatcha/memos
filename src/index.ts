@@ -133,6 +133,7 @@ export {
   emptyMemFSSyncStats,
   hashMemFSContent,
   isMemFSConflictBackup,
+  isSafeMemFSRelativePath,
   listMemFSFiles,
   memfsAbsolutePath,
   memfsRelativePath,

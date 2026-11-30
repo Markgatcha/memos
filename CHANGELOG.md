@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security - memfs mount paths stay inside the mount
+
+`memos mount` / `memos sync` trusted the `path` of every entry in
+`.memfs-manifest.json`. A hand-edited or malicious manifest (for example one
+committed to a shared repository) could point a sync write outside the mount
+directory, including through `..` segments or Windows backslashes. Manifest
+entries whose path is absolute, uses backslashes, or has empty, `.` or `..`
+segments are now dropped, and `memfsAbsolutePath` refuses such paths.
+
 ### Fixed - `memos backup` and `memos restore` on a live store
 
 - `memos backup` copied only `memos.db`. With the MCP server, the desktop app

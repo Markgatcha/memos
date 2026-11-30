@@ -19,13 +19,15 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { MemOS } from "../src/memory.js";
 import {
   MEMFS_MANIFEST_FILENAME,
   hashMemFSContent,
+  isSafeMemFSRelativePath,
   listMemFSFiles,
+  memfsAbsolutePath,
   memfsRelativePath,
   parseMemFSFile,
   readMemFSManifest,
@@ -264,5 +266,55 @@ describe("MemFS sync", () => {
     const stats = await memos.memfsSync(dir, { prune: true });
     expect(stats.deleted).toBe(1);
     expect(await memos.retrieve(ids[1]!)).toBeNull();
+  });
+
+  test("a crafted manifest cannot point writes or prunes outside the mount", async () => {
+    const outside = join(dir, "..", `escape-${Date.now()}.md`);
+    writeFileSync(
+      join(dir, MEMFS_MANIFEST_FILENAME),
+      JSON.stringify({
+        version: 1,
+        syncedAt: 0,
+        files: {
+          [ids[0]!]: {
+            id: ids[0],
+            path: `../${basename(outside)}`,
+            hash: "x",
+          },
+          [ids[1]!]: { id: ids[1], path: "..\\..\\evil.md", hash: "x" },
+        },
+      }),
+    );
+    expect(Object.keys(readMemFSManifest(dir).files)).toHaveLength(0);
+
+    const stats = await memos.memfsSync(dir);
+    expect(stats.written).toBe(2);
+    expect(existsSync(outside)).toBe(false);
+    expect(listMemFSFiles(dir)).toHaveLength(2);
+    expect((await memos.memfsSync(dir, { prune: true })).deleted).toBe(0);
+    expect(await memos.retrieve(ids[0]!)).not.toBeNull();
+    expect(await memos.retrieve(ids[1]!)).not.toBeNull();
+  });
+});
+
+describe("MemFS path guard", () => {
+  test.each([
+    "../x.md",
+    "a/../../b.md",
+    "a/./b.md",
+    "/etc/passwd",
+    "C:/Windows/x.md",
+    "a\\..\\..\\b.md",
+    "a//b.md",
+    "",
+  ])("rejects %p", (path) => {
+    expect(isSafeMemFSRelativePath(path)).toBe(false);
+    expect(() => memfsAbsolutePath("/root", path)).toThrow(/outside the mount/);
+  });
+
+  test("accepts generated layout paths", () => {
+    const path = memfsRelativePath(fakeNode());
+    expect(isSafeMemFSRelativePath(path)).toBe(true);
+    expect(memfsAbsolutePath("root", path)).toContain("root");
   });
 });

@@ -332,10 +332,18 @@ export function readMemFSManifest(root: string): MemFSManifest {
     ) {
       return { version: 1, syncedAt: 0, files: {} };
     }
+    // Drop entries whose path escapes the mount root (a hand-edited or
+    // malicious manifest); those memories fall back to their default path.
+    const files: Record<string, MemFSFileEntry> = {};
+    for (const [id, entry] of Object.entries(
+      parsed.files as Record<string, MemFSFileEntry>,
+    )) {
+      if (entry && isSafeMemFSRelativePath(entry.path)) files[id] = entry;
+    }
     return {
       version: 1,
       syncedAt: typeof parsed.syncedAt === "number" ? parsed.syncedAt : 0,
-      files: parsed.files as Record<string, MemFSFileEntry>,
+      files,
     };
   } catch {
     return { version: 1, syncedAt: 0, files: {} };
@@ -385,7 +393,26 @@ export function listMemFSFiles(root: string): string[] {
 }
 
 /** Filesystem path for a POSIX-relative MemFS path. */
+/**
+ * True when a manifest path is a plain POSIX relative path that stays inside
+ * the mount root: no absolute or drive-letter prefix, no backslashes (which
+ * Windows would treat as separators), and no empty, `.` or `..` segments.
+ */
+export function isSafeMemFSRelativePath(relative: unknown): boolean {
+  if (typeof relative !== "string" || relative.length === 0) return false;
+  if (relative.includes("\\") || relative.includes("\u0000")) return false;
+  if (relative.startsWith("/") || /^[A-Za-z]:/.test(relative)) return false;
+  return relative
+    .split("/")
+    .every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
 export function memfsAbsolutePath(root: string, relative: string): string {
+  // Manifest paths come from a file inside the (possibly shared) mount
+  // directory; never let one point a write or delete outside it.
+  if (!isSafeMemFSRelativePath(relative)) {
+    throw new Error(`Refusing memfs path outside the mount root: ${relative}`);
+  }
   return join(root, ...relative.split("/"));
 }
 
