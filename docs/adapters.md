@@ -169,11 +169,11 @@ constructing the adapter makes no network call.
 ```python
 memory = MemOSPydanticMemory(
     "http://localhost:7400",  # default: $MEMOS_URL
-    api_key=None,             # default: $MEMOS_API_KEY (sent as a Bearer token)
-    token_budget=600,         # max estimated tokens in the injected block
-    max_memories=8,           # memories considered per block / default search limit
-    min_score=0.0,            # drop recalled memories scoring below this
-    inject_context=True,      # False = tools only
+    api_key=None,  # default: $MEMOS_API_KEY (sent as a Bearer token)
+    token_budget=600,  # max estimated tokens in the injected block
+    max_memories=8,  # memories considered per block / default search limit
+    min_score=0.0,  # drop recalled memories scoring below this
+    inject_context=True,  # False = tools only
 )
 ```
 
