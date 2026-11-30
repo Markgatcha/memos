@@ -10,6 +10,7 @@ Adapters bridge MemOS with AI frameworks. They handle memory retrieval (injectin
 | Anthropic | `@mem-os/sdk/anthropic` | Anthropic Messages | TypeScript |
 | Vercel AI SDK | `@mem-os/sdk/vercel` | Vercel AI SDK v5+ (`ai`) | TypeScript |
 | LangGraph.js | `@mem-os/sdk/langgraph` | LangGraph JS 1.x `BaseStore` | TypeScript |
+| LlamaIndex.TS | `@mem-os/sdk/llamaindex` | `@llamaindex/core` 0.6 memory blocks | TypeScript |
 | Ollama | `adapters/ollama.py` | Ollama | Python |
 | LangChain | `adapters/langchain.py` | LangChain | Python |
 | CrewAI | `adapters/crewai.py` | CrewAI | Python |
@@ -301,6 +302,64 @@ const { plugin } = await createVercelMemory({
     minConfidence: 0.6,      // minimum confidence for an extracted fact
     minMessageLength: 15,    // ignore very short messages when extracting
     namespace: "default",    // namespace to store/search in
+  },
+});
+```
+
+## LlamaIndex.TS memory block
+
+A persistent long-term memory block for [LlamaIndex.TS](https://ts.llamaindex.ai).
+It targets the memory contract in **`@llamaindex/core` 0.6** (re-exported by
+`llamaindex` 0.12): chat engines and agents hold a `Memory` from
+`createMemory`, and long-term recall plugs in as a `BaseMemoryBlock`.
+
+### Installation
+
+```bash
+npm install @mem-os/sdk llamaindex
+```
+
+`@llamaindex/core` (which `llamaindex` re-exports) is an optional peer
+dependency; the adapter never imports it at runtime.
+
+### Usage
+
+```ts
+import { createMemory } from "llamaindex";
+import { createLlamaIndexMemoryBlock } from "@mem-os/sdk/llamaindex";
+
+const { memos, block } = await createLlamaIndexMemoryBlock({ dbPath: "./chat.db" });
+const memory = createMemory({ memoryBlocks: [block] });
+
+await memory.add({ role: "user", content: "What is my favourite colour?" });
+const messages = await memory.getLLM(llm); // includes recalled MemOS memories
+// ...pass `messages` to llm.chat(), or hand `memory` to a chat engine / agent.
+await memos.close();
+```
+
+How it maps onto the `BaseMemoryBlock` contract:
+
+| Member | Behaviour |
+|--------|-----------|
+| `get(messages)` | Searches MemOS for the latest user message and returns one `memory`-role message (header + one line per memory, relevance order, within `tokenBudget`); `[]` when nothing matches |
+| `put(messages)` | Called by `Memory` when short-term memory overflows: stores user turns of at least `minMessageLength` characters, tagged `llamaindex`, once per message id |
+| `id` / `priority` / `isLongTerm` | `"memos"` / `1` / `true` by default |
+| `clear()` | MemOS extra: forgets every memory this block wrote in its namespace, leaving other memories alone |
+
+`put` only runs when LlamaIndex flushes old turns, so short conversations
+are recalled from MemOS but not written to it until they overflow the
+short-term window. To persist a turn immediately, call `block.put([...])`
+or `memos.store(...)` yourself.
+
+```ts
+const { block } = await createLlamaIndexMemoryBlock({
+  dbPath: "./chat.db",
+  block: {
+    namespace: "default", // namespace written to and recalled from
+    maxMemories: 5,       // memories recalled per get()
+    tokenBudget: 600,     // max estimated tokens in the recalled message
+    storeRoles: ["user"], // roles whose flushed turns are stored
+    priority: 1,          // LlamaIndex block priority (0 = always include)
   },
 });
 ```

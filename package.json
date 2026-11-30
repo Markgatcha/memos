@@ -77,6 +77,10 @@
     "./langgraph": {
       "import": "./dist/adapters/langgraph.js",
       "types": "./dist/adapters/langgraph.d.ts"
+    },
+    "./llamaindex": {
+      "import": "./dist/adapters/llamaindex.js",
+      "types": "./dist/adapters/llamaindex.d.ts"
     }
   },
   "files": [
@@ -142,8 +146,9 @@
   },
   "peerDependencies": {
     "@huggingface/transformers": "^4.2.0",
+    "@langchain/langgraph": "^1.0.0",
     "@xenova/transformers": "^2.17.2",
-    "@langchain/langgraph": "^1.0.0"
+    "@llamaindex/core": ">=0.6.0 <0.7.0"
   },
   "peerDependenciesMeta": {
     "@huggingface/transformers": {
@@ -153,6 +158,9 @@
       "optional": true
     },
     "@langchain/langgraph": {
+      "optional": true
+    },
+    "@llamaindex/core": {
       "optional": true
     }
   },
@@ -166,6 +174,7 @@
     "@huggingface/transformers": "^4.3.1",
     "@langchain/core": "^1.5.1",
     "@langchain/langgraph": "^1.7.5",
+    "@llamaindex/core": "^0.6.23",
     "@swc/core": "^1.16.18",
     "@swc/jest": "^0.2.39",
     "@types/better-sqlite3": "^9.6.0",
