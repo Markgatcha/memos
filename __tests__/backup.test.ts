@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { MemOS } from "../src/memory";
 import { StoreBusyError, restoreStore, snapshotStore } from "../src/backup";
+import { decryptDatabase, encryptDatabase } from "../src/storage/sqlite";
 
 // Jest runs these files as ESM, where a bare `require` is undefined.
 const require = createRequire(import.meta.url);
@@ -261,4 +262,50 @@ describe("memos backup / restore CLI", () => {
     expect(body.manifest.nodeCount).toBe(3);
     expect(existsSync(body.previous)).toBe(true);
   }, 120_000);
+});
+
+maybeDescribe("memos encrypt / decrypt file swap", () => {
+  test("refuses while another connection holds the store and changes nothing", async () => {
+    const dir = tempDir();
+    const dbPath = join(dir, "memos.db");
+    const live = await openStore(dbPath);
+    try {
+      await live.store("the staging password is swordfish");
+      await expect(encryptDatabase(dbPath, "k3y")).rejects.toThrow(
+        /open in another process/,
+      );
+      // Nothing was swapped or left behind, and the writer keeps working.
+      expect(existsSync(`${dbPath}.encrypted.tmp`)).toBe(false);
+      expect(existsSync(`${dbPath}.plaintext.bak`)).toBe(false);
+      await live.store("still writable");
+      expect((await live.getGraph()).nodes.length).toBe(2);
+    } finally {
+      await live.close();
+    }
+    expect(countNodes(dbPath)).toBe(2);
+  });
+
+  test("round trip leaves no sidecars beside the converted file", async () => {
+    const dir = tempDir();
+    const dbPath = join(dir, "memos.db");
+    const memos = await openStore(dbPath);
+    await memos.store("the vault code is 7741");
+    await memos.close();
+
+    await encryptDatabase(dbPath, "k3y");
+    for (const suffix of ["-wal", "-shm", "-journal"]) {
+      expect(existsSync(`${dbPath}${suffix}`)).toBe(false);
+    }
+    expect(readFileSync(dbPath).toString("latin1").includes("7741")).toBe(
+      false,
+    );
+    const enc = await openStore(dbPath, "k3y");
+    expect((await enc.getGraph()).nodes[0]?.content).toBe(
+      "the vault code is 7741",
+    );
+    await enc.close();
+
+    await decryptDatabase(dbPath, "k3y");
+    expect(countNodes(dbPath)).toBe(1);
+  });
 });

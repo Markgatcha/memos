@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed - `memos encrypt` / `memos decrypt` with the store open elsewhere
+
+Conversion swapped the database file without checking whether another
+process (MCP server, desktop write mode, an agent) still had it open. On
+Windows it failed halfway with a raw `EBUSY` and left a `.tmp` file behind.
+On Linux and macOS it swapped the file under the running process, and that
+process's `-wal`/`-shm` stayed next to the converted file; when encrypting,
+that WAL is plaintext. Conversion now folds the WAL into the main file and
+leaves WAL mode first, which SQLite only allows with exclusive access. It
+refuses with a clear message while the store is in use, and moves any
+leftover sidecar next to the kept `.bak` file.
+
 ### Security - memfs mount paths stay inside the mount
 
 `memos mount` / `memos sync` trusted the `path` of every entry in

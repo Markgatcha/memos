@@ -3728,6 +3728,11 @@ async function convertDatabase(
   mode: "encrypt" | "decrypt",
 ): Promise<string> {
   const Cipher = loadCipherDriver();
+  // Fold the WAL into the main file and refuse a store another process
+  // holds open, BEFORE writing anything: the swap below would otherwise
+  // leave that process's -wal/-shm (plaintext, when encrypting) beside the
+  // converted file, and on Windows fail midway on the locked file.
+  quiesceForFileSwap(dbPath, mode === "decrypt" ? key : undefined);
   const tmp =
     mode === "encrypt" ? `${dbPath}.encrypted.tmp` : `${dbPath}.decrypted.tmp`;
   const escapedKey = key.replace(/'/g, "''");
@@ -3792,6 +3797,45 @@ async function convertDatabase(
   const backup =
     mode === "encrypt" ? `${dbPath}.plaintext.bak` : `${dbPath}.encrypted.bak`;
   fs.renameSync(dbPath, backup);
+  // Any sidecar still present belongs to the old file; keep it with that
+  // file so SQLite never pairs it with the converted one.
+  for (const suffix of ["-wal", "-shm", "-journal"]) {
+    if (fs.existsSync(`${dbPath}${suffix}`)) {
+      fs.renameSync(`${dbPath}${suffix}`, `${backup}${suffix}`);
+    }
+  }
   fs.renameSync(tmp, dbPath);
   return backup;
+}
+
+/**
+ * Leave `dbPath` as a single self-contained file ready to be renamed:
+ * checkpoint any WAL and switch to rollback-journal mode (which deletes the
+ * `-wal`/`-shm` sidecars). SQLite only allows leaving WAL mode with
+ * exclusive access, so this doubles as an "is anyone else using this store"
+ * check. MemOS switches the store back to WAL on its next open.
+ */
+function quiesceForFileSwap(dbPath: string, cipherKey?: string): void {
+  const Driver = cipherKey ? loadCipherDriver() : Database;
+  const db = new Driver(dbPath, { fileMustExist: true }) as Database.Database;
+  try {
+    if (cipherKey) db.pragma(`key = '${cipherKey.replace(/'/g, "''")}'`);
+    db.pragma("busy_timeout = 2000");
+    const mode = String(db.pragma("journal_mode", { simple: true }));
+    if (mode.toLowerCase() !== "wal") return;
+    let switched = "wal";
+    try {
+      switched = String(db.pragma("journal_mode = DELETE", { simple: true }));
+    } catch {
+      // "database is locked": another connection holds the store.
+    }
+    if (switched.toLowerCase() !== "delete") {
+      throw new Error(
+        "The store is open in another process (MCP server, desktop app in write mode, " +
+          "dashboard, or an agent). Close it and retry.",
+      );
+    }
+  } finally {
+    db.close();
+  }
 }
