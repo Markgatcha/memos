@@ -391,6 +391,8 @@ pub struct MemOSApp {
     active_saved_view_id: Option<String>,
     today_count: usize,
     pending_review_count: usize,
+    /// Memories quarantined as possibly unsafe; Review lists them too.
+    quarantined_count: usize,
     selected_id: Option<String>,
     detail_open: bool,
     hovered_id: Option<String>,
@@ -1061,6 +1063,7 @@ impl MemOSApp {
             active_saved_view_id: initial_saved_view_id,
             today_count: 0,
             pending_review_count: 0,
+            quarantined_count: 0,
             selected_id: None,
             detail_open: false,
             hovered_id: None,
@@ -3360,8 +3363,10 @@ impl MemOSApp {
                     let today_count = snapshot.total_count();
                     app.today_count = today_count;
                     app.pending_review_count = pending_review;
+                    app.quarantined_count = snapshot.quarantined_count;
+                    let review_badge = pending_review + snapshot.quarantined_count;
                     app.sidebar.update(cx, |s, cx| {
-                        s.set_special_counts(today_count, pending_review, cx);
+                        s.set_special_counts(today_count, review_badge, cx);
                     });
                     app.brief_view
                         .update(cx, |b, cx| b.set_snapshot(snapshot, cx));
@@ -3447,6 +3452,10 @@ impl MemOSApp {
                 .await;
             let _ = this.update(cx, |app, cx| match res {
                 Ok(items) => {
+                    app.quarantined_count = items.len();
+                    let badge = app.pending_review_count + items.len();
+                    app.sidebar
+                        .update(cx, |s, cx| s.set_pending_review_count(badge, cx));
                     app.review_view
                         .update(cx, |r, cx| r.set_quarantined_items(items, cx));
                 }
@@ -3481,8 +3490,9 @@ impl MemOSApp {
                 Ok(items) => {
                     let count = items.len();
                     app.pending_review_count = count;
+                    let badge = count + app.quarantined_count;
                     app.sidebar
-                        .update(cx, |s, cx| s.set_pending_review_count(count, cx));
+                        .update(cx, |s, cx| s.set_pending_review_count(badge, cx));
                     app.review_view.update(cx, |r, cx| r.set_items(items, cx));
                 }
                 Err(err) => {
@@ -3517,8 +3527,9 @@ impl MemOSApp {
                 Ok(review) => {
                     let count = review.items.len();
                     app.pending_review_count = count;
+                    let badge = count + app.quarantined_count;
                     app.sidebar
-                        .update(cx, |s, cx| s.set_pending_review_count(count, cx));
+                        .update(cx, |s, cx| s.set_pending_review_count(badge, cx));
                     app.review_view
                         .update(cx, |r, cx| r.set_items(review.items, cx));
                 }
@@ -8335,6 +8346,20 @@ impl Render for MemOSApp {
                                                         .child("Clear"),
                                                 )
                                             })
+                                            // "/" focuses search from anywhere; the hint sits by
+                                            // the field it belongs to, not by Syntax.
+                                            .when(self.filter.query.trim().is_empty(), |el| {
+                                                el.child(
+                                                    div()
+                                                        .id("search-focus-hint")
+                                                        .flex_shrink_0()
+                                                        .tooltip(tooltip_view(
+                                                            "Press / to jump to search",
+                                                            theme,
+                                                        ))
+                                                        .child(keycap("/", &theme)),
+                                                )
+                                            })
                                             .child(
                                                 kit::button(
                                                     "search-syntax-btn",
@@ -8356,18 +8381,6 @@ impl Render for MemOSApp {
                                                     this.toggle_search_help(window, cx);
                                                 })),
                                             )
-                                            .when(self.filter.query.trim().is_empty(), |el| {
-                                                el.child(div().flex_shrink_0().pr(px(2.)).child(
-                                                    keycap(
-                                                        if cfg!(target_os = "macos") {
-                                                            "⌘ K"
-                                                        } else {
-                                                            "Ctrl K"
-                                                        },
-                                                        &theme,
-                                                    ),
-                                                ))
-                                            })
                                             .when(self.search_ui.help_open, |el| {
                                                 el.child(self.render_search_help(cx))
                                             }),

@@ -37,6 +37,16 @@ pub(super) fn forget_source_summary(label: &str, deleted: usize, certificates: u
     }
 }
 
+/// The metadata key in words, for the dialog.
+fn field_noun(field: &str) -> &str {
+    match field {
+        "sourcePath" => "file path",
+        "sourceId" => "source ID",
+        "url" => "URL",
+        _ => "source",
+    }
+}
+
 impl MemOSApp {
     pub(super) fn open_forget_source(&mut self, selector: SourceSelector, cx: &mut Context<Self>) {
         if !self.settings.write_mode {
@@ -160,7 +170,11 @@ impl MemOSApp {
             div()
                 .text_size(px(kit::text::SM))
                 .text_color(theme.text_muted)
-                .child(format!("Matches {} = {}", sel.field, sel.value)),
+                .child(format!(
+                    "Every memory whose {} is {}",
+                    field_noun(&sel.field),
+                    sel.value
+                )),
         );
         let body = match &state.phase {
             ForgetSourcePhase::Counting => notice(
