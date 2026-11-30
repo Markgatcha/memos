@@ -15,7 +15,7 @@ versioned independently from the `@mem-os/sdk` package.
 - **Store health action center.** Issues are grouped as *Needs attention*, *Worth a review* and *Good to know*, each with its consequence in plain words and one button to the exact memories (list filter, Today or Review). Includes expired, held-for-review and missing full-text index cases.
 - **Graph inspector and focus.** Clicking a node selects it and shows a compact card (type, group, age, links, importance, conflicts) instead of covering the graph with the full inspector; **Open** or `Enter` opens it. **Focus** (`F`) dims everything outside the node's direct neighborhood. Zoom controls (`-`, `+`, `0`) sit bottom-right.
 - **Back up and export (`memos backup` / `memos export` parity).** Settings → Database gains **Back up…**, **Export JSON…** and **Export Markdown…**, also in the palette. Backups use SQLite's online backup API from the read-only connection, so commits still in another process's WAL are included. They are written as a self-contained file next to the store by default, with the same `<backup>.manifest.json` that `memos restore` reads. JSON exports use the SDK's `MemoryNode` shape, and Markdown writes one `<id>.md` per memory with the CLI's frontmatter. File names are sanitized, and a save target that is the store itself (or its `-wal`/`-shm`) is refused. The light `memos` CLI gains matching `backup [--output]` and `export [--format json|markdown] [--output]` commands.
-- **Keyboard.** `Ctrl/Cmd+3` Today, `Ctrl/Cmd+4` Review, `I` toggles the inspector without losing the selection; a regrouped shortcut sheet (`?`) covers every key.
+- **Version history, revert and quarantine release in the inspector (`memos history` / `memos revert` / `memos quarantine release` parity).** A **Versions** block lists earlier and newer versions, newest first, and says whether this one is current. Click a row to open that version. In write mode, **Revert…** (a two-step confirm) calls `memos_revert` and jumps to the restored version. The reverted version stays in history and the revert is audited. **Release** frees a quarantined memory through `memos_quarantine_release`. `tests/writer_e2e.rs` (opt-in, `MEMOS_WRITER_E2E`) drives these through a real MCP writer.
 
 ### Changed
 
@@ -26,6 +26,11 @@ versioned independently from the `@mem-os/sdk` package.
 - **Sidebar.** Sentence-case sections, a lighter store summary, and the top 8 tags with **Show all**.
 - **Command palette.** Sentence-case titles, hidden keyword aliases (e.g. "what the ai sees" finds the context pack), and new actions.
 - Monospace text uses each platform's stock face (Consolas, Menlo, DejaVu Sans Mono) instead of Windows-only Consolas.
+
+### Fixed
+
+- **Edits were missing from the inspector's history.** The SDK records supersession as `old --temporal_precedes--> new`, but the inspector only knew a `supersedes` relation the SDK never writes, so versions made by **Edit** or `memos supersede` did not show. The Versions block reads both.
+- **Keyboard.** `Ctrl/Cmd+3` Today, `Ctrl/Cmd+4` Review, `I` toggles the inspector without losing the selection; a regrouped shortcut sheet (`?`) covers every key.
 
 ## [0.1.0] - 2026-11-17
 

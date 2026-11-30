@@ -199,6 +199,14 @@ enum WriteRetryAction {
         id: String,
         approve: bool,
     },
+    /// `memos_quarantine_release`.
+    ReleaseQuarantine {
+        id: String,
+    },
+    /// `memos_revert` with `dryRun: false` for an explicitly chosen version.
+    Revert {
+        id: String,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -804,6 +812,12 @@ impl MemOSApp {
                 }
                 DetailEvent::EditSelected => this.open_edit_memory_composer(window, cx),
                 DetailEvent::ForgetSelected => this.open_forget_confirm(cx),
+                DetailEvent::ReleaseQuarantine(id) => {
+                    this.run_gated_write(WriteRetryAction::ReleaseQuarantine { id: id.clone() }, cx)
+                }
+                DetailEvent::RevertToEarlier(id) => {
+                    this.run_gated_write(WriteRetryAction::Revert { id: id.clone() }, cx)
+                }
                 DetailEvent::Close => this.close_detail(cx),
             },
         ));
@@ -3002,6 +3016,20 @@ impl MemOSApp {
         self.execute_write_action(WriteRetryAction::Forget { id: target.id }, cx);
     }
 
+    /// Run a one-click write from the inspector (release, revert) with the
+    /// same gating as the other write actions.
+    fn run_gated_write(&mut self, action: WriteRetryAction, cx: &mut Context<Self>) {
+        if !self.settings.write_mode {
+            self.set_notice("Turn on editing in Settings to change memories", cx);
+            return;
+        }
+        if self.write_in_flight {
+            self.set_notice("Wait for the current save to finish", cx);
+            return;
+        }
+        self.execute_write_action(action, cx);
+    }
+
     fn retry_failed_write(&mut self, cx: &mut Context<Self>) {
         if self.write_in_flight {
             return;
@@ -3081,6 +3109,23 @@ impl MemOSApp {
                                     new_id,
                                 }),
                             )),
+                        },
+                        WriteRetryAction::ReleaseQuarantine { id } => {
+                            match bridge.release_quarantine(&id) {
+                                Ok(()) => {
+                                    Ok((Some(id), None, "Released from quarantine".to_string()))
+                                }
+                                Err(err) => Err((err, None)),
+                            }
+                        }
+                        WriteRetryAction::Revert { id } => match bridge.revert(&id) {
+                            Ok(done) => Ok((
+                                // Jump to the version that is current again.
+                                Some(done.predecessor_id.unwrap_or(done.target_id)),
+                                None,
+                                "Reverted to the earlier version".to_string(),
+                            )),
+                            Err(err) => Err((err, None)),
                         },
                         WriteRetryAction::Forget { id } => match bridge.forget(&id) {
                             Ok(_) => Ok((None, Some(id), "Memory forgotten".to_string())),
