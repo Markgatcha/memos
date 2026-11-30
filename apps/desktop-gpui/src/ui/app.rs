@@ -60,6 +60,7 @@ use crate::ui::views::{
 
 mod capture_ui;
 mod compare_ui;
+mod export_ui;
 mod health_ui;
 mod pack_ui;
 mod search_ui;
@@ -337,6 +338,7 @@ pub struct MemOSApp {
     initial_load_done: bool,
     store_create_in_flight: bool,
     store_optimize_in_flight: bool,
+    export_in_flight: Option<export_ui::ExportJob>,
     window_active: bool,
     shared_store: SharedStore,
 
@@ -442,6 +444,7 @@ pub struct MemOSApp {
 
     _init_task: Option<Task<()>>,
     _optimize_task: Option<Task<()>>,
+    _export_task: Option<Task<()>>,
     _search_task: Option<Task<()>>,
     _next_page_task: Option<Task<()>>,
     _brief_task: Option<Task<()>>,
@@ -983,6 +986,7 @@ impl MemOSApp {
             initial_load_done: show_onboarding,
             store_create_in_flight: false,
             store_optimize_in_flight: false,
+            export_in_flight: None,
             window_active: true,
             shared_store: SharedStore::new(),
             resolved_db,
@@ -1081,6 +1085,7 @@ impl MemOSApp {
             onboarding,
             _init_task: None,
             _optimize_task: None,
+            _export_task: None,
             _search_task: None,
             _next_page_task: None,
             _brief_task: None,
@@ -5227,6 +5232,10 @@ impl MemOSApp {
             PaletteAction::OpenHarnesses => self.open_harnesses_modal(window, cx),
             PaletteAction::OpenSettings => self.open_settings_modal(window, cx),
             PaletteAction::OptimizeStore => self.optimize_store(cx),
+            PaletteAction::BackupStore => self.start_export_job(export_ui::ExportJob::Backup, cx),
+            PaletteAction::ExportStore(format) => {
+                self.start_export_job(export_ui::ExportJob::Export(format), cx)
+            }
             PaletteAction::OpenLogs => self.open_logs_folder(cx),
             PaletteAction::CopyDiagnostics => self.copy_diagnostics(cx),
             PaletteAction::ClearFilters => self.clear_filters(cx),
@@ -7046,7 +7055,8 @@ impl MemOSApp {
                                                         "Optimize store"
                                                     }),
                                             ),
-                                    ),
+                                    )
+                                    .child(self.render_store_export_row(theme, cx)),
                             )
                             .child(
                                 div()

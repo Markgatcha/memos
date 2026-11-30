@@ -45,6 +45,7 @@ pub mod compare;
 pub mod context_pack;
 pub mod db;
 pub mod easter_eggs;
+pub mod export;
 pub mod harness;
 pub mod health;
 pub mod model;

@@ -7,6 +7,7 @@ use serde::Serialize;
 use crate::core::db::{
     DEFAULT_GRAPH_NODE_CAP, LIST_PAGE_SIZE, NodeLookup, ReadOnlyStore, sqlite_version,
 };
+use crate::core::export::{self, ExportFormat};
 use crate::core::harness::{self, Detection};
 use crate::core::health::{StoreHealthReport, assess_store_health, now_unix_ms};
 use crate::core::model::{
@@ -41,6 +42,15 @@ pub enum Command {
     Health,
     Harness,
     Doctor,
+    /// `memos backup [--output <path>]`: consistent snapshot plus manifest.
+    Backup {
+        output: Option<PathBuf>,
+    },
+    /// `memos export [--format json|markdown] [--output <path>]`.
+    Export {
+        format: ExportFormat,
+        output: Option<PathBuf>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -396,7 +406,10 @@ pub fn help_text() -> String {
          \x20 health                       Assess store health and schema state\n\
          \x20 harness                      Detect installed AI coding harnesses & MemOS MCP config\n\
          \x20 doctor                       Run read-only environment & database checks\n\
-         \x20 version                      Print CLI and SQLite versions\n\
+         \x20 backup [--output <path>]     Snapshot the store (WAL included) + manifest for `memos restore`\n\
+         \x20 export [--format json|markdown] [--output <path>]\n\
+         \x20                              Export every memory in the shape `memos export` writes\n\
+         \x20 version                     Print CLI and SQLite versions\n\
          \n\
          GLOBAL FLAGS:\n\
          \x20 --db <path>                  Override database path (else MEMOS_DB, saved setting, ~/.memos/memos.db)\n\
@@ -414,6 +427,53 @@ pub fn help_text() -> String {
          \x20 --contradictions             Only memories with contradictions\n\
          \x20 --quarantined                Only quarantined memories"
     )
+}
+
+/// `--output <path>` (both commands) and `--format json|markdown` (export).
+fn parse_output_args(
+    cmd: &str,
+    tail: &[String],
+    allow_format: bool,
+) -> Result<(Option<ExportFormat>, Option<PathBuf>), String> {
+    let mut format = None;
+    let mut output = None;
+    let mut i = 0usize;
+    while i < tail.len() {
+        let arg = tail[i].as_str();
+        let (flag, inline) = match arg.split_once('=') {
+            Some((f, v)) if f.starts_with("--") => (f, Some(v.to_string())),
+            _ => (arg, None),
+        };
+        let value = match inline {
+            Some(v) => Some(v),
+            None if matches!(flag, "--output" | "-o" | "--format") => {
+                i += 1;
+                tail.get(i).filter(|v| !v.is_empty()).cloned()
+            }
+            None => None,
+        };
+        match flag {
+            "--output" | "-o" => {
+                let v = value.ok_or_else(|| format!("{flag} requires a path"))?;
+                output = Some(PathBuf::from(v));
+            }
+            "--format" if allow_format => {
+                let v = value.ok_or_else(|| "--format requires json or markdown".to_string())?;
+                format = Some(match v.as_str() {
+                    "json" => ExportFormat::Json,
+                    "markdown" | "md" => ExportFormat::Markdown,
+                    other => {
+                        return Err(format!(
+                            "invalid format `{other}` for `export` (use json or markdown)"
+                        ));
+                    }
+                });
+            }
+            _ => return Err(format!("unknown argument for `{cmd}`: {arg}")),
+        }
+        i += 1;
+    }
+    Ok((format, output))
 }
 
 fn graph_mode_key(mode: GraphMode) -> &'static str {
@@ -592,6 +652,17 @@ where
             }
         }
         "graph" => parse_graph_args(tail)?,
+        "backup" => {
+            let (_, output) = parse_output_args("backup", tail, false)?;
+            Command::Backup { output }
+        }
+        "export" => {
+            let (format, output) = parse_output_args("export", tail, true)?;
+            Command::Export {
+                format: format.unwrap_or(ExportFormat::Json),
+                output,
+            }
+        }
         other => {
             return Err(format!(
                 "unknown command `{other}` (run `memos --help` for available commands)"
@@ -963,6 +1034,55 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
             }
         }
         Command::Doctor => run_doctor(parsed.db_path.as_deref(), parsed.json),
+        Command::Backup { output } => {
+            let resolved = resolve_cli_db(parsed.db_path.as_deref());
+            let target = output.unwrap_or_else(|| PathBuf::from(export::default_backup_name()));
+            let report =
+                export::backup_store(&resolved.path, &target).map_err(|e| e.to_string())?;
+            if parsed.json {
+                print_json(&serde_json::json!({
+                    "backup": report.path,
+                    "manifest": report.manifest_path,
+                    "nodeCount": report.node_count,
+                    "edgeCount": report.edge_count,
+                    "dbSizeBytes": report.bytes,
+                }))
+            } else {
+                println!("Backup created: {}", report.path.display());
+                println!("  {}", report.summary());
+                println!("  Manifest: {}", report.manifest_path.display());
+                Ok(())
+            }
+        }
+        Command::Export { format, output } => {
+            let resolved = resolve_cli_db(parsed.db_path.as_deref());
+            let target = output.unwrap_or_else(|| match format {
+                // Same defaults as the Node CLI's `memos export`.
+                ExportFormat::Json => PathBuf::from("./memos-export/memories.json"),
+                ExportFormat::Markdown => PathBuf::from("./memos-export"),
+            });
+            if format == ExportFormat::Json
+                && let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty())
+            {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            let report =
+                export::export_store(&resolved.path, format, &target).map_err(|e| e.to_string())?;
+            if parsed.json {
+                print_json(&serde_json::json!({
+                    "format": format.label().to_lowercase(),
+                    "count": report.count,
+                    "path": report.path,
+                }))
+            } else {
+                println!(
+                    "Exported {} memories to {}",
+                    report.count,
+                    report.path.display()
+                );
+                Ok(())
+            }
+        }
     }
 }
 
@@ -1305,5 +1425,40 @@ mod tests {
         assert!(parse_args_from(["show"]).is_err());
         assert!(parse_args_from(["unknown-cmd"]).is_err());
         assert!(parse_args_from(Vec::<String>::new()).is_err());
+    }
+
+    #[test]
+    fn parses_backup_and_export() {
+        assert_eq!(
+            parse_args_from(["backup"]).unwrap().command,
+            Command::Backup { output: None }
+        );
+        assert_eq!(
+            parse_args_from(["backup", "--output", "b.db"])
+                .unwrap()
+                .command,
+            Command::Backup {
+                output: Some(PathBuf::from("b.db"))
+            }
+        );
+        assert_eq!(
+            parse_args_from(["export", "--format=markdown", "-o", "out"])
+                .unwrap()
+                .command,
+            Command::Export {
+                format: ExportFormat::Markdown,
+                output: Some(PathBuf::from("out"))
+            }
+        );
+        assert_eq!(
+            parse_args_from(["export"]).unwrap().command,
+            Command::Export {
+                format: ExportFormat::Json,
+                output: None
+            }
+        );
+        assert!(parse_args_from(["export", "--format", "obsidian"]).is_err());
+        assert!(parse_args_from(["backup", "--format", "json"]).is_err());
+        assert!(parse_args_from(["backup", "--output"]).is_err());
     }
 }

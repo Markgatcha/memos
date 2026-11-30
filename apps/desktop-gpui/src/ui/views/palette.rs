@@ -10,6 +10,7 @@ use gpui::{
 
 use crate::ui::motion::{DURATION_NORMAL_MS, ease_out_cubic};
 
+use crate::core::export::ExportFormat;
 use crate::core::model::{GraphMode, MemoryListItem, SortOrder, ViewMode, format_relative_age};
 use crate::core::settings::SavedView;
 use crate::ui::views::{InputEvent, TextInput, ThemePalette, keycap, status_dot};
@@ -48,6 +49,8 @@ pub enum PaletteAction {
     OpenHarnesses,
     OpenSettings,
     OptimizeStore,
+    BackupStore,
+    ExportStore(ExportFormat),
     OpenLogs,
     CopyDiagnostics,
     ClearFilters,
@@ -389,6 +392,9 @@ fn static_palette_commands() -> Vec<PaletteEntry> {
         ("Sort by trust", "Most trusted first", "Sort", None, Actions, PaletteAction::SetSort(SortOrder::Trust), "order"),
         ("Open tools", "Connect Claude Code, Codex, Cursor and other harnesses", "Tools", None, Actions, PaletteAction::OpenHarnesses, "harness integrations mcp"),
         ("Optimize store", "Add missing read-path indexes. Safe to repeat", "Store", None, Actions, PaletteAction::OptimizeStore, "index speed database"),
+        ("Back up store…", "Consistent snapshot plus manifest, like memos backup", "Store", None, Actions, PaletteAction::BackupStore, "backup snapshot copy save restore database"),
+        ("Export memories as JSON…", "Every memory in the shape memos export writes", "Export", None, Actions, PaletteAction::ExportStore(ExportFormat::Json), "export download save file json import"),
+        ("Export memories as Markdown…", "One Markdown file per memory, like memos export", "Export", None, Actions, PaletteAction::ExportStore(ExportFormat::Markdown), "export download save files markdown md notes obsidian"),
         ("Open settings", "Appearance, store, writing and privacy", "Settings", None, Actions, PaletteAction::OpenSettings, "preferences config write mode"),
         ("Keyboard shortcuts", "Every key the workbench understands", "Help", Some("?"), Actions, PaletteAction::OpenShortcuts, "keys hotkeys"),
         ("Open logs folder", "Rotating logs and local crash reports", "Diagnostics", None, Actions, PaletteAction::OpenLogs, "debug"),
