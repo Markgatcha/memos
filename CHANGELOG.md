@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed - `memos backup` and `memos restore` on a live store
+
+- `memos backup` copied only `memos.db`. With the MCP server, the desktop app
+  or an agent holding the store open, recent commits were still in
+  `memos.db-wal` and were left out of the backup. Backups now checkpoint the
+  WAL and copy under SQLite's write lock, so every committed write is
+  included. Encrypted stores produce an encrypted backup under the same key.
+  The manifest counts no longer reopen the store without its key.
+- `memos restore` copied the backup over `memos.db` and left the old
+  `-wal`/`-shm` files in place, which SQLite could replay onto the restored
+  data. Restore now checks the backup with `PRAGMA quick_check` first and
+  refuses while another process has the store open. It replaces the file
+  without stale sidecars and keeps the previous store as
+  `memos.db.pre-restore-<timestamp>`. `--json` prints a single document.
+
 ### Added - Harness connectivity: DeepSeek Harness and OpenCode 2.x
 
 `memos connect` now knows three new targets:
