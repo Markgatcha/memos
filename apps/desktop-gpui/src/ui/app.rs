@@ -33,6 +33,7 @@ use crate::core::settings::{
     AppSettings, DEFAULT_WRITER_COMMAND, DbPathSource, ResolvedDbPath, ThemeMode,
     WindowBoundsSetting,
 };
+use crate::core::startup_prefetch::{StartupPrefetch, load_fast_snapshot};
 use crate::core::store_cache::SharedStore;
 use crate::core::write_bridge::{
     BridgeError, IngestInput, IngestResult, LinkInput, PingResult, ReviewInput, StoreInput,
@@ -236,6 +237,24 @@ pub struct LaunchOptions {
     pub no_fun: bool,
 }
 
+/// The list filter a launch opens with: the last saved view (resolved at
+/// `now_ms`) or the default, plus the last sort order. Shared with `main`,
+/// which prefetches the first page for it before the window exists.
+pub fn initial_query_filter(settings: &AppSettings, now_ms: i64) -> (QueryFilter, Option<String>) {
+    let mut filter = QueryFilter::default();
+    let mut saved_view_id: Option<String> = None;
+    if let Some(saved_id) = settings.last_saved_view_id.as_deref()
+        && let Some(sv) = settings.saved_views.iter().find(|v| v.id == saved_id)
+    {
+        filter = sv.resolved_filter(now_ms);
+        saved_view_id = Some(sv.id.clone());
+    }
+    if settings.last_sort != SortOrder::Recency || saved_view_id.is_none() {
+        filter.sort = settings.last_sort;
+    }
+    (filter, saved_view_id)
+}
+
 pub fn register_app_key_bindings(cx: &mut App) {
     register_input_key_bindings(cx);
 
@@ -358,6 +377,8 @@ pub struct MemOSApp {
     export_in_flight: Option<export_ui::ExportJob>,
     window_active: bool,
     shared_store: SharedStore,
+    /// First-page load started by `main`; consumed by the first initial load.
+    startup_prefetch: Option<Arc<StartupPrefetch>>,
 
     resolved_db: ResolvedDbPath,
     settings: AppSettings,
@@ -506,16 +527,13 @@ impl MemOSApp {
         cx.set_reduce_motion(effective_no_fun);
         let focus_handle = cx.focus_handle();
         let initial_view_mode = settings.last_view_mode.unwrap_or(settings.default_view);
-        let mut initial_filter = QueryFilter::default();
-        let mut initial_saved_view_id: Option<String> = None;
-        if let Some(saved_id) = settings.last_saved_view_id.as_deref()
-            && let Some(sv) = settings.saved_views.iter().find(|v| v.id == saved_id)
-        {
-            initial_filter = sv.resolved_filter(now_unix_ms());
-            initial_saved_view_id = Some(sv.id.clone());
-        }
-        if settings.last_sort != SortOrder::Recency || initial_saved_view_id.is_none() {
-            initial_filter.sort = settings.last_sort;
+        let (mut initial_filter, initial_saved_view_id) =
+            initial_query_filter(&settings, now_unix_ms());
+        // `main` may already be loading the first page for this store; adopt
+        // its filter (same settings, resolved a moment earlier) and its store.
+        let startup_prefetch = StartupPrefetch::take(&resolved_db.path);
+        if let Some(prefetch) = startup_prefetch.as_ref() {
+            initial_filter = prefetch.filter().clone();
         }
         let search_input = cx.new(|cx| {
             let mut input =
@@ -1018,7 +1036,11 @@ impl MemOSApp {
             store_optimize_in_flight: false,
             export_in_flight: None,
             window_active: true,
-            shared_store: SharedStore::new(),
+            shared_store: startup_prefetch
+                .as_ref()
+                .map(|p| p.store())
+                .unwrap_or_default(),
+            startup_prefetch,
             resolved_db,
             settings,
             telemetry,
@@ -1228,14 +1250,34 @@ impl MemOSApp {
         let timeline = self.timeline.clone();
         let shared = self.shared_store.clone();
         let record_startup = !self.initial_load_done;
-        let fast_phase = record_startup;
+        let mut fast_phase = record_startup;
         self.list_view.update(cx, |v, cx| v.set_loading(true, cx));
+
+        // A finished startup prefetch is applied right here, so the first
+        // frame already shows rows; one still running is awaited below
+        // instead of querying again. Errors fall through to the normal path.
+        let mut pending_prefetch = None;
+        let mut fast_applied_now = false;
+        if let Some(prefetch) = fast_phase.then(|| self.startup_prefetch.take()).flatten() {
+            match prefetch.try_take_result() {
+                Some(Ok(snap)) => {
+                    timeline.record_span("first_list_page", snap.list_start, Instant::now());
+                    self.apply_fast_snapshot(snap.overview, snap.page, snap.total_matching, cx);
+                    fast_applied_now = true;
+                    fast_phase = false;
+                }
+                Some(Err(_)) => {}
+                None => pending_prefetch = Some(prefetch),
+            }
+        }
 
         // Phase one runs inside the same task, before the full load, so the
         // shared connection is free when it starts. It paints totals plus the
         // first page; facets, health and badges arrive in phase two.
         self._init_task = Some(cx.spawn(async move |this, cx| {
-            let fast_applied = if fast_phase {
+            let fast_applied = if fast_applied_now {
+                true
+            } else if fast_phase {
                 let fast_db = db_path.clone();
                 let fast_filter = filter.clone();
                 let fast_shared = shared.clone();
@@ -1243,30 +1285,16 @@ impl MemOSApp {
                 let fast = cx
                     .background_executor()
                     .spawn(async move {
+                        if let Some(Ok(snap)) =
+                            pending_prefetch.as_ref().and_then(|p| p.wait_result())
+                        {
+                            return Ok(snap);
+                        }
                         let db_open_start = Instant::now();
                         fast_shared.ensure_open(&fast_db)?;
                         fast_timeline.record_span("db_open", db_open_start, Instant::now());
                         fast_shared.with_store(&fast_db, |store| {
-                            let (node_count, contradiction_ids) = store.load_list_fast_meta()?;
-                            let overview =
-                                DbOverview::fast(fast_db.clone(), node_count, contradiction_ids);
-                            let list_start = Instant::now();
-                            let page = store.query_nodes_page(
-                                &fast_filter,
-                                &overview.contradiction_node_ids,
-                                None,
-                                crate::core::db::LIST_PAGE_SIZE,
-                            )?;
-                            let total_matching = if !page.has_more {
-                                page.items.len()
-                            } else if fast_filter.is_empty() {
-                                node_count
-                            } else {
-                                store
-                                    .count_matching_nodes(&fast_filter)?
-                                    .max(page.items.len())
-                            };
-                            Ok::<_, DbError>((overview, page, total_matching, list_start))
+                            load_fast_snapshot(store, &fast_db, &fast_filter)
                         })
                     })
                     .await;
@@ -1275,9 +1303,9 @@ impl MemOSApp {
                     if app.initial_load_done {
                         return false;
                     }
-                    if let Ok((overview, page, total_matching, list_start)) = fast {
-                        timeline.record_span("first_list_page", list_start, Instant::now());
-                        app.apply_fast_snapshot(overview, page, total_matching, cx);
+                    if let Ok(snap) = fast {
+                        timeline.record_span("first_list_page", snap.list_start, Instant::now());
+                        app.apply_fast_snapshot(snap.overview, snap.page, snap.total_matching, cx);
                         true
                     } else {
                         false
@@ -7985,7 +8013,9 @@ fn report_bench_frames(window: &Window, frames: u32) {
 
 #[cfg(not(feature = "frame-bench"))]
 fn report_bench_frames(_window: &Window, frames: u32) {
-    eprintln!("--bench-frames: drew {frames} frames; build with `--features frame-bench` for timings");
+    eprintln!(
+        "--bench-frames: drew {frames} frames; build with `--features frame-bench` for timings"
+    );
 }
 
 impl Render for MemOSApp {

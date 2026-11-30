@@ -4,9 +4,13 @@ use std::time::Instant;
 
 use memos_desktop::core::db::ReadOnlyStore;
 use memos_desktop::core::harness;
+use memos_desktop::core::health::now_unix_ms;
 use memos_desktop::core::settings::{AppSettings, resolve_db_path_with_settings};
+use memos_desktop::core::startup_prefetch::StartupPrefetch;
 use memos_desktop::telemetry::{self, StartupTimeline, TelemetryHandle};
-use memos_desktop::ui::app::{LaunchOptions, launch_crash_dialog, launch_main_app, run_self_test};
+use memos_desktop::ui::app::{
+    LaunchOptions, initial_query_filter, launch_crash_dialog, launch_main_app, run_self_test,
+};
 
 #[derive(Default)]
 struct CliArgs {
@@ -130,6 +134,17 @@ fn main() {
         return;
     }
 
+    // Overlap the store's first open and page query with GPUI platform init.
+    // Skipped when onboarding will show instead of the list.
+    let smoke = cli.smoke_exit_after_first_frame || cli.bench_frames > 0;
+    if smoke || settings.onboarding_completed {
+        let (filter, _) = initial_query_filter(&settings, now_unix_ms());
+        let tl = timeline.clone();
+        StartupPrefetch::start(resolved_db.path.clone(), filter, move |start, end| {
+            tl.record_span("db_open", start, end);
+        });
+    }
+
     launch_main_app(
         resolved_db,
         settings,
@@ -137,7 +152,7 @@ fn main() {
         timeline,
         LaunchOptions {
             // A frame bench is a smoke run that redraws N more frames before exiting.
-            smoke_exit_after_first_frame: cli.smoke_exit_after_first_frame || cli.bench_frames > 0,
+            smoke_exit_after_first_frame: smoke,
             bench_frames: cli.bench_frames,
             no_fun: cli.no_fun,
         },
