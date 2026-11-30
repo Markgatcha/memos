@@ -49,6 +49,8 @@ await memos.store("Prefers pnpm over npm");
 const hits = await memos.search("package manager");
 ```
 
+On Windows, `.\install.ps1` checks Node.js 20+ / Python 3.11+ and installs the CLI ([Windows install](docs/installation.md#windows-powershell-installer)).
+
 **Works with** Claude Code · Cursor · Codex · Gemini CLI · Hermes · OpenClaw · Cline · Zed · Goose · Kilo · Ollama · LangChain · CrewAI · any MCP client. `memos connect <harness>` writes the config for you — see the [harness matrix](docs/harness-matrix.md).
 
 **Why it is different:** the memory is a single SQLite file on your disk (export it, back it up, delete it) · no network calls required · typed graph edges, temporal validity, trust scores, and provenance · MIT, no paid tier.
