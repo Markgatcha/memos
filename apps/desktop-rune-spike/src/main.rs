@@ -1,6 +1,6 @@
 //! Spike: the MemOS crash-report window (`desktop-gpui/src/ui/crash_dialog.rs`) on Rune.
 //!
-//! Run: `cargo run -- ` opens the window on a sample report. Set `MEMOS_CRASH_REPORT=<path>` to
+//! Run: `cargo run` opens the window on a sample report. Set `MEMOS_CRASH_REPORT=<path>` to
 //! show a real one. Debug builds also take Rune's headless flags, e.g. `-- --snap crash.png`.
 
 mod diagnostics;
