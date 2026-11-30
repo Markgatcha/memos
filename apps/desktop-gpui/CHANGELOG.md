@@ -23,6 +23,7 @@ versioned independently from the `@mem-os/sdk` package.
 
 ### Changed
 
+- **Smaller, faster-to-content release build (Windows).** The release exe drops from 23.6 MB to 13.0 MB: release builds abort on panic (the crash report, crash dialog and Sentry flush still run first), the app crate is optimized for size, and opt-in crash uploads use the OS TLS stack on Windows instead of bundling rustls. The store's first page now loads while the window is being created, so the first frame already shows rows: rows appear about 13 ms sooner with a warm cache and 36 ms sooner when the store is not cached. Graph layout and drawing are about 6-8% slower in exchange. Numbers and method: `docs/desktop-perf.md`; `--features frame-bench` with `--bench-frames N` measures draw times.
 - **Shared UI kit (`ui/views/kit.rs`).** One set of buttons (primary, secondary, subtle, danger, icon, disabled-with-reason), segmented control, dialog shell, notices, empty states and markers, on a 4 px spacing scale and 11/12/13/14/20 px type scale.
 - **List rows.** Real ellipsis, an aligned age column, a type dot, namespace and up to two tags, and at most one state marker (*Quarantined*, *Conflict*, *Low trust*, *Pinned*) spelled out rather than color-only. Rows no longer slide under the overlay inspector.
 - **Inspector.** Header shows type and citation with **Pin** and **Context**; a one-line strip summarises namespace, freshness, trust and conflicts; **Edit** and **Forget…** move from the header to below the text.
