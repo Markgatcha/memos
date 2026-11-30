@@ -1,11 +1,12 @@
 """Time memos-desktop startup and idle memory on a fixed store (Windows).
 
-Usage: python -I scripts/bench_startup.py <exe> <db> [warm_runs]
+Usage: python -I scripts/bench_startup.py <exe> [<exe> ...] <db> [warm_runs]
 
 Each launch uses `--smoke-exit-after-first-frame --startup-report`, so the app
 quits once the first frame is painted and the first list page has loaded. The
-first launch copies the exe to a fresh path (no prefetch trace, no OS image
-cache for that path) and is reported as "first"; the rest are "warm". Idle
+first launch copies the exe to a fresh path (no prefetch trace, and on a
+default Windows install a first-execution antivirus scan) and is reported as
+"first"; after one untimed launch of `exe` itself the rest are "warm". Idle
 memory is read ~8 s after a normal launch. MEMOS_DESKTOP_HOME points at a
 throwaway directory so the user's settings and logs are never touched.
 """
@@ -68,38 +69,52 @@ def launch(exe, db, env, report):
     return wall, data.get("first_frame_ms"), data.get("first_list_page_ms")
 
 
+def summarize(name, exe, first, warm, mem):
+    def med(i):
+        vals = [r[i] for r in warm if r[i] is not None]
+        return statistics.median(vals) if vals else float("nan")
+
+    print(f"== {name} exe_bytes={os.path.getsize(exe)}")
+    print(f"first: wall_ms={first[0]:.1f} first_frame_ms={first[1]} first_list_page_ms={first[2]}")
+    print(
+        f"warm(n={len(warm)}) median: wall_ms={med(0):.1f} first_frame_ms={med(1):.1f} "
+        f"first_list_page_ms={med(2):.1f}"
+    )
+    if mem:
+        print(f"idle_8s: working_set_mb={mem[0]:.1f} private_mb={mem[1]:.1f}")
+
+
 def main():
-    exe, db = sys.argv[1], sys.argv[2]
-    warm_runs = int(sys.argv[3]) if len(sys.argv) > 3 else 10
+    # bench_startup.py <exe> [<exe> ...] <db> [warm_runs]; several exes are
+    # interleaved launch by launch so background load hits them equally.
+    args = sys.argv[1:]
+    warm_runs = 10
+    if args and args[-1].isdigit():
+        warm_runs = int(args.pop())
+    *exes, db = args
     scratch = tempfile.mkdtemp(prefix="memos-bench-")
     env = dict(os.environ, MEMOS_DESKTOP_HOME=scratch, MEMOS_NO_CRASH_DIALOG="1")
     env.pop("MEMOS_DESKTOP_SENTRY_DSN", None)
     report = os.path.join(scratch, "startup.json")
-    fresh_exe = os.path.join(scratch, "memos-desktop-first.exe")
-    shutil.copy2(exe, fresh_exe)
     try:
-        first = launch(fresh_exe, db, env, report)
-        warm = [launch(exe, db, env, report) for _ in range(warm_runs)]
-
-        proc = subprocess.Popen([exe, "--db", db], env=env)
-        time.sleep(8)
-        mem = memory_mb(proc.pid)
-        proc.kill()
-        proc.wait()
-
-        def med(i):
-            vals = [r[i] for r in warm if r[i] is not None]
-            return statistics.median(vals) if vals else None
-
-        print(f"exe_bytes={os.path.getsize(exe)}")
-        print(f"first: wall_ms={first[0]:.1f} first_frame_ms={first[1]} first_list_page_ms={first[2]}")
-        print(
-            f"warm(n={warm_runs}) median: wall_ms={med(0):.1f} first_frame_ms={med(1):.1f} "
-            f"first_list_page_ms={med(2):.1f}"
-        )
-        print("warm wall_ms:", " ".join(f"{r[0]:.0f}" for r in warm))
-        if mem:
-            print(f"idle_8s: working_set_mb={mem[0]:.1f} private_mb={mem[1]:.1f}")
+        firsts, warms, mems = {}, {e: [] for e in exes}, {}
+        for i, exe in enumerate(exes):
+            fresh_exe = os.path.join(scratch, f"first-{i}.exe")
+            shutil.copy2(exe, fresh_exe)
+            firsts[exe] = launch(fresh_exe, db, env, report)
+            launch(exe, db, env, report)  # untimed: first run of `exe` at its own path
+        for _ in range(warm_runs):
+            for exe in exes:
+                warms[exe].append(launch(exe, db, env, report))
+        for exe in exes:
+            proc = subprocess.Popen([exe, "--db", db], env=env)
+            time.sleep(8)
+            mems[exe] = memory_mb(proc.pid)
+            proc.kill()
+            proc.wait()
+        for exe in exes:
+            name = os.path.splitext(os.path.basename(exe))[0]
+            summarize(name, exe, firsts[exe], warms[exe], mems[exe])
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
