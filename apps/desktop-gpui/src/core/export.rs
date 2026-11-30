@@ -362,6 +362,11 @@ fn iso_from_ms(ms: f64) -> Option<String> {
     .ok()
 }
 
+/// A JSON string literal: valid YAML, and what the SDK's export writes.
+fn json_quote(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_string())
+}
+
 /// Same layout as the SDK's `nodeToMarkdown(node, "markdown")`.
 pub fn node_to_markdown(node: &Value) -> String {
     let text = |key: &str| node.get(key).and_then(Value::as_str).unwrap_or_default();
@@ -371,15 +376,15 @@ pub fn node_to_markdown(node: &Value) -> String {
         .map(|tags| {
             tags.iter()
                 .filter_map(Value::as_str)
-                .map(|t| format!("\"{t}\""))
+                .map(json_quote)
                 .collect::<Vec<_>>()
                 .join(", ")
         })
         .unwrap_or_default();
     let mut lines = vec![
         "---".to_string(),
-        format!("id: \"{}\"", text("id")),
-        format!("type: \"{}\"", text("type")),
+        format!("id: {}", json_quote(text("id"))),
+        format!("type: {}", json_quote(text("type"))),
         format!("tags: [{tags}]"),
     ];
     if let Some(created) = node
@@ -595,6 +600,19 @@ mod tests {
              created_at: \"2025-11-29T07:06:40.000Z\"\n---\n\nmemory number 1"
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn markdown_frontmatter_quotes_values_like_the_sdk() {
+        let node = json!({
+            "id": "id-9", "type": "fact", "content": "x", "createdAt": 1764400000000_i64,
+            "tags": ["plain", "say \"hi\"", "a, b", "back\\slash"]
+        });
+        let text = node_to_markdown(&node);
+        assert!(
+            text.contains(r#"tags: ["plain", "say \"hi\"", "a, b", "back\\slash"]"#),
+            "{text}"
+        );
     }
 
     #[test]

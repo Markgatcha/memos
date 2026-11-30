@@ -796,6 +796,43 @@ export interface MemoryBrief {
  * const results = await memos.search("dark mode");
  * ```
  */
+/** A frontmatter scalar: JSON-quoted (as export writes) or bare. */
+function unquoteFrontmatter(value: string): string {
+  if (value.startsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (typeof parsed === "string") return parsed;
+    } catch {
+      // Hand-written YAML; fall through to the lenient form.
+    }
+  }
+  return value.replace(/"/g, "");
+}
+
+/**
+ * A frontmatter `[tag, ...]` list. Export writes a JSON array; hand-written
+ * files may use bare or quoted items. Empty items are dropped, so `[]` reads
+ * as no tags (it used to import as a single empty tag).
+ */
+function parseFrontmatterTags(value: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed)) {
+      return parsed
+        .filter((t): t is string => typeof t === "string")
+        .filter((t) => t.length > 0);
+    }
+  } catch {
+    // Not JSON: fall back to the comma-separated form.
+  }
+  const match = value.match(/\[(.*)\]/);
+  if (!match) return [];
+  return match[1]!
+    .split(",")
+    .map((t) => t.trim().replace(/"/g, ""))
+    .filter((t) => t.length > 0);
+}
+
 export class MemOS {
   // -----------------------------------------------------------------------
   // Preset factories
@@ -5625,17 +5662,11 @@ export class MemOS {
       const value = line.slice(colonIdx + 1).trim();
 
       if (key === "type") {
-        type = value.replace(/"/g, "");
+        type = unquoteFrontmatter(value);
       } else if (key === "tags") {
-        // Parse [tag1, tag2] format
-        const tagMatch = value.match(/\[(.*)\]/);
-        if (tagMatch) {
-          tags = tagMatch[1]
-            .split(",")
-            .map((t: string) => t.trim().replace(/"/g, ""));
-        }
+        tags = parseFrontmatterTags(value);
       } else if (key === "id" || key === "created_at" || key === "expires_at") {
-        metadata[key] = value.replace(/"/g, "");
+        metadata[key] = unquoteFrontmatter(value);
       }
     }
 
@@ -11575,9 +11606,11 @@ export class MemOS {
   ): string {
     const lines: string[] = [];
     lines.push("---");
-    lines.push(`id: "${node.id}"`);
-    lines.push(`type: "${node.type}"`);
-    lines.push(`tags: [${node.tags.map((t) => `"${t}"`).join(", ")}]`);
+    // JSON-quoted scalars are valid YAML and survive quotes, commas and
+    // backslashes inside values; parseMarkdownFile reads them back exactly.
+    lines.push(`id: ${JSON.stringify(node.id)}`);
+    lines.push(`type: ${JSON.stringify(node.type)}`);
+    lines.push(`tags: [${node.tags.map((t) => JSON.stringify(t)).join(", ")}]`);
     lines.push(`created_at: "${new Date(node.createdAt).toISOString()}"`);
     if (node.expiresAt) {
       lines.push(

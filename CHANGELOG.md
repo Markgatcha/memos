@@ -19,6 +19,16 @@ leaves WAL mode first, which SQLite only allows with exclusive access. It
 refuses with a clear message while the store is in use, and moves any
 leftover sidecar next to the kept `.bak` file.
 
+### Fixed - Markdown export/import round trip
+
+`memos export --format markdown` wrote frontmatter values in bare quotes,
+and the importer split tags on commas and stripped every `"`. Untagged
+memories came back with one empty tag (`tags: []` parsed as `[""]`), and
+tags containing quotes, commas or backslashes were mangled. Export now
+writes JSON-quoted scalars (valid YAML, the same output for plain tags),
+and the importer parses them exactly, keeping the lenient form for
+hand-written files. The desktop Markdown export uses the same quoting.
+
 ### Security - memfs mount paths stay inside the mount
 
 `memos mount` / `memos sync` trusted the `path` of every entry in
