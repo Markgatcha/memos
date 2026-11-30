@@ -29,7 +29,7 @@ Workflow platforms use the HTTP API instead of MCP:
 | Platform | Connector |
 |---|---|
 | **Dify** | Import [`integrations/dify/memos-openapi.yaml`](https://github.com/Markgatcha/memos/blob/main/integrations/dify/memos-openapi.yaml) as a custom tool |
-| **n8n** | Import [`integrations/n8n/memos-workflow.json`](https://github.com/Markgatcha/memos/blob/main/integrations/n8n/memos-workflow.json) |
+| **n8n** | Install the [`n8n-nodes-memos`](https://github.com/Markgatcha/memos/tree/main/integrations/n8n-nodes-memos) community node (Search / Store / Health), or import [`integrations/n8n/memos-workflow.json`](https://github.com/Markgatcha/memos/blob/main/integrations/n8n/memos-workflow.json) |
 | **Open WebUI** | Paste [`integrations/openwebui/memos_tool.py`](https://github.com/Markgatcha/memos/blob/main/integrations/openwebui/memos_tool.py) into Workspace → Tools (see below) |
 
 `memos connect <target>` always *prints* the exact config first; add

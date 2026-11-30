@@ -1,0 +1,4 @@
+dist
+node_modules
+# Dev tools are pinned exactly in package.json; no lockfile is committed.
+package-lock.json

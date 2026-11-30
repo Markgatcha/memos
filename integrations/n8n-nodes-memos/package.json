@@ -1,0 +1,55 @@
+{
+  "name": "n8n-nodes-memos",
+  "version": "0.1.0",
+  "description": "n8n community node for MemOS: search, store, and health-check memories in a local-first MemOS server.",
+  "license": "MIT",
+  "homepage": "https://github.com/Markgatcha/memos/tree/main/integrations/n8n-nodes-memos",
+  "keywords": [
+    "n8n-community-node-package",
+    "memos",
+    "memory",
+    "ai-memory",
+    "local-first"
+  ],
+  "author": {
+    "name": "Markgatcha",
+    "email": "93056348+Markgatcha@users.noreply.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Markgatcha/memos.git",
+    "directory": "integrations/n8n-nodes-memos"
+  },
+  "scripts": {
+    "build": "n8n-node build",
+    "build:watch": "tsc --watch",
+    "dev": "n8n-node dev",
+    "lint": "n8n-node lint",
+    "lint:fix": "n8n-node lint --fix",
+    "release": "n8n-node release",
+    "prepublishOnly": "n8n-node prerelease"
+  },
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [
+      "dist/credentials/MemosApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/Memos/Memos.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@n8n/node-cli": "0.58.8",
+    "eslint": "9.32.0",
+    "prettier": "3.6.2",
+    "release-it": "^21.1.0",
+    "typescript": "5.9.2"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}
