@@ -6,6 +6,7 @@
  */
 
 import { mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -20,9 +21,11 @@ import type { EmbeddingProvider, EmbeddingVector } from "../src/types";
  * tests skip instead of failing CI — the feature itself already reports
  * a clear "install it with" error at runtime.
  */
+// Jest runs these files as ESM, where a bare `require` is undefined and the
+// probe below would always fail, silently skipping the encryption tests.
+const require = createRequire(import.meta.url);
 let cipherDriverAvailable = true;
 try {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
   require("better-sqlite3-multiple-ciphers");
 } catch {
   cipherDriverAvailable = false;
