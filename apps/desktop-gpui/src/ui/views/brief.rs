@@ -2,14 +2,22 @@ use std::collections::HashSet;
 
 use gpui::{
     AnyElement, Context, EventEmitter, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
 
 use crate::core::model::{
-    BriefContradictionPair, BriefSnapshot, MemoryListItem, QueryFilter, ReminderItem, SortOrder,
-    format_relative_age, format_reminder_when, format_time_relative_and_absolute,
+    BriefAction, BriefContradictionPair, BriefSnapshot, MemoryListItem, QueryFilter, ReminderItem,
+    SortOrder, format_relative_age, format_reminder_when, format_time_relative_and_absolute,
+    humanize_quarantine_reason,
 };
-use crate::ui::views::{ThemePalette, render_vertical_scroll_overlay, status_dot, tabular_nums};
+use crate::core::write_bridge::ReviewQueueItem;
+use crate::ui::views::kit;
+use crate::ui::views::list::{RowMarker, row_marker};
+use crate::ui::views::review::ReviewTab;
+use crate::ui::views::{
+    ThemePalette, UiIcon, render_ui_icon, render_vertical_scroll_overlay, status_dot, tabular_nums,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BriefSectionKind {
@@ -18,6 +26,8 @@ pub enum BriefSectionKind {
     Expiring,
     Contradictions,
     NeedsReview,
+    /// Held back by the write gate as possibly unsafe.
+    Quarantined,
 }
 
 impl BriefSectionKind {
@@ -28,6 +38,7 @@ impl BriefSectionKind {
             BriefSectionKind::Expiring => "Expiring soon",
             BriefSectionKind::Contradictions => "Contradictions",
             BriefSectionKind::NeedsReview => "Worth a look",
+            BriefSectionKind::Quarantined => "Quarantined",
         }
     }
 
@@ -40,7 +51,10 @@ impl BriefSectionKind {
             BriefSectionKind::Contradictions => {
                 "Agents may recall either side until one is resolved"
             }
-            BriefSectionKind::NeedsReview => "Low trust, inferred or held back; skim and confirm",
+            BriefSectionKind::NeedsReview => "Low trust or inferred; skim and confirm",
+            BriefSectionKind::Quarantined => {
+                "Agents can't recall these until you release them; forgetting deletes them"
+            }
         }
     }
 
@@ -51,6 +65,7 @@ impl BriefSectionKind {
             BriefSectionKind::Expiring => "Today · Expiring",
             BriefSectionKind::Contradictions => "Contradictions",
             BriefSectionKind::NeedsReview => "Today · Worth a look",
+            BriefSectionKind::Quarantined => "Quarantined",
         }
     }
 
@@ -85,6 +100,11 @@ impl BriefSectionKind {
                 sort: SortOrder::Recency,
                 ..Default::default()
             },
+            BriefSectionKind::Quarantined => QueryFilter {
+                quarantined_only: true,
+                sort: SortOrder::Recency,
+                ..Default::default()
+            },
         }
     }
 }
@@ -96,6 +116,8 @@ pub enum BriefEvent {
     /// Open the side-by-side comparison for a contradiction pair.
     Compare(String, String),
     ViewAllMemories,
+    /// Open the Review surface on one of its queues.
+    OpenReview(ReviewTab),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -109,6 +131,9 @@ pub fn brief_selectable_ids(snapshot: &BriefSnapshot) -> Vec<String> {
     let reminders_on_top = reminders_lead(snapshot);
     if reminders_on_top {
         ids.extend(snapshot.reminders.iter().map(|r| r.id.clone()));
+    }
+    for item in &snapshot.quarantined_items {
+        ids.push(item.id.clone());
     }
     for pair in &snapshot.contradiction_pairs {
         ids.push(pair.node_a_id.clone());
@@ -284,20 +309,43 @@ impl BriefView {
         let theme = self.theme;
         let is_selected = self.selected_id.as_deref() == Some(item.id.as_str());
         let id_for_click = item.id.clone();
-        let age = format_relative_age(item.updated_at, self.snapshot.now_ms);
+        let now_ms = self.snapshot.now_ms;
+        let when = match (section, item.expires_at_ms) {
+            (BriefSectionKind::Expiring, Some(exp)) => {
+                format!("expires {}", format_reminder_when(exp, now_ms))
+            }
+            _ => format_relative_age(item.updated_at, now_ms),
+        };
         let type_color = theme.type_color(&item.node_type);
-        let meta = format!("{} · {} · {}", item.node_type, item.namespace, age);
+        let mut meta_parts = vec![item.node_type.to_string()];
+        if item.namespace.as_ref() != "default" {
+            meta_parts.push(item.namespace.to_string());
+        }
+        meta_parts.push(when);
+        let meta = meta_parts.join(" · ");
+        // The section already says "expiring"; repeating it on every row is noise.
+        let marker = row_marker(item, false, now_ms)
+            .filter(|m| !(section == BriefSectionKind::Expiring && *m == RowMarker::Expiring));
+        let aria: SharedString = match marker {
+            Some(m) => format!("{}. {}, {meta}", item.preview, m.label()),
+            None => format!("{}. {meta}", item.preview),
+        }
+        .into();
         div()
             .id((section.title(), ix))
             .focusable()
             .role(Role::ListItem)
             .aria_selected(is_selected)
+            .aria_label(aria)
             .cursor_pointer()
             .w_full()
             .min_w(px(0.))
             .px(px(12.))
             .py(px(9.))
             .rounded(px(6.))
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .focus_visible(move |s| s.border_color(theme.accent))
             .bg(if is_selected {
                 theme.bg_selected
             } else {
@@ -347,11 +395,20 @@ impl BriefView {
                     )
                     .child(
                         div()
-                            .text_size(px(11.))
-                            .font_features(tabular_nums())
-                            .text_color(theme.text_muted)
                             .flex_shrink_0()
-                            .child(SharedString::from(format!("#{}", item.short_id))),
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .when_some(marker, |el, m| {
+                                el.child(kit::state_marker(m.label(), m.color(&theme)))
+                            })
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_features(tabular_nums())
+                                    .text_color(theme.text_muted)
+                                    .child(SharedString::from(format!("#{}", item.short_id))),
+                            ),
                     ),
             )
             .child(
@@ -363,6 +420,177 @@ impl BriefView {
                     .truncate()
                     .child(SharedString::from(meta)),
             )
+            .into_any_element()
+    }
+
+    /// A quarantined memory: what it says, and in plain words why it was held.
+    fn render_quarantined_row(
+        &self,
+        ix: usize,
+        item: &ReviewQueueItem,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = self.theme;
+        let is_selected = self.selected_id.as_deref() == Some(item.id.as_str());
+        let id_for_click = item.id.clone();
+        let reasons = humanize_quarantine_reason(item.reason.as_deref().unwrap_or(""));
+        let why = if reasons.is_empty() {
+            "Flagged by the write gate".to_string()
+        } else {
+            reasons.join(" · ")
+        };
+        let held = format_relative_age(item.created_at, self.snapshot.now_ms);
+        div()
+            .id(("brief-quarantined", ix))
+            .focusable()
+            .role(Role::ListItem)
+            .aria_selected(is_selected)
+            .aria_label(SharedString::from(format!(
+                "{}. Quarantined: {why}",
+                item.preview
+            )))
+            .cursor_pointer()
+            .w_full()
+            .min_w(px(0.))
+            .px(px(12.))
+            .py(px(9.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .focus_visible(move |s| s.border_color(theme.accent))
+            .bg(if is_selected {
+                theme.bg_selected
+            } else {
+                gpui::transparent_black()
+            })
+            .hover(move |s| {
+                s.bg(if is_selected {
+                    theme.bg_selected
+                } else {
+                    theme.bg_hover
+                })
+            })
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.selected_id = Some(id_for_click.clone());
+                cx.emit(BriefEvent::OpenMemory(id_for_click.clone()));
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .min_w(px(0.))
+                    .child(render_ui_icon(UiIcon::Warning, 12.0, theme.danger))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .text_size(px(14.))
+                            .line_height(px(19.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme.text_primary)
+                            .truncate()
+                            .child(SharedString::from(item.preview.clone())),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(px(11.))
+                            .font_features(tabular_nums())
+                            .text_color(theme.text_muted)
+                            .child(SharedString::from(format!("#{}", item.short_id))),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .text_color(theme.text_secondary)
+                    .truncate()
+                    .child(SharedString::from(format!("{why} · held {held} ago"))),
+            )
+            .into_any_element()
+    }
+
+    /// One line of counts under the date: what is waiting on a decision,
+    /// each a link to where it is handled.
+    fn render_action_line(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = self.theme;
+        let actions = self.snapshot.action_items();
+        if actions.is_empty() {
+            return div()
+                .id("brief-action-line")
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_size(px(12.))
+                .text_color(theme.text_muted)
+                .child(render_ui_icon(UiIcon::Check, 12.0, theme.success))
+                .child("Nothing needs a decision")
+                .into_any_element();
+        }
+        div()
+            .id("brief-action-line")
+            .role(Role::List)
+            .aria_label("Needs a decision")
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.))
+            .children(actions.into_iter().enumerate().map(|(ix, action)| {
+                let color = if action.is_urgent() {
+                    theme.danger
+                } else {
+                    theme.warning
+                };
+                let chip = div()
+                    .id(("brief-action", ix))
+                    .h(px(24.))
+                    .px(px(8.))
+                    .rounded(px(12.))
+                    .border_1()
+                    .border_color(theme.border)
+                    .bg(theme.bg_elevated)
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(12.))
+                    .font_features(tabular_nums())
+                    .text_color(theme.text_primary)
+                    .child(div().size(px(6.)).rounded_full().bg(color))
+                    .child(SharedString::from(action.label()));
+                let event = match action {
+                    BriefAction::Quarantined(_) => {
+                        Some(BriefEvent::OpenReview(ReviewTab::Quarantined))
+                    }
+                    BriefAction::Approvals(_) => Some(BriefEvent::OpenReview(ReviewTab::Pending)),
+                    BriefAction::Conflicts(_) => {
+                        Some(BriefEvent::ViewAll(BriefSectionKind::Contradictions))
+                    }
+                    BriefAction::Expiring(_) => {
+                        Some(BriefEvent::ViewAll(BriefSectionKind::Expiring))
+                    }
+                    // Due reminders already lead the page.
+                    BriefAction::RemindersDue(_) => None,
+                };
+                match event {
+                    Some(event) => chip
+                        .focusable()
+                        .role(Role::Link)
+                        .aria_label(SharedString::from(action.label()))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(theme.bg_selected))
+                        .focus_visible(move |s| s.border_color(theme.accent))
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(event.clone())))
+                        .into_any_element(),
+                    None => chip.role(Role::ListItem).into_any_element(),
+                }
+            }))
             .into_any_element()
     }
 
@@ -764,13 +992,21 @@ impl BriefView {
                     .child(
                         crate::ui::views::kit::button(
                             ("brief-view-all", kind as usize),
-                            "View all",
+                            if kind == BriefSectionKind::Quarantined {
+                                "Review all"
+                            } else {
+                                "View all"
+                            },
                             crate::ui::views::kit::ButtonKind::Subtle,
                             &theme,
                         )
                         .text_size(px(12.))
                         .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.emit(BriefEvent::ViewAll(kind));
+                            cx.emit(if kind == BriefSectionKind::Quarantined {
+                                BriefEvent::OpenReview(ReviewTab::Quarantined)
+                            } else {
+                                BriefEvent::ViewAll(kind)
+                            });
                         })),
                     ),
             )
@@ -814,7 +1050,10 @@ impl Render for BriefView {
                     .font_features(tabular_nums())
                     .text_color(theme.text_muted)
                     .child(SharedString::from(subtitle)),
-            );
+            )
+            .when(!self.loading || !self.snapshot.is_empty(), |el| {
+                el.child(div().pt(px(6.)).child(self.render_action_line(cx)))
+            });
 
         let body: AnyElement = if let Some(err) = &self.error {
             div()
@@ -861,30 +1100,19 @@ impl Render for BriefView {
                         .gap(px(14.))
                         .child(crate::ui::views::kit::empty_state(
                             "You're caught up",
-                            "Nothing was stored or edited in the last day, nothing expires this week, and there are no open conflicts.",
+                            "Nothing was stored or edited in the last day, nothing expires this week, nothing is quarantined, and there are no open conflicts.",
                             &theme,
                         ))
                         .child(
-                            div()
-                                .id("brief-view-all-memories-btn")
-                                .focusable()
-                                .role(Role::Button)
-                                .cursor_pointer()
-                                .h(px(28.))
-                                .px(px(12.))
-                                .rounded(px(6.))
-                                .border_1()
-                                .border_color(theme.border)
-                                .bg(theme.bg_elevated)
-                                .hover(move |s| s.bg(theme.bg_selected))
-                                .text_size(px(13.))
-                                .text_color(theme.text_primary)
-                                .flex()
-                                .items_center()
-                                .on_click(cx.listener(|_, _, _, cx| {
-                                    cx.emit(BriefEvent::ViewAllMemories);
-                                }))
-                                .child("Browse all memories"),
+                            kit::button(
+                                "brief-view-all-memories-btn",
+                                "Browse all memories",
+                                kit::ButtonKind::Secondary,
+                                &theme,
+                            )
+                            .on_click(cx.listener(|_, _, _, cx| {
+                                cx.emit(BriefEvent::ViewAllMemories);
+                            })),
                         ),
                 )
                 .into_any_element()
@@ -896,9 +1124,25 @@ impl Render for BriefView {
                 sections.push(self.render_reminders_card(cx));
             }
             let attention = !self.snapshot.contradiction_pairs.is_empty()
-                || !self.snapshot.needs_review_items.is_empty();
+                || !self.snapshot.needs_review_items.is_empty()
+                || !self.snapshot.quarantined_items.is_empty();
             if attention {
                 sections.push(self.render_group_heading("Needs your attention"));
+            }
+            if !self.snapshot.quarantined_items.is_empty() {
+                let rows = self
+                    .snapshot
+                    .quarantined_items
+                    .iter()
+                    .enumerate()
+                    .map(|(ix, it)| self.render_quarantined_row(ix, it, cx))
+                    .collect();
+                sections.push(self.render_section_card(
+                    BriefSectionKind::Quarantined,
+                    self.snapshot.quarantined_count,
+                    rows,
+                    cx,
+                ));
             }
             if !self.snapshot.contradiction_pairs.is_empty() {
                 let rows = self

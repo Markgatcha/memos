@@ -3212,6 +3212,14 @@ impl ReadOnlyStore {
         let reminder_count = upcoming.len();
         let reminders: Vec<ReminderItem> = upcoming.into_iter().take(limit).collect();
 
+        let quarantined_items = self.load_quarantined_unsafe(limit)?;
+        let quarantined_count = if quarantined_items.len() < limit {
+            quarantined_items.len()
+        } else {
+            self.count_quarantined_unsafe()?
+        };
+        let pending_review_count = self.count_pending_review()?;
+
         Ok(BriefSnapshot {
             now_ms,
             new_items,
@@ -3228,6 +3236,9 @@ impl ReadOnlyStore {
             reminder_count,
             reminders_due,
             unique_count,
+            quarantined_items,
+            quarantined_count,
+            pending_review_count,
         })
     }
 

@@ -385,6 +385,12 @@ pub struct BriefSnapshot {
     /// Distinct nodes across the four node sections plus unresolved
     /// contradiction pairs. Sections can overlap; this does not.
     pub unique_count: usize,
+    /// Newest memories the write gate quarantined as possibly unsafe
+    /// (approval holds excluded). `reason` holds the raw rule codes.
+    pub quarantined_items: Vec<crate::core::write_bridge::ReviewQueueItem>,
+    pub quarantined_count: usize,
+    /// Memories waiting in the approval queue.
+    pub pending_review_count: usize,
 }
 
 impl BriefSnapshot {
@@ -399,6 +405,61 @@ impl BriefSnapshot {
             && self.contradiction_pairs.is_empty()
             && self.needs_review_items.is_empty()
             && self.reminders.is_empty()
+            && self.quarantined_items.is_empty()
+            && self.pending_review_count == 0
+    }
+
+    /// The decisions waiting on the user, most urgent first, for the line
+    /// at the top of Today. Empty when nothing needs a decision.
+    pub fn action_items(&self) -> Vec<BriefAction> {
+        let mut out = Vec::new();
+        if self.reminders_due > 0 {
+            out.push(BriefAction::RemindersDue(self.reminders_due));
+        }
+        if self.quarantined_count > 0 {
+            out.push(BriefAction::Quarantined(self.quarantined_count));
+        }
+        if self.pending_review_count > 0 {
+            out.push(BriefAction::Approvals(self.pending_review_count));
+        }
+        if self.contradiction_count > 0 {
+            out.push(BriefAction::Conflicts(self.contradiction_count));
+        }
+        if self.expiring_count > 0 {
+            out.push(BriefAction::Expiring(self.expiring_count));
+        }
+        out
+    }
+}
+
+/// One count in the Today action line, each a link to where it is handled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BriefAction {
+    RemindersDue(usize),
+    Quarantined(usize),
+    Approvals(usize),
+    Conflicts(usize),
+    Expiring(usize),
+}
+
+impl BriefAction {
+    pub fn label(self) -> String {
+        let (n, one, many) = match self {
+            BriefAction::RemindersDue(n) => (n, "reminder due", "reminders due"),
+            BriefAction::Quarantined(n) => (n, "quarantined", "quarantined"),
+            BriefAction::Approvals(n) => (n, "to approve", "to approve"),
+            BriefAction::Conflicts(n) => (n, "conflict", "conflicts"),
+            BriefAction::Expiring(n) => (n, "expiring this week", "expiring this week"),
+        };
+        format!("{n} {}", if n == 1 { one } else { many })
+    }
+
+    /// Safety and data-loss items read as urgent; the rest are routine.
+    pub fn is_urgent(self) -> bool {
+        matches!(
+            self,
+            BriefAction::RemindersDue(_) | BriefAction::Quarantined(_) | BriefAction::Conflicts(_)
+        )
     }
 }
 
@@ -1513,5 +1574,48 @@ mod tests {
         assert!(item.is_held_unsafe());
         assert!(item.is_outdated(now));
         assert!(!item.expires_within(now, 7 * day), "already expired");
+    }
+
+    #[test]
+    fn brief_action_line_leads_with_safety_and_links_counts() {
+        let empty = BriefSnapshot::default();
+        assert!(empty.action_items().is_empty());
+
+        let snap = BriefSnapshot {
+            expiring_count: 2,
+            contradiction_count: 1,
+            pending_review_count: 3,
+            quarantined_count: 1,
+            reminders_due: 0,
+            ..Default::default()
+        };
+        let actions = snap.action_items();
+        assert_eq!(
+            actions,
+            vec![
+                BriefAction::Quarantined(1),
+                BriefAction::Approvals(3),
+                BriefAction::Conflicts(1),
+                BriefAction::Expiring(2),
+            ]
+        );
+        let labels: Vec<String> = actions.iter().map(|a| a.label()).collect();
+        assert_eq!(
+            labels,
+            vec![
+                "1 quarantined",
+                "3 to approve",
+                "1 conflict",
+                "2 expiring this week"
+            ]
+        );
+        assert!(BriefAction::Quarantined(1).is_urgent());
+        assert!(!BriefAction::Approvals(3).is_urgent());
+        // A pending approval alone keeps Today from claiming "caught up".
+        let only_pending = BriefSnapshot {
+            pending_review_count: 1,
+            ..Default::default()
+        };
+        assert!(!only_pending.is_empty());
     }
 }

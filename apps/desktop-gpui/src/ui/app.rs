@@ -51,7 +51,9 @@ use crate::ui::views::onboarding::{
     CLI_INIT_COMMAND, CLI_STORE_COMMAND, OnboardingEvent, OnboardingView,
 };
 use crate::ui::views::palette::{CommandPalette, PaletteAction, PaletteEvent};
-use crate::ui::views::review::{ReviewEvent, ReviewLoadError, ReviewView};
+use crate::ui::views::review::{
+    BatchKind, BatchProgress, ReviewEvent, ReviewLoadError, ReviewView, batch_summary,
+};
 use crate::ui::views::sidebar::{SidebarEvent, SidebarSurface, SidebarView};
 use crate::ui::views::{
     InputEvent, TextInput, ThemePalette, UiIcon, init_icon_font_from_window, keycap,
@@ -194,12 +196,6 @@ enum WriteRetryAction {
     },
     Forget {
         id: String,
-    },
-    /// Retry an approve/reject from the review queue through the same banner
-    /// as other writes.
-    Review {
-        id: String,
-        approve: bool,
     },
     /// `memos_link` between the inspected memory and a picked target.
     Link {
@@ -489,6 +485,7 @@ pub struct MemOSApp {
     _next_page_task: Option<Task<()>>,
     _brief_task: Option<Task<()>>,
     _review_task: Option<Task<()>>,
+    _quarantine_task: Option<Task<()>>,
     _ingest_task: Option<Task<()>>,
     _browse_ingest_task: Option<Task<()>>,
     _detail_task: Option<Task<()>>,
@@ -699,6 +696,10 @@ impl MemOSApp {
                     this.switch_view(ViewMode::List, cx);
                     this.clear_filters(cx);
                 }
+                BriefEvent::OpenReview(tab) => {
+                    this.review_view.update(cx, |r, cx| r.set_tab(*tab, cx));
+                    this.open_review_view(cx);
+                }
             },
         ));
 
@@ -708,8 +709,7 @@ impl MemOSApp {
             |this, _, event, window, cx| match event {
                 ReviewEvent::Refresh => this.refresh_review_view(cx),
                 ReviewEvent::OpenMemory(id) => this.select_memory(id.clone(), false, cx),
-                ReviewEvent::Approve(id) => this.execute_review_decision(id.clone(), true, cx),
-                ReviewEvent::Reject(id) => this.execute_review_decision(id.clone(), false, cx),
+                ReviewEvent::Run(kind, ids) => this.execute_review_batch(*kind, ids.clone(), cx),
                 ReviewEvent::OpenSettings => this.open_settings_modal(window, cx),
             },
         ));
@@ -1144,6 +1144,7 @@ impl MemOSApp {
             _next_page_task: None,
             _brief_task: None,
             _review_task: None,
+            _quarantine_task: None,
             _ingest_task: None,
             _browse_ingest_task: None,
             _detail_task: None,
@@ -1419,7 +1420,7 @@ impl MemOSApp {
                         {
                             app.spawn_graph_load(cx);
                         } else if app.active_surface == WorkspaceSurface::Review {
-                            app.spawn_review_list_load(cx);
+                            app.refresh_review_view(cx);
                         }
                     }
                     Err(DbError::NotFound) => {
@@ -2696,7 +2697,7 @@ impl MemOSApp {
         if self.active_surface == WorkspaceSurface::Memories && self.view_mode == ViewMode::Graph {
             self.spawn_graph_load(cx);
         } else if self.active_surface == WorkspaceSurface::Review {
-            self.spawn_review_list_load(cx);
+            self.refresh_review_view(cx);
         }
         cx.notify();
     }
@@ -3253,17 +3254,6 @@ impl MemOSApp {
                             Ok(_) => Ok((None, Some(id), "Memory forgotten".to_string())),
                             Err(err) => Err((err, None)),
                         },
-                        WriteRetryAction::Review { id, approve } => {
-                            let action = if approve { "approve" } else { "reject" }.to_string();
-                            match bridge.review(ReviewInput {
-                                action,
-                                id: Some(id),
-                                namespace: None,
-                            }) {
-                                Ok(done) => Ok((None, None, done.summary)),
-                                Err(err) => Err((err, None)),
-                            }
-                        }
                     }
                 })
                 .await;
@@ -3429,6 +3419,31 @@ impl MemOSApp {
         } else {
             self.spawn_read_only_review_load(cx);
         }
+        self.spawn_quarantine_list_load(cx);
+    }
+
+    /// The quarantine queue always lists from SQLite; only release and
+    /// forget go through the writer.
+    fn spawn_quarantine_list_load(&mut self, cx: &mut Context<Self>) {
+        let db_path = self.resolved_db.path.clone();
+        let shared = self.shared_store.clone();
+        self._quarantine_task = Some(cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move {
+                    shared.with_store(&db_path, |store| store.load_quarantined_unsafe(500))
+                })
+                .await;
+            let _ = this.update(cx, |app, cx| match res {
+                Ok(items) => {
+                    app.review_view
+                        .update(cx, |r, cx| r.set_quarantined_items(items, cx));
+                }
+                Err(err) => {
+                    tracing::warn!(error = %err, "failed to list quarantined memories");
+                }
+            });
+        }));
     }
 
     /// List the review queue straight from SQLite when the writer is off.
@@ -3509,49 +3524,106 @@ impl MemOSApp {
         }));
     }
 
-    fn execute_review_decision(&mut self, id: String, approve: bool, cx: &mut Context<Self>) {
+    /// Run one review decision over several memories, one writer call at a
+    /// time, reporting progress as it goes. Memories that fail stay selected
+    /// so the user can retry them; the rest of the batch still runs.
+    fn execute_review_batch(&mut self, kind: BatchKind, ids: Vec<String>, cx: &mut Context<Self>) {
         if !self.settings.write_mode {
-            self.set_notice("Turn on editing to review", cx);
+            self.set_notice("Turn on editing in Settings to change memories", cx);
             return;
         }
+        if self.write_in_flight || ids.is_empty() {
+            if self.write_in_flight {
+                self.set_notice("Wait for the current save to finish", cx);
+            }
+            return;
+        }
+        self.flush_dirty_settings();
         let cmd = self.settings.effective_writer_command().to_string();
         self.write_bridge.configure(&cmd, &self.resolved_db.path);
         let bridge = self.write_bridge.clone();
-        let retry_id = id.clone();
-        self.review_view
-            .update(cx, |r, cx| r.set_busy_id(Some(id.clone()), cx));
-        let action = if approve { "approve" } else { "reject" }.to_string();
+        let total = ids.len();
+        self.write_in_flight = true;
+        self.write_bridge_error = None;
+        self.review_view.update(cx, |r, cx| {
+            r.set_progress(
+                Some(BatchProgress {
+                    kind,
+                    done: 0,
+                    total,
+                }),
+                cx,
+            )
+        });
+        cx.notify();
 
         self._review_task = Some(cx.spawn(async move |this, cx| {
-            let res = cx
-                .background_executor()
-                .spawn(async move {
-                    bridge.review(ReviewInput {
-                        action,
-                        id: Some(id),
-                        namespace: None,
-                    })
-                })
-                .await;
-
-            let _ = this.update(cx, |app, cx| match res {
-                Ok(done) => {
-                    app.set_notice(done.summary, cx);
-                    app.reload_store_after_write(None, cx);
-                    app.spawn_review_list_load(cx);
-                }
-                Err(err) => {
-                    let msg = err.ui_summary();
-                    app.review_view.update(cx, |r, cx| r.set_busy_id(None, cx));
-                    app.write_bridge_error = Some(BridgeErrorBanner {
-                        command: cmd,
-                        message: msg,
-                        retry_action: WriteRetryAction::Review {
-                            id: retry_id,
-                            approve,
-                        },
+            let mut failed: Vec<String> = Vec::new();
+            let mut first_error: Option<String> = None;
+            let mut removed: Vec<String> = Vec::new();
+            for (done, id) in ids.into_iter().enumerate() {
+                let _ = this.update(cx, |app, cx| {
+                    app.review_view.update(cx, |r, cx| {
+                        r.set_progress(Some(BatchProgress { kind, done, total }), cx)
                     });
-                    cx.notify();
+                });
+                let bridge = bridge.clone();
+                let call_id = id.clone();
+                let res = cx
+                    .background_executor()
+                    .spawn(async move {
+                        match kind {
+                            BatchKind::Approve | BatchKind::Reject => bridge
+                                .review(ReviewInput {
+                                    action: if kind == BatchKind::Approve {
+                                        "approve"
+                                    } else {
+                                        "reject"
+                                    }
+                                    .to_string(),
+                                    id: Some(call_id),
+                                    namespace: None,
+                                })
+                                .map(|_| ()),
+                            BatchKind::Release => bridge.release_quarantine(&call_id),
+                            BatchKind::Forget => bridge.forget(&call_id).map(|_| ()),
+                        }
+                    })
+                    .await;
+                match res {
+                    Ok(()) => {
+                        if kind.is_destructive() {
+                            removed.push(id);
+                        }
+                    }
+                    Err(err) => {
+                        if first_error.is_none() {
+                            first_error = Some(err.ui_summary());
+                        }
+                        failed.push(id);
+                    }
+                }
+            }
+
+            let _ = this.update(cx, |app, cx| {
+                app.write_in_flight = false;
+                let succeeded = total - failed.len();
+                let summary = batch_summary(kind, succeeded, total, first_error.as_deref());
+                if app
+                    .selected_id
+                    .as_ref()
+                    .is_some_and(|sel| removed.contains(sel))
+                {
+                    app.selected_id = None;
+                    app.detail_open = false;
+                }
+                app.review_view
+                    .update(cx, |r, cx| r.finish_batch(failed, cx));
+                app.set_notice(summary, cx);
+                if succeeded > 0 {
+                    app.reload_store_after_write(None, cx);
+                } else {
+                    app.refresh_review_view(cx);
                 }
             });
         }));
@@ -5148,6 +5220,10 @@ impl MemOSApp {
                     .update(cx, |r, cx| r.select_relative(-1, cx)),
                 "enter" if !event.is_held => {
                     self.review_view.update(cx, |r, cx| r.open_selected(cx));
+                }
+                "space" if !event.is_held => {
+                    self.review_view
+                        .update(cx, |r, cx| r.toggle_highlighted(cx));
                 }
                 _ => {}
             },
