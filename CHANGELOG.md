@@ -29,6 +29,12 @@ writes JSON-quoted scalars (valid YAML, the same output for plain tags),
 and the importer parses them exactly, keeping the lenient form for
 hand-written files. The desktop Markdown export uses the same quoting.
 
+### Fixed - HTTP server auth with a non-ASCII `Authorization` header
+
+With `MEMOS_API_KEY` set, a header containing non-ASCII bytes made
+`hmac.compare_digest` raise, so the server answered 500 instead of 401. The
+check now compares bytes.
+
 ### Security - memfs mount paths stay inside the mount
 
 `memos mount` / `memos sync` trusted the `path` of every entry in
