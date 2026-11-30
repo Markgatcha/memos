@@ -423,6 +423,16 @@ impl SidebarView {
         }
     }
 
+    /// Go-to shortcut for the fixed surfaces, shown in their tooltips.
+    fn nav_shortcut(id: &str) -> Option<&'static str> {
+        let mac = cfg!(target_os = "macos");
+        match id {
+            "sidebar-today" | "sidebar-rail-today" => Some(if mac { "⌘ 3" } else { "Ctrl 3" }),
+            "sidebar-review" | "sidebar-rail-review" => Some(if mac { "⌘ 4" } else { "Ctrl 4" }),
+            _ => None,
+        }
+    }
+
     fn render_nav_row(
         &self,
         row_id: (&'static str, usize),
@@ -465,6 +475,9 @@ impl SidebarView {
             .role(Role::Button)
             .aria_label(label.clone())
             .aria_selected(active)
+            .when_some(Self::nav_shortcut(row_id.0), |el, keys| {
+                el.tooltip(tooltip_view(format!("{label} ({keys})"), theme))
+            })
             .h(px(32.))
             .mx(px(8.))
             .px(px(8.))
@@ -575,9 +588,11 @@ impl SidebarView {
         on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
     ) -> gpui::AnyElement {
         let theme = self.theme;
-        let tooltip_label: SharedString = match count {
-            Some(n) => format!("{name} ({n})").into(),
-            None => name.into(),
+        let tooltip_label: SharedString = match (count, Self::nav_shortcut(id)) {
+            (Some(n), Some(keys)) => format!("{name} ({n}) · {keys}").into(),
+            (Some(n), None) => format!("{name} ({n})").into(),
+            (None, Some(keys)) => format!("{name} · {keys}").into(),
+            (None, None) => name.into(),
         };
         let bg = if active {
             theme.bg_selected

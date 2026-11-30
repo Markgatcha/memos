@@ -8508,6 +8508,14 @@ impl Render for MemOSApp {
                                                 .role(Role::Tab)
                                                 .aria_label("List view")
                                                 .aria_selected(is_list_active)
+                                                .tooltip(tooltip_view(
+                                                    if cfg!(target_os = "macos") {
+                                                        "List view (⌘ 1)"
+                                                    } else {
+                                                        "List view (Ctrl 1)"
+                                                    },
+                                                    theme,
+                                                ))
                                                 .h(px(28.))
                                                 .px(px(12.))
                                                 .rounded(px(5.))
@@ -8544,6 +8552,14 @@ impl Render for MemOSApp {
                                                 .role(Role::Tab)
                                                 .aria_label("Graph view")
                                                 .aria_selected(is_graph_active)
+                                                .tooltip(tooltip_view(
+                                                    if cfg!(target_os = "macos") {
+                                                        "Graph view (⌘ 2)"
+                                                    } else {
+                                                        "Graph view (Ctrl 2)"
+                                                    },
+                                                    theme,
+                                                ))
                                                 .h(px(28.))
                                                 .px(px(12.))
                                                 .rounded(px(5.))
