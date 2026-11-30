@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use MemOS in research or a publication, please cite it using these metadata."
+title: "MemOS: a universal, local-first memory layer for AI agents"
+abstract: >-
+  MemOS is a local-first, persistent memory layer for AI agents, LLM apps,
+  and chatbots. It stores facts, preferences, and ingested documents as a
+  typed graph with temporal validity, provenance, and trust scores in a
+  single SQLite file, and recalls them through a TypeScript SDK and CLI, an
+  MCP server, a Python HTTP API, and framework adapters.
+type: software
+authors:
+  - alias: Markgatcha
+repository-code: "https://github.com/Markgatcha/memos"
+url: "https://github.com/Markgatcha/memos"
+license: MIT
+version: "1.6.27"
+date-released: "2026-10-13"
+keywords:
+  - memory
+  - ai-agents
+  - llm
+  - local-first
+  - knowledge-graph
+  - retrieval
+  - mcp
