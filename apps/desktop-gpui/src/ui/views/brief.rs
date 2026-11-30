@@ -1051,7 +1051,9 @@ impl Render for BriefView {
                     .text_color(theme.text_muted)
                     .child(SharedString::from(subtitle)),
             )
-            .when(!self.loading || !self.snapshot.is_empty(), |el| {
+            // An empty brief already says "You're caught up" below; the
+            // decision line would only repeat it.
+            .when(!self.snapshot.is_empty(), |el| {
                 el.child(div().pt(px(6.)).child(self.render_action_line(cx)))
             });
 

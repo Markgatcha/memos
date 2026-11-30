@@ -190,26 +190,22 @@ impl ReviewLoadError {
     }
 }
 
+/// Status under the Review title. Counts live on the queue tabs, so this is
+/// only shown while loading or when the approval queue can't be read.
 pub fn review_header_subtitle(
     loading: bool,
     pending: usize,
     quarantined: usize,
     error: Option<&ReviewLoadError>,
-) -> String {
-    if loading && pending == 0 && quarantined == 0 && error.is_none() {
-        return "Loading…".to_string();
-    }
-    let mut parts = vec![match error {
+) -> Option<&'static str> {
+    match error {
+        Some(ReviewLoadError::CapabilityMissing(_)) => Some("This writer can't list approvals"),
+        Some(ReviewLoadError::Other(_)) => Some("Approval queue didn't load"),
+        None if loading && pending == 0 && quarantined == 0 => Some("Loading…"),
         // The writer can take a few seconds to start; don't claim zero.
-        None if loading => "Loading approvals…".to_string(),
-        Some(ReviewLoadError::CapabilityMissing(_)) => {
-            "This writer can't list approvals".to_string()
-        }
-        Some(ReviewLoadError::Other(_)) => "Approval queue didn't load".to_string(),
-        None => format!("{pending} waiting for approval"),
-    }];
-    parts.push(format!("{quarantined} quarantined"));
-    parts.join(" · ")
+        None if loading => Some("Loading approvals…"),
+        None => None,
+    }
 }
 
 /// A destructive decision waiting for its confirming click.
@@ -1003,14 +999,13 @@ impl Render for ReviewView {
                             .text_color(theme.text_primary)
                             .child("Review"),
                     )
-                    .child(
+                    .children(subtitle.map(|subtitle| {
                         div()
                             .text_size(px(kit::text::BASE))
                             .line_height(px(18.))
-                            .font_features(tabular_nums())
                             .text_color(theme.text_muted)
-                            .child(SharedString::from(subtitle)),
-                    ),
+                            .child(subtitle)
+                    })),
             )
             .child(
                 kit::button(
@@ -1229,16 +1224,14 @@ mod tests {
         assert_eq!(cap_err.title(), "Review queue unavailable");
         assert_eq!(
             review_header_subtitle(false, 0, 2, Some(&cap_err)),
-            "This writer can't list approvals · 2 quarantined"
+            Some("This writer can't list approvals")
         );
-        assert_eq!(
-            review_header_subtitle(false, 3, 0, None),
-            "3 waiting for approval · 0 quarantined"
-        );
-        assert_eq!(review_header_subtitle(true, 0, 0, None), "Loading…");
+        // Loaded counts are on the tabs; the header doesn't repeat them.
+        assert_eq!(review_header_subtitle(false, 3, 0, None), None);
+        assert_eq!(review_header_subtitle(true, 0, 0, None), Some("Loading…"));
         assert_eq!(
             review_header_subtitle(true, 0, 2, None),
-            "Loading approvals… · 2 quarantined"
+            Some("Loading approvals…")
         );
     }
 
