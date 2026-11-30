@@ -30,6 +30,21 @@ curl -fsSL https://raw.githubusercontent.com/Markgatcha/memos/main/scripts/insta
 Then add `~/.memos/bin` to your PATH (the installer prints the exact lines)
 and run `memos init`.
 
+## Homebrew (macOS and Linux)
+
+```bash
+brew install Markgatcha/memos/memos
+memos --help
+```
+
+The formula installs the published `@mem-os/sdk` npm package with
+Homebrew's own Node.js, so you do not manage a Node version yourself.
+It lives in the tap `Markgatcha/homebrew-memos`; the source of the formula
+and how releases update it are in
+[`packaging/homebrew/`](https://github.com/Markgatcha/memos/tree/main/packaging/homebrew).
+(The tap is created once by the maintainer; until it exists, install with
+npm or the one-line installer above.)
+
 ## Windows (PowerShell installer)
 
 `install.ps1` is the Windows counterpart of the shell installers. It runs

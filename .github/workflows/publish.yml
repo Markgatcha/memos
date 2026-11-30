@@ -54,3 +54,75 @@ jobs:
         run: pnpm publish --access public --provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_PUBLISHER_TOKEN_LATEST }}
+
+  homebrew:
+    name: Update the Homebrew tap formula
+    needs: publish
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+
+      # Verifies the npm tarball against the registry's sha512 integrity,
+      # then rewrites url + sha256. Retries while the new version propagates.
+      - name: Render formula for this release
+        id: render
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          node scripts/update-homebrew-formula.mjs --version "$VERSION" \
+            --formula packaging/homebrew/memos.rb --out "$RUNNER_TEMP/memos.rb"
+
+      - name: Upload rendered formula
+        uses: actions/upload-artifact@v7
+        with:
+          name: homebrew-formula
+          path: ${{ runner.temp }}/memos.rb
+
+      # Pushing to Markgatcha/homebrew-memos needs a fine-grained token with
+      # contents: write on that repo, stored as HOMEBREW_TAP_TOKEN. Without
+      # it the job stops after uploading the formula artifact.
+      - name: Check for tap token
+        id: tap
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -n "$TAP_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Homebrew tap::HOMEBREW_TAP_TOKEN is not set; download the homebrew-formula artifact and commit it to Markgatcha/homebrew-memos as Formula/memos.rb."
+          fi
+
+      - name: Check out the tap
+        if: steps.tap.outputs.enabled == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: Markgatcha/homebrew-memos
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - name: Commit formula to the tap
+        if: steps.tap.outputs.enabled == 'true'
+        env:
+          VERSION: ${{ steps.render.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p tap/Formula
+          cp "$RUNNER_TEMP/memos.rb" tap/Formula/memos.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/memos.rb
+          if git diff --cached --quiet; then
+            echo "Formula already at ${VERSION}."
+          else
+            git commit -m "memos ${VERSION}"
+            git push
+          fi
