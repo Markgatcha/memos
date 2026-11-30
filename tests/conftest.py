@@ -92,7 +92,7 @@ def _make_handler(state: FakeMemos) -> type[BaseHTTPRequestHandler]:
             if self.path == "/health":
                 self._reply(200, {"status": "ok", "service": "memos", "version": "test"})
             elif self.path == "/api/mem/count":
-                self._reply(200, len(state.memories))
+                self._reply(200, {"count": len(state.memories)})
             else:
                 self._reply(404, {"detail": "Not Found"})
 

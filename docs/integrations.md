@@ -30,12 +30,32 @@ Workflow platforms use the HTTP API instead of MCP:
 |---|---|
 | **Dify** | Import [`integrations/dify/memos-openapi.yaml`](https://github.com/Markgatcha/memos/blob/main/integrations/dify/memos-openapi.yaml) as a custom tool |
 | **n8n** | Import [`integrations/n8n/memos-workflow.json`](https://github.com/Markgatcha/memos/blob/main/integrations/n8n/memos-workflow.json) |
+| **Open WebUI** | Paste [`integrations/openwebui/memos_tool.py`](https://github.com/Markgatcha/memos/blob/main/integrations/openwebui/memos_tool.py) into Workspace → Tools (see below) |
 
 `memos connect <target>` always *prints* the exact config first; add
 `--write` to write the file (add `--force` to overwrite). A custom store
 location travels as `--db <path>` / `MEMOS_DB_PATH`; embedding settings
 travel as `MEMOS_EMBEDDING_*` env vars and are forwarded into the config
 entry automatically.
+
+## Open WebUI
+
+[`integrations/openwebui/memos_tool.py`](https://github.com/Markgatcha/memos/blob/main/integrations/openwebui/memos_tool.py)
+is a single-file Open WebUI tool (standard library plus the `pydantic` Open
+WebUI already ships) with three functions for the model:
+
+- `search_memories(query, limit)` — returns matches with their memory id and
+  score, and emits each as an Open WebUI citation;
+- `store_memory(content, memory_type)` — saves a fact or preference;
+- `memory_health()` — server status, version, and memory count.
+
+Run `memos-server` (or `docker compose up -d`), paste the file into
+**Workspace → Tools → +**, and set the `MEMOS_URL` valve (default
+`$MEMOS_URL` or `http://localhost:7400`; from Open WebUI in Docker use
+`http://host.docker.internal:7400`). If the server is down the tools return
+a readable "not reachable, start it with `memos-server`" message instead of
+a traceback. Install steps and a transcript:
+[`integrations/openwebui/README.md`](https://github.com/Markgatcha/memos/blob/main/integrations/openwebui/README.md).
 
 ## `memos doctor`
 
