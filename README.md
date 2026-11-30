@@ -20,6 +20,7 @@
   <a href="https://github.com/Markgatcha/memos/actions"><img src="https://img.shields.io/github/actions/workflow/status/Markgatcha/memos/ci.yml?style=flat-square" alt="CI"></a>
   <img src="https://img.shields.io/badge/100%25%20local-zero%20cloud%20deps-brightgreen?style=flat-square" alt="100% Local">
   <a href="https://github.com/Markgatcha/memos/stargazers"><img src="https://img.shields.io/github/stars/Markgatcha/memos?style=flat-square" alt="Stars"></a>
+  <a href="CONTRIBUTORS.md"><img src="https://img.shields.io/github/all-contributors/Markgatcha/memos?style=flat-square&color=orange" alt="All Contributors"></a>
 </p>
 
 <p align="center">

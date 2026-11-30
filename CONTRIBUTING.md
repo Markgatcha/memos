@@ -207,6 +207,29 @@ test: add graph engine unit tests
 5. Open a PR with a clear description of what and why
 6. Wait for review — we aim to review within 48 hours
 
+## Getting credited
+
+Every human contributor is listed in [CONTRIBUTORS.md](CONTRIBUTORS.md),
+following the [all-contributors](https://allcontributors.org) spec, for
+code and for everything else: docs, tests, design, ideas, and reviews.
+
+- **Ask in your PR or issue** ("please add me for docs"), and a maintainer
+  will run, for example:
+
+  ```bash
+  npx @all-contributors/cli add <github-login> code,doc
+  ```
+
+  which updates `.all-contributorsrc` and regenerates `CONTRIBUTORS.md`.
+- Use the standard contribution keys: `code`, `doc`, `test`, `design`,
+  `ideas`, `review` (the [full list](https://allcontributors.org/docs/en/emoji-key)
+  works too).
+- Bots (Dependabot, GitHub Actions) are not credited.
+  `pnpm check:contributors` compares the file with the repository's GitHub
+  contributors, ignores bots, and fails if a human contributor is missing.
+  (The upstream `npx @all-contributors/cli check` reports bots as missing;
+  that is expected.)
+
 ## Good first issues
 
 Look for issues tagged `good first issue` — these are scoped, well-documented tasks perfect for new contributors.
