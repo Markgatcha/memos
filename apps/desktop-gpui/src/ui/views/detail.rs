@@ -43,6 +43,19 @@ pub struct VersionLinks<'a> {
     pub newer: Vec<&'a LinkedEdge>,
 }
 
+/// One line on where this version stands.
+pub fn version_status(closed: bool, links: &VersionLinks<'_>) -> &'static str {
+    if closed {
+        "Not current: a newer version or a revert closed this one"
+    } else if links.newer.is_empty() {
+        "This is the current version"
+    } else if links.newer.iter().all(|e| e.valid_to.is_some()) {
+        "Current again: the newer version was reverted"
+    } else {
+        "A newer version exists"
+    }
+}
+
 /// The SDK's `supersede()` links `old --temporal_precedes--> new`; older
 /// stores may instead carry `new --supersedes--> old`. Newest first.
 pub fn version_links(edges: &[LinkedEdge]) -> VersionLinks<'_> {
@@ -82,6 +95,8 @@ pub struct DetailView {
     write_mode: bool,
     /// First click on Revert arms it; the second click confirms.
     revert_armed: bool,
+    /// Same two-step confirm for releasing a quarantined memory into recall.
+    release_armed: bool,
     scroll_handle: ScrollHandle,
     pinned_ids: Arc<HashSet<String>>,
     _copy_clear_task: Option<Task<()>>,
@@ -103,6 +118,7 @@ impl DetailView {
             details_expanded: false,
             write_mode: false,
             revert_armed: false,
+            release_armed: false,
             scroll_handle: ScrollHandle::new(),
             pinned_ids: Arc::new(HashSet::new()),
             _copy_clear_task: None,
@@ -167,8 +183,11 @@ impl DetailView {
         self.loading = false;
         self.error = None;
         self.copied_label = None;
-        self.revert_armed = false;
         if id_changed {
+            // Refreshes of the same memory (reloads, the WAL watcher) must
+            // not disarm a Revert the user is about to confirm.
+            self.revert_armed = false;
+            self.release_armed = false;
             self.scroll_handle.set_offset(point(px(0.), px(0.)));
         }
         cx.notify();
@@ -1438,17 +1457,35 @@ impl DetailView {
                 .into_any_element(),
         ];
         if detail.quarantined {
+            // Releasing puts flagged text back into agent recall, so it takes
+            // a second, deliberate click like Revert.
             let id = detail.id.clone();
+            let armed = self.release_armed;
             out.push(
-                button("btn-release-quarantine", "Release", ButtonKind::Secondary, &theme)
-                    .tooltip(tooltip_view(
-                        "Release from quarantine so agents can recall it again. The quarantine record is kept",
-                        theme,
-                    ))
-                    .on_click(cx.listener(move |_, _, _, cx| {
+                button(
+                    "btn-release-quarantine",
+                    if armed { "Confirm release" } else { "Release…" },
+                    if armed { ButtonKind::Danger } else { ButtonKind::Secondary },
+                    &theme,
+                )
+                .tooltip(tooltip_view(
+                    if armed {
+                        "Click again to let agents recall this memory. The quarantine record is kept"
+                    } else {
+                        "Release from quarantine after checking the reasons above"
+                    },
+                    theme,
+                ))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if this.release_armed {
+                        this.release_armed = false;
                         cx.emit(DetailEvent::ReleaseQuarantine(id.clone()));
-                    }))
-                    .into_any_element(),
+                    } else {
+                        this.release_armed = true;
+                    }
+                    cx.notify();
+                }))
+                .into_any_element(),
             );
         }
         let is_current = detail.valid_to.is_none();
@@ -1500,20 +1537,26 @@ impl DetailView {
         if links.older.is_empty() && links.newer.is_empty() {
             return None;
         }
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
         let rows: Vec<(&'static str, &LinkedEdge)> = links
             .newer
             .iter()
-            .map(|e| ("Newer", *e))
+            .map(|e| {
+                // `memos revert` closes the reverted version's edges.
+                let label = if e.valid_to.is_some() {
+                    "Reverted"
+                } else {
+                    "Newer"
+                };
+                (label, *e)
+            })
             .chain(links.older.iter().map(|e| ("Earlier", *e)))
             .take(8)
             .collect();
-        let status = if detail.valid_to.is_some() {
-            "Not current: a newer version or a revert closed this one"
-        } else if links.newer.is_empty() {
-            "This is the current version"
-        } else {
-            "A newer version exists"
-        };
+        let status = version_status(detail.valid_to.is_some(), &links);
         Some(
             div()
                 .id("detail-versions")
@@ -1548,9 +1591,18 @@ impl DetailView {
                 )
                 .children(rows.into_iter().enumerate().map(|(ix, (label, edge))| {
                     let peer_id = edge.peer_id.clone();
-                    let when = format_timestamp_ms(edge.created_at);
-                    let aria: SharedString =
-                        format!("{label} version: {} ({when})", edge.peer_preview).into();
+                    // Short relative age keeps room for the version's text;
+                    // the absolute time stays in the accessible label.
+                    let when = format!(
+                        "{} ago",
+                        crate::core::model::format_relative_age(edge.created_at, now_ms)
+                    );
+                    let aria: SharedString = format!(
+                        "{label} version: {} ({})",
+                        edge.peer_preview,
+                        format_timestamp_ms(edge.created_at)
+                    )
+                    .into();
                     div()
                         .id(("detail-version-link", ix))
                         .focusable()
@@ -1886,6 +1938,24 @@ mod tests {
         let newer: Vec<_> = links.newer.iter().map(|e| e.peer_id.as_str()).collect();
         assert_eq!(older, vec!["v2", "v1", "legacy-old"]);
         assert_eq!(newer, vec!["v4"]);
+        assert_eq!(version_status(false, &links), "A newer version exists");
+        assert_eq!(
+            version_status(true, &links),
+            "Not current: a newer version or a revert closed this one"
+        );
+
+        // After `memos revert` of v4 its edges are closed: this one is current again.
+        let mut reverted = edge("temporal_precedes", EdgeDirection::Outgoing, "v4", 40);
+        reverted.valid_to = Some(50);
+        let after = [reverted];
+        assert_eq!(
+            version_status(false, &version_links(&after)),
+            "Current again: the newer version was reverted"
+        );
+        assert_eq!(
+            version_status(false, &version_links(&[])),
+            "This is the current version"
+        );
     }
 
     #[test]
