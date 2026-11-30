@@ -70,7 +70,7 @@ Evidence-ID scored, no LLM judge. Commands, artifacts, and caveats: [`benchmarks
 
 > **Installing?** [Agent-readable install contract](llms-install.md) · [Harness matrix](docs/harness-matrix.md) · [MCP compatibility policy](docs/mcp-compatibility.md) · [per-harness snippets](https://context-core.dev/docs/install)
 
-> **Reference:** [CLI commands](docs/reference/cli.md) · [MCP tools](docs/reference/mcp-tools.md) · [HTTP API](docs/reference/http-api.md) · [docs coverage](docs/coverage.md)
+> **Reference:** [CLI commands](docs/reference/cli.md) · [MCP tools](docs/reference/mcp-tools.md) · [HTTP API](docs/reference/http-api.md) · [FAQ and comparisons](docs/faq.md) · [docs coverage](docs/coverage.md)
 
 > **Contributing?** [Good first issues](https://github.com/Markgatcha/memos/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [CONTRIBUTING.md](CONTRIBUTING.md) · [open benchmark leaderboard](docs/benchmark-leaderboard.md)
 

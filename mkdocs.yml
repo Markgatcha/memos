@@ -49,6 +49,7 @@ nav:
       - Your first memory: quickstart-ingest.md
       - MemOS Desktop: desktop-app.md
       - Harness matrix: harness-matrix.md
+      - FAQ and comparisons: faq.md
   - Concepts:
       - Memory model: concepts.md
       - Provenance and trust: provenance-trust.md
