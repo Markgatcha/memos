@@ -206,6 +206,28 @@ If you get JSON back, you're running.
 
 For when you'd rather not install anything at all.
 
+**Prebuilt image (GHCR).** Release tags are published to GitHub Container
+Registry for `linux/amd64` and `linux/arm64` (from the release after
+v1.6.27 onward):
+
+```bash
+docker run -d --name memos -p 7400:7400 -v memos-data:/data ghcr.io/markgatcha/memos:latest
+curl http://localhost:7400/health
+```
+
+| Tag | Meaning |
+|-----|---------|
+| `latest` | Newest stable release |
+| `1.6.28`, `1.6` | An exact release, or the newest patch of a minor line |
+| `sha-<short>` | The image built from one commit |
+
+The database lives at `/data/memos.db` on the mounted volume (`MEMOS_DB_PATH`
+overrides it); nothing is baked into the image. Pass `-e MEMOS_API_KEY=...`
+to require a bearer token on `/api/mem/*`. `docker run --rm
+ghcr.io/markgatcha/memos:latest --help` lists the server options.
+
+**Or build it yourself with Compose.**
+
 **Step 1. Clone and start**
 
 ```bash

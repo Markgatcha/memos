@@ -55,7 +55,13 @@ COPY --from=ts-build /app/package.json ./
 # compiled dist is built against that API and loads this module at runtime.
 RUN node /usr/local/lib/node_modules/pnpm/bin/pnpm.mjs add better-sqlite3@^13.0.3 --ignore-scripts
 
-# Data volume
+# Data: the database lives on a volume, never in the image. Mount one at
+# /data (`docker run -v memos-data:/data ...`). docker-compose.yml sets
+# MEMOS_DB_PATH explicitly and keeps its /root/.memos volume, so existing
+# compose installs are unaffected. /root/.memos also holds the staged SDK
+# runtime.
+ENV MEMOS_DB_PATH=/data/memos.db
+VOLUME /data
 VOLUME /root/.memos
 
 # Expose API port
@@ -65,5 +71,9 @@ EXPOSE 7400
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -f http://localhost:7400/health || exit 1
 
-# Default command
-CMD ["uvicorn", "memos.server.main:app", "--host", "0.0.0.0", "--port", "7400"]
+# Entrypoint + default arguments: `docker run <image>` serves on 0.0.0.0:7400
+# exactly as before (and as docker-compose.yml runs it), while
+# `docker run <image> --help` prints the server's options instead of
+# trying to execute "--help".
+ENTRYPOINT ["uvicorn", "memos.server.main:app"]
+CMD ["--host", "0.0.0.0", "--port", "7400"]
