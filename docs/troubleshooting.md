@@ -91,8 +91,8 @@ with the same shape. 4xx responses for client errors keep their plain-string
 `detail` as before.
 
 `memos doctor` prints the latest crash report reduced to its code, catalogue
-summary, and timestamp (raw arguments can quote memory text, so they are
-never printed) and includes it in `--json` output. Crash reports never
+summary, timestamp, and command name (raw arguments can quote memory text, so
+they are never printed) and includes it in `--json` output. Crash reports never
 include raw key material: secret-looking context keys are replaced with
 `[redacted]`, and messages pass through the same secret scrubber as logs. To
 inspect a report:

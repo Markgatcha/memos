@@ -5,7 +5,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -193,5 +193,34 @@ describe("memos doctor CLI", () => {
     expect(result.stdout).toContain("local checks (no network)");
     expect(result.stdout).toMatch(/PASS\s+integrity/);
     expect(result.status).toBe(0);
+  }, 60_000);
+
+  test("lastCrash is reduced to code, summary, time, command — never raw memory text", async () => {
+    const dbPath = join(dir, "memos.db");
+    await seedStore(dbPath);
+    mkdirSync(join(dir, "crash"), { recursive: true });
+    const distinctive = "memorize-milk-in-fridge-7f3a9c";
+    writeFileSync(
+      join(dir, "crash", "crash-2026-01-01T00-00-00-000Z-1.json"),
+      JSON.stringify({
+        schema: "memos.crash.v1",
+        at: "2026-01-01T00:00:00.000Z",
+        code: "MEMOS-E105",
+        message: `failed while storing ${distinctive}`,
+        command: "store",
+        argv: ["remember", distinctive],
+      }),
+    );
+    const result = runCli(["doctor", "--db", dbPath, "--json"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).not.toContain(distinctive);
+    const report = JSON.parse(result.stdout);
+    expect(report.lastCrash).toBeDefined();
+    expect(report.lastCrash.code).toBe("MEMOS-E105");
+    expect(typeof report.lastCrash.summary).toBe("string");
+    expect(report.lastCrash.message).toBeUndefined();
+    expect(report.lastCrash.argv).toBeUndefined();
+    expect(report.lastCrash.command).toBe("store");
+    expect(report.lastCrash.at).toBe("2026-01-01T00:00:00.000Z");
   }, 60_000);
 });
