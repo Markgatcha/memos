@@ -1,0 +1,20 @@
+# zizmor config, auto-discovered by the Workflow lint job.
+rules:
+  # The repo pins actions to version tags and Dependabot bumps them;
+  # hash-pinning everything is a separate decision, not a lint failure.
+  unpinned-uses:
+    config:
+      policies:
+        "*": ref-pin
+  # Dependabot cooldown is a policy choice for dependabot.yml, not a
+  # workflow bug; keep it out of the PR gate.
+  dependabot-cooldown:
+    disable: true
+  # Baseline: release workflows restore a setup-* dependency cache. Real
+  # finding, but fixing it means changing release jobs — tracked as a
+  # follow-up. New cache-poisoning findings elsewhere still fail.
+  cache-poisoning:
+    ignore:
+      - prebuilds.yml
+      - publish-pypi.yml
+      - publish.yml

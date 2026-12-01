@@ -1,0 +1,5 @@
+# ubuntu-26.04 is a GitHub-hosted image newer than actionlint's built-in
+# runner list; declare it so the label isn't reported as unknown.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
