@@ -6976,6 +6976,15 @@ export class MemOS {
       namespace,
       dryRun,
     );
+    // A live pass reopens interrupted folds before planning; a dry run must
+    // plan as if that happened, or the preview misses merges the live pass
+    // performs. rollbackMerge(dryRun: true) only reports, never writes.
+    let recoveredCandidateIds: string[] = [];
+    if (dryRun) {
+      for (const actionId of recoveredMerges) {
+        recoveredCandidateIds.push(...(await this.rollbackMerge(actionId, true)));
+      }
+    }
     const mergeResult =
       opts.merge === false
         ? {
@@ -6988,6 +6997,7 @@ export class MemOS {
             dryRun,
             threshold: opts.dedupeThreshold ?? CONSOLIDATION_MERGE_THRESHOLD,
             maxPairs: opts.maxMergePairs ?? CONSOLIDATION_MAX_PAIRS,
+            includeIds: recoveredCandidateIds,
           });
     const supersedeResult =
       opts.supersede === false
@@ -7062,6 +7072,8 @@ export class MemOS {
     dryRun: boolean;
     threshold: number;
     maxPairs: number;
+    /** Extra node ids to plan with (dry-run recovery preview). */
+    includeIds?: string[];
   }): Promise<{
     merges: DedupeMerge[];
     holds: ConsolidationHold[];
@@ -7083,6 +7095,21 @@ export class MemOS {
     const candidates: MergeCandidate[] = rows
       .filter(({ node }) => !node.quarantined)
       .map(({ node }) => ({ node, ...(vectors.get(node.id) ?? {}) }));
+    if (opts.includeIds?.length) {
+      const present = new Set(candidates.map((c) => c.node.id));
+      for (const id of opts.includeIds) {
+        if (present.has(id)) continue;
+        const node =
+          (await this.storage.peekNode?.(id)) ?? this.graph.getNode(id);
+        if (
+          node &&
+          node.namespace === opts.namespace &&
+          !node.quarantined
+        ) {
+          candidates.push({ node, ...(vectors.get(id) ?? {}) });
+        }
+      }
+    }
     const plan = planMerges(candidates, {
       threshold: opts.threshold,
       maxPairs: opts.maxPairs,
@@ -7364,9 +7391,12 @@ export class MemOS {
             dryRun,
           };
         }
+        // Point at the LATEST later merge: undoing any earlier one would
+        // fail again while merges after it still stand.
         const later = merges
           .slice(index + 1)
-          .find((m) => m.state !== "pending");
+          .filter((m) => m.state !== "pending")
+          .pop();
         if (later) {
           throw new Error(
             `Undo ${String(later.actionId)} first: it merged into the same memory after ${actionId}.`,
@@ -7535,6 +7565,14 @@ export class MemOS {
       if (entry && Array.isArray(entry.edgeIds)) {
         edgeIds = entry.edgeIds as string[];
       }
+      // Delete edges BEFORE clearing the ledger: if the rollback stops
+      // in between, the pending entry still names the action and a retry
+      // can finish the cleanup. The other order strands undiscoverable
+      // edges that make SQLite reject retrying the same merge.
+      await this.removeActionEdges(actionId, edgeIds, [
+        ...restored,
+        canonical.id,
+      ]);
       if (entry?.state === "pending") {
         const remaining = list.filter((m: unknown) => m !== entry);
         const updated = await this.updateNodeLogged(canonical.id, {
@@ -7547,11 +7585,9 @@ export class MemOS {
         });
         if (updated) this.graph.updateNode(updated);
       }
+    } else {
+      await this.removeActionEdges(actionId, edgeIds, restored);
     }
-    await this.removeActionEdges(actionId, edgeIds, [
-      ...restored,
-      ...(canonical ? [canonical.id] : []),
-    ]);
     this.invalidateSearchCache();
     return restored;
   }
@@ -7566,18 +7602,27 @@ export class MemOS {
     namespace: string,
     dryRun: boolean,
   ): Promise<string[]> {
-    const nodes = this.graph
-      .getAllNodes()
-      .filter((n) => n.namespace === namespace);
+    const allNodes = this.graph.getAllNodes();
+    const nodes = allNodes.filter((n) => n.namespace === namespace);
+    // The applied set is global truth: an archived or moved canonical still
+    // carries its ledger outside this namespace, and missing it would reopen
+    // folded duplicates that are correctly merged.
     const applied = new Set<string>();
     const incomplete = new Set<string>();
+    for (const node of allNodes) {
+      const merges = consolidationLedger(node).merges;
+      if (!Array.isArray(merges)) continue;
+      for (const m of merges) {
+        if (!isRecord(m) || typeof m.actionId !== "string") continue;
+        if (m.state !== "pending") applied.add(m.actionId);
+      }
+    }
     for (const node of nodes) {
       const merges = consolidationLedger(node).merges;
       if (!Array.isArray(merges)) continue;
       for (const m of merges) {
         if (!isRecord(m) || typeof m.actionId !== "string") continue;
         if (m.state === "pending") incomplete.add(m.actionId);
-        else applied.add(m.actionId);
       }
     }
     for (const node of nodes) {

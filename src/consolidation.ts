@@ -206,8 +206,10 @@ function matchPair(
 ): { match: ConsolidationMatch; similarity: number } | null {
   if (a.node.type !== b.node.type) return null;
   // Memories backed by an attachment (images) match only when the
-  // attachment itself is the same. Text never decides it.
+  // attachment itself is the same. Text never decides it — but identical
+  // bytes decide it alone, even when captions differ.
   if (a.attachment !== b.attachment) return null;
+  if (a.attachment !== null) return { match: "exact", similarity: 1 };
   if (a.key.length > 0 && a.key === b.key) {
     return { match: "exact", similarity: 1 };
   }
