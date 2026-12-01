@@ -12,6 +12,9 @@ on:
       - ".github/workflows/desktop-gpui.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: desktop-gpui-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -36,6 +39,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install Linux system libraries for GPUI
         if: runner.os == 'Linux'

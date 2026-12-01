@@ -52,8 +52,6 @@ jobs:
       - name: Setup Pages
         id: pages
         uses: actions/configure-pages@v6
-        with:
-          publish_dir: website/out
 
       - name: Deploy to GitHub Pages
         uses: actions/deploy-pages@v5
