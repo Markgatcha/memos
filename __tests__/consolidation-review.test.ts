@@ -167,6 +167,9 @@ describe("interrupted merges", () => {
 
     const dry = await memos.consolidate({ ...PASS, dryRun: true });
     expect(dry.recoveredMerges).toEqual([pending[0].actionId]);
+    // The preview plans as if recovery already ran: the recovered copy
+    // must appear as a planned merge, not vanish into eligibility filters.
+    expect(dry.merges.some((m) => m.removed.includes(b.node.id))).toBe(true);
     expect((await peek(storage, b.node.id)).validTo).not.toBeNull();
 
     const undo = await memos.undoConsolidation(pending[0].actionId);
