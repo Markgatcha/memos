@@ -24,6 +24,8 @@ permissions:
 jobs:
   build:
     name: Build sdist + wheel
+    # desktop-v* releases ship only the GPUI app (see desktop-release.yml).
+    if: ${{ github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'desktop-v') }}
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7

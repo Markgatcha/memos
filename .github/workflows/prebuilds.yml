@@ -23,6 +23,8 @@ permissions:
 jobs:
   build:
     name: Prebuild (${{ matrix.os }})
+    # desktop-v* releases ship only the GPUI app (see desktop-release.yml).
+    if: ${{ github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'desktop-v') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
