@@ -39,7 +39,7 @@ your agents share.
 | Retrieval | FTS5 + embeddings fused, relevance-gated | Vector search + filters | Graph traversal + search | File reads + root memories | Vector search |
 | Token budgeting | Context packs with token budgets and citations | You assemble the prompt | Context assembly | Root memories pinned in prompt | You assemble the prompt |
 | Write gating | Quarantine queue, provenance trust scores, memory-poisoning review UX | None in OSS pipeline | None documented | None | None |
-| Data ownership | Single SQLite file: encrypt, export, delete; use `memos backup` for a copy of a live store (a raw file copy can miss writes still in the WAL) | Platform-held or your vector store | Platform-held (Zep cloud); your own store when self-hosting Graphiti | Local files | Cloud-held; `./.supermemory` in local mode |
+| Data ownership | Single SQLite file: encrypt, export, delete; for backups use `memos backup` with writers stopped, or copy the file together with its `-wal`/`-shm` companions — a bare copy of a live WAL database can miss committed writes | Platform-held or your vector store | Platform-held (Zep cloud); your own store when self-hosting Graphiti | Local files | Cloud-held; `./.supermemory` in local mode |
 | Interfaces | TS SDK, CLI, MCP, HTTP API, desktop app (preview) | Python/TS SDK, API, MCP | API, SDK | Agent runtime, API | API, MCP, apps |
 | Offline operation | Yes, fully | Library yes; platform no | No (Zep cloud); yes self-hosting Graphiti | Yes self-hosted | Partial — `supermemory local` mode |
 
