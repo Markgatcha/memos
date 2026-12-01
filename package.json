@@ -116,6 +116,7 @@
     "check:plugin-manifests": "node scripts/check-plugin-manifests.mjs",
     "check:pack": "node scripts/check-pack-size.mjs",
     "check:versions": "node scripts/check-versions.mjs",
+    "release:prepare": "node scripts/prepare-release.mjs",
     "eval:retrieval": "tsx scripts/eval-retrieval.ts",
     "redteam:quarantine": "tsx scripts/redteam-quarantine.ts",
     "eval:retrieval:check": "tsx scripts/eval-retrieval.ts --check",

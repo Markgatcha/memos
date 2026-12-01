@@ -153,6 +153,14 @@ jobs:
           [ "$RUNNER_OS" = "Windows" ] && exe="memos-desktop.exe"
           mkdir -p "dist/$NAME"
           cp "$APP_DIR/target/release/$exe" LICENSE "$APP_DIR/README.md" "dist/$NAME/"
+
+          # Footprint target: <50 MB installed (docs/releasing.md).
+          bytes="$(wc -c < "dist/$NAME/$exe")"
+          mb="$(awk -v b="$bytes" 'BEGIN { printf "%.1f", b / 1048576 }')"
+          echo "| $NAME | $exe | ${mb} MB |" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$bytes" -gt $((50 * 1024 * 1024)) ]; then
+            echo "::warning title=Footprint::$exe is ${mb} MB, over the 50 MB installed-size target"
+          fi
           cd dist
           if [ "$RUNNER_OS" = "Windows" ]; then
             7z a -tzip "$NAME.zip" "$NAME" > /dev/null
@@ -182,6 +190,7 @@ jobs:
           # GPUI loads Vulkan at runtime, so shlibdeps cannot see it.
           depends="${shlibs:+$shlibs, }libvulkan1"
 
+          installed_kb="$(du -sk "$root" | cut -f1)"
           mkdir -p "$root/DEBIAN"
           cat > "$root/DEBIAN/control" <<EOF
           Package: memos-desktop
@@ -189,6 +198,7 @@ jobs:
           Section: utils
           Priority: optional
           Architecture: amd64
+          Installed-Size: $installed_kb
           Maintainer: Markgatcha <Markgatcha@users.noreply.github.com>
           Homepage: https://github.com/Markgatcha/memos
           Depends: $depends
