@@ -98,6 +98,14 @@ const command = args[0];
  * report: counts first, then each action with the id that
  * `memos consolidate --undo` takes.
  */
+/** Every undoable action id in a consolidation result, merges first. */
+function consolidationUndoIds(result: ConsolidateResult): string[] {
+  return [
+    ...result.merges.map((m) => m.actionId),
+    ...result.supersessions.map((s) => s.actionId),
+  ].filter((id): id is string => typeof id === "string");
+}
+
 function formatConsolidationPlan(result: ConsolidateResult): string {
   const short = (id: string) => id.slice(0, 8);
   const folded = result.merges.reduce((n, m) => n + m.removed.length, 0);
@@ -127,6 +135,11 @@ function formatConsolidationPlan(result: ConsolidateResult): string {
     }
     lines.push(
       `    left: ${[...byReason].map(([r, n]) => `${r} ${n}`).join(" · ")}`,
+    );
+  }
+  if (result.recoveredMerges.length > 0) {
+    lines.push(
+      `  recovered: ${result.recoveredMerges.length} interrupted merge(s) ${result.dryRun ? "would be " : ""}rolled back (${result.recoveredMerges.join(", ")})`,
     );
   }
   if (result.heldForReview.length > 0) {
@@ -3234,6 +3247,10 @@ async function main(): Promise<void> {
               console.log(
                 `[${new Date().toISOString()}] merged ${result.merges.length} · superseded ${result.supersessions.length} · archived ${result.moves.length} · decayed ${result.decayed.length} · notes ${result.clusters.length} · ${usage.packTokens} tok injected (${usage.savedPct}% saved) — ${Date.now() - started} ms`,
               );
+              const undoIds = consolidationUndoIds(result);
+              if (undoIds.length > 0) {
+                console.log(`  undo ids: ${undoIds.join(" ")}`);
+              }
             } catch (error) {
               console.error(
                 "consolidation cycle failed:",
@@ -3343,7 +3360,13 @@ async function main(): Promise<void> {
             dryRun,
             merged: consolidation.merges.length,
             archived: consolidation.moves.length,
-            superseded: consolidation.decayed.length,
+            // Both stages retire a memory into history: decay, and the
+            // confirmed contradiction replacements.
+            superseded:
+              consolidation.decayed.length + consolidation.supersessions.length,
+            decayed: consolidation.decayed.length,
+            replaced: consolidation.supersessions.length,
+            undoIds: consolidationUndoIds(consolidation),
             clusterNotes: consolidation.clusters.length,
             conflicts: health.metrics.unresolvedContradictions ?? 0,
             durationMs: Date.now() - started,
@@ -3363,8 +3386,8 @@ async function main(): Promise<void> {
           console.log(
             `Dream ${dryRun ? "(dry run — nothing changed)" : "complete"} in ${report.durationMs} ms`,
           );
-          console.log(`  merged:      ${report.merged} duplicate cluster(s)`);
-          console.log(`  superseded:  ${report.superseded} (kept as history)`);
+          console.log(formatConsolidationPlan(consolidation));
+          console.log(`  decayed:     ${report.decayed} (kept as history)`);
           console.log(`  archived:    ${report.archived} memory(ies)`);
           console.log(
             `  notes:       ${report.clusterNotes} cluster summary(ies)`,

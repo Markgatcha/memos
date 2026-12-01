@@ -18,7 +18,8 @@
  *    X", even when the embeddings sit at 0.97. Clustering is a star around
  *    the strongest seed, never single-linkage, so every folded memory
  *    matches its canonical directly: A~B~C chains cannot drag in an
- *    unrelated C.
+ *    unrelated C. Image memories merge only when their content digests
+ *    are equal. Their captions are often generated, so they never decide.
  *
  * 2. Supersede-confirm ({@link judgeSupersession}). For each write-time
  *    contradiction candidate (status `unresolved`), the pair is confirmed
@@ -26,8 +27,8 @@
  *    carries a replacement cue ("now", "no longer", "switched to", ...),
  *    the older one does not, and the two statements are the same slot
  *    with a different value. That means equal-length content token
- *    sequences that differ in exactly one contiguous run of at most two
- *    tokens, with at least one shared token outside that run. A
+ *    sequences that share a non-empty prefix (subject and predicate) and
+ *    differ only in a trailing run of at most two tokens (the value). A
  *    retraction ("no longer lives in Paris" after "lives in Paris") is
  *    also confirmed. Every other case is left alone, with the reason
  *    recorded. The rule never guesses.
@@ -78,14 +79,46 @@ export function normalizeForMerge(content: string): string {
 
 const NEGATION =
   /\b(?:not|never|no|none|nobody|nothing|neither|nor|without|anymore)\b|n't\b/i;
-const NUMBER = /\d+(?:[.,:]\d+)*/g;
+/**
+ * A number with its sign. A leading `-`, `+`, or Unicode minus counts as
+ * a sign only when it does not follow a letter or digit, so "-18°C" keeps
+ * its minus while "us-east-1" reads as 1.
+ */
+const NUMBER = /(?:(?<![\p{L}\p{N}])[-+−])?\d+(?:[.,:]\d+)*/gu;
 
 function hasNegation(text: string): boolean {
   return NEGATION.test(text);
 }
 
-function numberSignature(text: string): string {
-  return (text.match(NUMBER) ?? []).sort().join("|");
+/**
+ * Sorted signed numbers in a text. "-18°C" and "18°C" get different
+ * signatures, so opposite values never merge, even when the embedding
+ * provider ignores the sign.
+ */
+export function numberSignature(text: string): string {
+  return (text.match(NUMBER) ?? [])
+    .map((n) => n.replace("−", "-").replace(/^\+/, ""))
+    .sort()
+    .join("|");
+}
+
+/**
+ * Identity of the attachment behind a memory, when it has one. Image
+ * memories are keyed by content digest: two different pictures can share
+ * a generated caption ("[image] screenshot 800x600"), so their text says
+ * nothing about whether they are the same memory.
+ */
+function attachmentIdentity(node: MemoryNode): string | null {
+  const image = node.metadata?.image;
+  if (image === undefined) return null;
+  const sha =
+    typeof image === "object" && image !== null
+      ? (image as { sha256?: unknown }).sha256
+      : undefined;
+  // An image without a digest has no identity to compare: never merge it.
+  return typeof sha === "string" && sha.length > 0
+    ? `image:${sha}`
+    : `image:unknown:${node.id}`;
 }
 
 /**
@@ -153,6 +186,7 @@ interface Prepared extends MergeCandidate {
   key: string;
   negated: boolean;
   numbers: string;
+  attachment: string | null;
 }
 
 function prepare(c: MergeCandidate): Prepared {
@@ -161,6 +195,7 @@ function prepare(c: MergeCandidate): Prepared {
     key: normalizeForMerge(c.node.content),
     negated: hasNegation(c.node.content),
     numbers: numberSignature(c.node.content),
+    attachment: attachmentIdentity(c.node),
   };
 }
 
@@ -170,6 +205,9 @@ function matchPair(
   threshold: number,
 ): { match: ConsolidationMatch; similarity: number } | null {
   if (a.node.type !== b.node.type) return null;
+  // Memories backed by an attachment (images) match only when the
+  // attachment itself is the same. Text never decides it.
+  if (a.attachment !== b.attachment) return null;
   if (a.key.length > 0 && a.key === b.key) {
     return { match: "exact", similarity: 1 };
   }
@@ -389,8 +427,12 @@ export function judgeSupersession(
       : leave("no_value_change");
   }
 
-  // Value swap: same length, one contiguous differing run of 1-2 tokens,
-  // at least one shared token outside it.
+  // Value swap: same length, and the only difference is a trailing run of
+  // 1-2 tokens (the value) after a shared, non-empty subject + predicate
+  // prefix. A difference that touches the first token changes who or what
+  // the statement is about ("Alice lives in Paris" vs "Bob now lives in
+  // Paris"), so it is not a replacement. Neither is a difference in the
+  // middle of the sentence.
   if (ot.length !== nt.length) return leave("slot_mismatch");
   let first = -1;
   let last = -1;
@@ -400,8 +442,8 @@ export function judgeSupersession(
       last = i;
     }
   }
+  if (first === 0) return leave("subject_mismatch");
   const run = last - first + 1;
-  const shared = ot.length - run;
-  if (run > 2 || shared < 1) return leave("slot_mismatch");
+  if (run > 2 || last !== ot.length - 1) return leave("slot_mismatch");
   return { verdict: "confirm", older, newer, rule: "same_slot_replacement" };
 }

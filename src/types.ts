@@ -1838,8 +1838,12 @@ export interface StorageAdapter {
 
   /**
    * List recorded contradiction pairs, optionally filtered by status,
-   * oldest first. Used by the consolidation pass to adjudicate
-   * `unresolved` candidates.
+   * oldest first (`detectedAt`, then id). Used by the consolidation pass
+   * to adjudicate `unresolved` candidates.
+   *
+   * @param status - Only pairs with this status. Omit for all pairs.
+   * @param limit - Maximum rows returned. Implementations must default
+   *   to 10_000 when omitted.
    */
   listContradictions?(
     status?: ContradictionStatus,
@@ -3132,7 +3136,13 @@ export interface DedupeMerge {
   removed: string[];
   /** The reason this merge was selected. */
   reason: string;
-  /** Mean cosine similarity across the cluster that was merged. */
+  /**
+   * Cluster similarity. `dedupe()` reports the mean pairwise cosine across
+   * the cluster. `consolidate()` reports the LOWEST similarity between the
+   * kept memory and any removed one (1 for exact normalized matches), the
+   * conservative figure, since every removed memory matched the kept one
+   * directly.
+   */
   similarity: number;
   /**
    * Ledger action id for {@link MemOS.undoConsolidation}. Set on the
@@ -3330,6 +3340,12 @@ export interface ConsolidateResult {
   heldForReview: ConsolidationHold[];
   /** True when the merge stage hit `maxMergePairs` before finishing. */
   mergeTruncated: boolean;
+  /**
+   * Action ids of merges an interrupted earlier run left half-done. They
+   * are rolled back (folded memories reopened) before planning; in a dry
+   * run they are only reported.
+   */
+  recoveredMerges: string[];
   dryRun: boolean;
   durationMs: number;
 }
@@ -3365,6 +3381,7 @@ export type ConsolidationLeaveReason =
   | "lower_trust_replacement"
   | "different_subject"
   | "no_value_change"
+  | "subject_mismatch"
   | "slot_mismatch";
 
 /** A contradiction candidate the consolidation pass did not act on. */
