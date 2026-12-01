@@ -92,9 +92,14 @@ Do these before you submit:
 4. **Runtime.** Check that freedesktop `24.08` is not end-of-life. Flathub
    rejects EOL runtimes. If it is, change `runtime-version` (and the
    rust-stable branch) to the current release.
-5. **Pin the source.** Add `commit: <sha>` under the `tag:` in the manifest,
+5. **flatpak-spawn warning.** The linter flags
+   `--talk-name=org.freedesktop.Flatpak` as `finish-args-flatpak-spawn-access`.
+   Expect a review round about it; the justification is write mode starting
+   the MCP writer on the host (documented above). If reviewers reject it,
+   write mode degrades to read/search-only inside Flatpak.
+6. **Pin the source.** Add `commit: <sha>` under the `tag:` in the manifest,
    and generate `cargo-sources.json` from that tag's `Cargo.lock`.
-6. Confirm that `flatpak-builder-lint` passes and that the app builds and runs
+7. Confirm that `flatpak-builder-lint` passes and that the app builds and runs
    locally from the manifest.
 
 Then:
