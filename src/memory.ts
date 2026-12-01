@@ -4776,11 +4776,19 @@ export class MemOS {
       // namespace must not skip memories stored only in the first.
       const knownImportIds = new Map<string, Set<string>>();
       for (const node of this.graph.getAllNodes()) {
-        const importId = node.metadata?.importId;
-        if (typeof importId === "string") {
-          const set = knownImportIds.get(importId) ?? new Set<string>();
-          set.add(node.namespace ?? "default");
-          knownImportIds.set(importId, set);
+        // A backup restore nests the original metadata under importMetadata,
+        // so a remapped copy carries BOTH ids: its own (generated) importId
+        // and the original export's. Index both or replaying the original
+        // export after a restore duplicates the memory.
+        const nested = isRecord(node.metadata?.importMetadata)
+          ? node.metadata.importMetadata.importId
+          : undefined;
+        for (const importId of [node.metadata?.importId, nested]) {
+          if (typeof importId === "string") {
+            const set = knownImportIds.get(importId) ?? new Set<string>();
+            set.add(node.namespace ?? "default");
+            knownImportIds.set(importId, set);
+          }
         }
       }
       for (const item of parsed.items) {
