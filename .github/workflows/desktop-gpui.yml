@@ -129,3 +129,21 @@ jobs:
             ${{ runner.temp }}/memos-desktop-home/logs
           retention-days: 7
           if-no-files-found: ignore
+
+  # Supply-chain gate: RustSec advisories, license allow-list, and banned
+  # crates, configured by apps/desktop-gpui/deny.toml. Needs no build.
+  cargo-deny:
+    name: cargo-deny
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check advisories, licenses, and bans
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: apps/desktop-gpui/Cargo.toml
+          command: check advisories licenses bans

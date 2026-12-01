@@ -1,0 +1,31 @@
+# cargo-deny config for the GPUI desktop app. CI runs
+# `cargo deny check advisories licenses bans` against this file.
+
+[advisories]
+ignore = [
+  # url 2.5.8: stack overflow in Url::origin() on nested blob: URLs.
+  # Pulled in via gpui-unofficial; fixed in url 2.5.9. Remove this entry
+  # once Cargo.lock is bumped (`cargo update -p url`).
+  { id = "RUSTSEC-2026-0592", reason = "baseline; fixed by bumping url to 2.5.9" },
+]
+
+[licenses]
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "Unicode-3.0",
+  "Zlib",
+]
+# MPL-2.0 is file-level copyleft: allowed per crate, so a new MPL
+# dependency gets a deliberate review instead of passing silently.
+exceptions = [
+  { crate = "cbindgen", allow = ["MPL-2.0"] },
+  { crate = "dwrote", allow = ["MPL-2.0"] },
+  { crate = "option-ext", allow = ["MPL-2.0"] },
+]
