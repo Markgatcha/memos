@@ -276,14 +276,31 @@ Back up the database file (default: ./memos-backup-<timestamp>.db).`,
   restore: `memos restore <path>
 
 Restore the database from a backup file.`,
-  "import-external": `memos import-external <file> [--source auto|chatgpt|claude|generic]
-  [--dry-run] [--max-items <n>] [--namespace <ns>]
+  "import-external": `memos import-external <file>
+  [--source auto|chatgpt|claude|generic|mem0|memos]
+  [--dry-run] [--review] [--max-items <n>] [--namespace <ns>]
 
-Import a ChatGPT/Claude memory export file.`,
+Import a memory export file (JSON or JSON Lines, max 256 MiB).
+  chatgpt  conversations.json (user turns)
+  claude   conversations.json (human turns; text or content blocks)
+  mem0     mem0 / OpenMemory export: text|memory -> content,
+           categories -> tags, created_at -> validFrom,
+           metadata -> metadata.importMetadata, id -> metadata.importId
+  memos    'memos export --format json' output; restores ids,
+           createdAt, type, tags, validity window (lossless round-trip;
+           existing ids are skipped)
+  generic  strings or objects with content/text/memory fields
+--source auto (default) sniffs the shape.
+
+External data is untrusted: every imported memory is stored at the
+low-trust 'imported' provenance tier and screened by the write gate.
+--review also holds each one in quarantine until approved. Trust
+signals in the file (provenance, importance) are never carried over.`,
   import: `memos import --from chatgpt|claude|slack (--file <path> | --dir <path>)
-  [--synthesize] [--dry-run] [--max-items <n>] [--namespace <ns>]
+  [--synthesize] [--dry-run] [--review] [--max-items <n>] [--namespace <ns>]
 
-Import a chat export. --dry-run previews without writing.`,
+Import a chat export. --dry-run previews without writing. Imports land
+at the low-trust 'imported' tier; --review holds them for approval.`,
   learn: `memos learn "<lesson>" [--context <ctx>] [--tags a,b] [--json]
 
 Capture a procedural lesson — behavioral guidance, not a fact.`,

@@ -50,7 +50,7 @@ const COMMAND_DESCS: Record<string, string> = {
   mount: "Materialize memories as a Markdown tree",
   backup: "Back up the database",
   restore: "Restore from a backup",
-  "import-external": "Import a ChatGPT/Claude memory export",
+  "import-external": "Import a ChatGPT/Claude/mem0/MemOS memory export",
   import: "Import a chat export",
   learn: "Capture a procedural lesson",
   lesson: "Record a lesson outcome",
@@ -115,7 +115,13 @@ const COMMAND_FLAGS: Record<string, string[]> = {
   export: ["--format", "--output", "--tag"],
   backup: ["--output"],
   restore: [],
-  "import-external": ["--source", "--dry-run", "--max-items", "--namespace"],
+  "import-external": [
+    "--source",
+    "--dry-run",
+    "--review",
+    "--max-items",
+    "--namespace",
+  ],
   import: [
     "--from",
     "--file",
@@ -186,7 +192,7 @@ const GLOBAL_FLAGS = ["--db", "--json", "--help"];
 /** Fixed value sets for flags/positionals that take an enum. */
 const FLAG_VALUES: Record<string, string[]> = {
   "--from": ["chatgpt", "claude", "slack"],
-  "--source": ["auto", "chatgpt", "claude", "generic"],
+  "--source": ["auto", "chatgpt", "claude", "generic", "mem0", "memos"],
   "--format": ["json", "markdown", "obsidian"],
   "--pool": ["event", "note", "procedure"],
   "--outcome": ["success", "failure"],

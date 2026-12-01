@@ -14,6 +14,8 @@ import { defaultDbPath } from "./storage/sqlite.js";
 import { readFile } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 import {
+  MAX_IMPORT_FILE_BYTES,
+  decodeExportText,
   parseExternalMemoryExport,
   parseExportDirectory,
   synthesizeImportInsights,
@@ -1634,7 +1636,12 @@ export class MemOS {
       type,
       metadata,
       importance: opts.importance ?? 0.5,
-      createdAt: now,
+      createdAt:
+        typeof opts.createdAt === "number" &&
+        Number.isFinite(opts.createdAt) &&
+        opts.createdAt > 0
+          ? Math.min(opts.createdAt, now)
+          : now,
       updatedAt: now,
       accessCount: 0,
       lastAccessed: now,
@@ -4627,9 +4634,21 @@ export class MemOS {
    * (`conversations.json`), Claude (export directory or file), or Slack
    * (export directory). The parser sniffs each entry, maps messages to
    * timestamped memories, dedupes by content hash, and every item is
-   * stored with `source: "external_data"` (lower trust by default) plus
-   * provenance tags (`imported`, `<source>`), so imported memories are
-   * rankable but never outrank first-party facts.
+   * stored with `source: "external_data"` at the low-trust `imported`
+   * provenance tier (pinned explicitly — a file cannot vouch for
+   * itself) plus provenance tags (`imported`, `<source>`), so imported
+   * memories are rankable but never outrank first-party facts, and the
+   * write gate screens them with its stricter low-trust rules. With
+   * `review: true` every item is additionally held in quarantine
+   * (`review:pending`) until a human approves it.
+   *
+   * Vendor fields map onto the node as: export tags/categories → tags,
+   * vendor metadata → `metadata.importMetadata` (nested so untrusted keys
+   * can never collide with MemOS-internal metadata), vendor id →
+   * `metadata.importId`, creation time → `validFrom`. A MemOS JSON
+   * export (`source: "memos"`) also restores node id, `createdAt`,
+   * type, validity window, and namespace; re-importing ids that already
+   * exist is a no-op (counted as skipped).
    *
    * With `synthesize: true`, a post-import pass extracts structured
    * decisions / preferences / milestones from the imported text using
@@ -4654,6 +4673,12 @@ export class MemOS {
     maxItems?: number;
     /** Extra tags applied to every imported memory. */
     tags?: string[];
+    /**
+     * Hold every imported memory in quarantine (`review:pending`) until
+     * approved via the review queue. Default false (items still land at
+     * the low-trust `imported` tier).
+     */
+    review?: boolean;
     /**
      * Post-import synthesis pass: rule-based extraction of decisions,
      * preferences, and milestones into structured memories. Default
@@ -4687,39 +4712,91 @@ export class MemOS {
     } else {
       let payload: unknown = opts.data;
       if (payload === undefined && opts.file) {
+        const { stat } = await import("node:fs/promises");
+        const { size } = await stat(opts.file);
+        if (size > MAX_IMPORT_FILE_BYTES) {
+          throw new Error(
+            `Export file ${opts.file} is ${Math.ceil(size / 1048576)} MiB; ` +
+              `the single-file limit is ${MAX_IMPORT_FILE_BYTES / 1048576} MiB. ` +
+              "Split it into smaller files (JSON Lines works) or import the export directory with `dir`.",
+          );
+        }
         payload = await readFile(opts.file, "utf8");
       }
       if (payload === undefined) {
         throw new Error("importExternal requires `file`, `data`, or `dir`.");
       }
+      let decodeSkipped = 0;
+      if (typeof payload === "string") {
+        const decoded = decodeExportText(payload);
+        if ("error" in decoded) {
+          throw new Error(
+            `${opts.file ?? "Import data"} is not valid JSON or JSON Lines: ${decoded.error}`,
+          );
+        }
+        payload = decoded.value;
+        decodeSkipped = decoded.skipped;
+      }
       parsed = parseExternalMemoryExport(payload, source, maxItems);
+      parsed.skipped += decodeSkipped;
     }
 
     const sampleIds: string[] = [];
     let imported = 0;
+    let rejected = 0;
     const storedNodes: Array<{ id: string; content: string }> = [];
     if (!dryRun) {
       for (const item of parsed.items) {
+        const restore = item.restoreIdentity === true;
+        if (restore && item.id && this.graph.getNode(item.id)) {
+          rejected += 1; // Already present — re-import is idempotent.
+          continue;
+        }
+        const namespace =
+          opts.namespace ?? (restore ? item.namespace : undefined);
+        const validFrom =
+          restore && item.validFrom !== undefined
+            ? item.validFrom
+            : item.createdAt;
         try {
           const stored = await this.store(item.content, {
             source: "external_data",
-            tags: ["imported", parsed.detected, ...(opts.tags ?? [])],
-            ...(opts.namespace ? { namespace: opts.namespace } : {}),
-            ...(item.createdAt ? { validFrom: item.createdAt } : {}),
+            provenance: "imported",
+            tags: [
+              ...new Set([
+                "imported",
+                parsed.detected,
+                ...(item.tags ?? []),
+                ...(opts.tags ?? []),
+              ]),
+            ],
+            ...(namespace ? { namespace } : {}),
+            ...(validFrom ? { validFrom } : {}),
+            ...(opts.review ? { review: true } : {}),
+            ...(restore && item.id ? { id: item.id } : {}),
+            ...(restore && item.createdAt ? { createdAt: item.createdAt } : {}),
+            ...(restore && item.validTo !== undefined
+              ? { validTo: item.validTo }
+              : {}),
+            ...(restore && item.type ? { type: item.type as MemoryType } : {}),
             metadata: {
               importSource: parsed.detected,
+              ...(item.id ? { importId: item.id } : {}),
+              ...(item.createdAt ? { importCreatedAt: item.createdAt } : {}),
               ...(item.author ? { importAuthor: item.author } : {}),
               ...(item.channel ? { importChannel: item.channel } : {}),
               ...(item.conversation
                 ? { importConversation: item.conversation }
                 : {}),
+              ...(item.metadata ? { importMetadata: item.metadata } : {}),
             },
           });
           imported += 1;
           storedNodes.push({ id: stored.node.id, content: item.content });
           if (sampleIds.length < 5) sampleIds.push(stored.node.id);
         } catch {
-          // Retain-filter or other soft failure — count as skipped.
+          // Retain-filter, duplicate id, or other soft failure.
+          rejected += 1;
         }
       }
     }
@@ -4773,7 +4850,7 @@ export class MemOS {
       detected: parsed.detected,
       total: parsed.items.length,
       imported: dryRun ? 0 : imported,
-      skipped: parsed.skipped,
+      skipped: parsed.skipped + rejected,
       dryRun,
       durationMs: Date.now() - start,
       sampleIds,

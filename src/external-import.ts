@@ -21,10 +21,29 @@
  * - Flat memory lists: an array of strings or of objects with
  *   `content` / `text` / `title` / `memory` string fields (covers
  *   `memories.json`-style exports from both vendors).
- * - Wrapper objects: `{ conversations: [...] }` or `{ memories: [...] }`.
+ * - mem0 / OpenMemory exports: memories shaped
+ *   `{ id, memory|text|content, metadata, categories, created_at }`
+ *   (also wrapped as `{ results: [...] }` or `{ memories: [...] }`).
+ *   Text → content, categories → tags, created_at → timestamp, metadata
+ *   → nested `metadata.importMetadata`, id → `metadata.importId`.
+ * - MemOS JSON exports (`memos export --format json`): an array of
+ *   memory nodes. Ids, `createdAt`, validity window, type, and tags are
+ *   restored so an export re-imports losslessly; trust signals
+ *   (provenance tier, importance, quarantine state) are NOT carried —
+ *   a file cannot vouch for itself.
+ * - Wrapper objects: `{ conversations: [...] }`, `{ memories: [...] }`,
+ *   or `{ results: [...] }`.
  *
- * Dedupe is by SHA-256 of the normalized content (whitespace-collapsed,
- * lowercased), so the same message appearing in several files — or twice
+ * Input decoding tolerates a UTF-8 BOM and falls back to JSON Lines
+ * (one JSON value per line) when the text is not a single JSON value.
+ *
+ * Trust: everything imported is external data. `MemOS.importExternal`
+ * stores it at the low-trust `imported` provenance tier, where the write
+ * gate applies its stricter low-trust rules; `review: true` additionally
+ * holds every item out of recall until a human approves it.
+ *
+ * Dedupe is by SHA-256 of the normalized content (NFC unicode,
+ * whitespace-collapsed, lowercased), so the same message appearing in several files — or twice
  * in one export — is imported once.
  *
  * @module @mem-os/external-import
@@ -33,8 +52,27 @@
 import { createHash } from "node:crypto";
 
 export type ExternalImportSource =
-  "auto" | "chatgpt" | "claude" | "slack" | "generic";
-export type DetectedExportSource = "chatgpt" | "claude" | "slack" | "generic";
+  "auto" | "chatgpt" | "claude" | "slack" | "generic" | "mem0" | "memos";
+export type DetectedExportSource =
+  "chatgpt" | "claude" | "slack" | "generic" | "mem0" | "memos";
+
+/** `--source` values accepted for single-file imports. */
+export const FILE_IMPORT_SOURCES = [
+  "auto",
+  "chatgpt",
+  "claude",
+  "generic",
+  "mem0",
+  "memos",
+] as const;
+
+/**
+ * Largest export file `importExternal` will read. JSON.parse needs the
+ * whole text in one V8 string (hard cap ~512 MiB) plus several times that
+ * in heap, so bigger files fail with an opaque engine error — reject them
+ * up front with an actionable message instead.
+ */
+export const MAX_IMPORT_FILE_BYTES = 256 * 1024 * 1024;
 
 export interface ExternalMemoryItem {
   content: string;
@@ -46,6 +84,22 @@ export interface ExternalMemoryItem {
   channel?: string;
   /** Conversation title, when the export carried one. */
   conversation?: string;
+  /** Source-system id (mem0 memory id, MemOS node id). */
+  id?: string;
+  /** Tags carried by the export (mem0 categories, MemOS tags). */
+  tags?: string[];
+  /** Vendor metadata object (stored nested, never merged). */
+  metadata?: Record<string, unknown>;
+  /**
+   * MemOS round-trip only: reuse `id` as the node id and `createdAt` as
+   * the node creation time, and restore `type` / validity window /
+   * namespace.
+   */
+  restoreIdentity?: boolean;
+  type?: string;
+  validFrom?: number | null;
+  validTo?: number | null;
+  namespace?: string;
 }
 
 export interface ParsedExternalExport {
@@ -57,6 +111,80 @@ export interface ParsedExternalExport {
 
 const MIN_CONTENT_LENGTH = 3;
 const DEFAULT_MAX_ITEMS = 500;
+const MAX_TAGS_PER_ITEM = 32;
+const MAX_TAG_LENGTH = 64;
+
+/** Type guard for the `--source` values accepted by file imports. */
+export function isFileImportSource(
+  value: unknown,
+): value is (typeof FILE_IMPORT_SOURCES)[number] {
+  return (
+    typeof value === "string" &&
+    (FILE_IMPORT_SOURCES as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * Decode export text: strips a UTF-8 BOM, parses it as one JSON value,
+ * and falls back to JSON Lines when that fails and the first non-blank
+ * line is itself a JSON object or array. Unparseable JSONL lines are
+ * counted in `skipped`. Returns `error` when neither form parses.
+ */
+export function decodeExportText(
+  text: string,
+): { value: unknown; skipped: number } | { error: string } {
+  const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  try {
+    return { value: JSON.parse(body), skipped: 0 };
+  } catch (err) {
+    const lines = body.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    if (lines.length > 1) {
+      const values: unknown[] = [];
+      let skipped = 0;
+      for (const [i, line] of lines.entries()) {
+        let value: unknown;
+        try {
+          value = JSON.parse(line);
+        } catch {
+          if (i === 0) break;
+          skipped += 1;
+          continue;
+        }
+        if (i === 0 && (value === null || typeof value !== "object")) break;
+        values.push(value);
+      }
+      if (values.length > 0) return { value: values, skipped };
+    }
+    return { error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Unix-ms timestamp from epoch seconds/ms or a date string. */
+function parseTimestamp(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    // Heuristic: seconds vs milliseconds epochs.
+    return value < 10_000_000_000 ? value * 1000 : value;
+  }
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Date.parse(value);
+    if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+  }
+  return undefined;
+}
+
+/** Trimmed, deduped, length-capped string tags. */
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const out = new Set<string>();
+  for (const entry of value) {
+    if (typeof entry !== "string") continue;
+    const tag = entry.trim();
+    if (!tag || tag.length > MAX_TAG_LENGTH) continue;
+    out.add(tag);
+    if (out.size >= MAX_TAGS_PER_ITEM) break;
+  }
+  return [...out];
+}
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -129,14 +257,16 @@ function parseClaudeChatMessages(
     const record = asRecord(message);
     if (!record) continue;
     const sender = String(record.sender ?? "");
-    if (sender !== "human") continue;
-    const text = typeof record.text === "string" ? record.text.trim() : "";
+    if (sender !== "human" && sender !== "user") continue;
+    // Newer exports leave `text` empty and carry the turn in `content`
+    // blocks (`[{ type: "text", text }]`).
+    const flat = typeof record.text === "string" ? record.text.trim() : "";
+    const text =
+      flat.length >= MIN_CONTENT_LENGTH
+        ? flat
+        : (messageText(record.content) ?? "");
     if (text.length < MIN_CONTENT_LENGTH) continue;
-    let createdAt: number | undefined;
-    if (typeof record.created_at === "string") {
-      const parsed = Date.parse(record.created_at);
-      createdAt = Number.isNaN(parsed) ? undefined : parsed;
-    }
+    const createdAt = parseTimestamp(record.created_at);
     items.push({
       content: text,
       ...(createdAt ? { createdAt } : {}),
@@ -164,21 +294,114 @@ function parseGenericEntry(entry: unknown): ExternalMemoryItem | null {
   if (!text) return null;
   let createdAt: number | undefined;
   for (const key of ["created_at", "createdAt", "create_time"]) {
-    const value = record[key];
-    if (typeof value === "number" && value > 0) {
-      // Heuristic: seconds vs milliseconds epochs.
-      createdAt = value < 10_000_000_000 ? value * 1000 : value;
-      break;
-    }
-    if (typeof value === "string") {
-      const parsed = Date.parse(value);
-      if (!Number.isNaN(parsed)) {
-        createdAt = parsed;
-        break;
-      }
-    }
+    createdAt = parseTimestamp(record[key]);
+    if (createdAt) break;
   }
   return { content: text, ...(createdAt ? { createdAt } : {}) };
+}
+
+/**
+ * mem0 / OpenMemory memory: `{ id, memory|text|content, metadata,
+ * categories, created_at }`. Requires a text field plus a mem0-specific
+ * key, so plain `{ text }` lists stay generic.
+ */
+function looksLikeMem0(record: Record<string, unknown>): boolean {
+  const hasText =
+    typeof record.memory === "string" ||
+    typeof record.text === "string" ||
+    typeof record.content === "string";
+  if (!hasText) return false;
+  if (Array.isArray(record.categories)) return true;
+  return (
+    typeof record.memory === "string" &&
+    ("hash" in record || "user_id" in record || "agent_id" in record)
+  );
+}
+
+function parseMem0Entry(entry: unknown): ExternalMemoryItem | null {
+  const record = asRecord(entry);
+  if (!record) return parseGenericEntry(entry);
+  const text = firstString(record, ["memory", "text", "content", "data"]);
+  if (!text) return null;
+  const id =
+    typeof record.id === "string" || typeof record.id === "number"
+      ? String(record.id)
+      : undefined;
+  const tags = stringList(record.categories);
+  const metadata = asRecord(record.metadata);
+  const createdAt =
+    parseTimestamp(record.created_at) ?? parseTimestamp(record.createdAt);
+  return {
+    content: text,
+    ...(id ? { id } : {}),
+    ...(tags.length > 0 ? { tags } : {}),
+    ...(metadata && Object.keys(metadata).length > 0 ? { metadata } : {}),
+    ...(createdAt ? { createdAt } : {}),
+  };
+}
+
+const MEMOS_TYPES = new Set([
+  "fact",
+  "preference",
+  "context",
+  "relationship",
+  "entity",
+  "custom",
+]);
+
+/** A node from `memos export --format json`. */
+function looksLikeMemosNode(record: Record<string, unknown>): boolean {
+  return (
+    typeof record.id === "string" &&
+    typeof record.content === "string" &&
+    typeof record.type === "string" &&
+    typeof record.createdAt === "number" &&
+    Array.isArray(record.tags)
+  );
+}
+
+function optionalTime(value: unknown): number | null | undefined {
+  if (value === null) return null;
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : undefined;
+}
+
+function parseMemosNode(entry: unknown): ExternalMemoryItem | null {
+  const record = asRecord(entry);
+  if (!record) return parseGenericEntry(entry);
+  const text = typeof record.content === "string" ? record.content.trim() : "";
+  if (text.length < MIN_CONTENT_LENGTH) return null;
+  const id =
+    typeof record.id === "string" && record.id.trim()
+      ? record.id.trim()
+      : undefined;
+  const createdAt =
+    typeof record.createdAt === "number" &&
+    Number.isFinite(record.createdAt) &&
+    record.createdAt > 0
+      ? record.createdAt
+      : undefined;
+  const tags = stringList(record.tags);
+  const metadata = asRecord(record.metadata);
+  const validFrom = optionalTime(record.validFrom);
+  const validTo = optionalTime(record.validTo);
+  return {
+    content: text,
+    restoreIdentity: true,
+    ...(id ? { id } : {}),
+    ...(createdAt ? { createdAt } : {}),
+    ...(tags.length > 0 ? { tags } : {}),
+    ...(metadata && Object.keys(metadata).length > 0 ? { metadata } : {}),
+    ...(typeof record.type === "string" && MEMOS_TYPES.has(record.type)
+      ? { type: record.type }
+      : {}),
+    ...(validFrom !== undefined ? { validFrom } : {}),
+    ...(validTo !== undefined ? { validTo } : {}),
+    ...(typeof record.namespace === "string" && record.namespace
+      ? { namespace: record.namespace }
+      : {}),
+  };
 }
 
 /**
@@ -194,12 +417,14 @@ export function parseExternalMemoryExport(
   maxItems = DEFAULT_MAX_ITEMS,
 ): ParsedExternalExport {
   let payload: unknown = raw;
+  let skipped = 0;
   if (typeof payload === "string") {
-    try {
-      payload = JSON.parse(payload);
-    } catch {
-      return { items: [], detected: "generic", skipped: 0 };
+    const decoded = decodeExportText(payload);
+    if ("error" in decoded) {
+      return { items: [], detected: "generic", skipped: 1 };
     }
+    payload = decoded.value;
+    skipped += decoded.skipped;
   }
 
   let root = payload;
@@ -212,11 +437,13 @@ export function parseExternalMemoryExport(
       root = record.conversations;
     } else if (Array.isArray(record.memories)) {
       root = record.memories;
+    } else if (Array.isArray(record.results)) {
+      // mem0 `get_all` / search API response shape.
+      root = record.results;
     }
   }
 
   const items: ExternalMemoryItem[] = [];
-  let skipped = 0;
   const seen = new Set<string>();
 
   const push = (item: ExternalMemoryItem | null): void => {
@@ -225,8 +452,13 @@ export function parseExternalMemoryExport(
       return;
     }
     // Content-hash dedupe: the same message appearing twice in an export
-    // (or across files in a directory scan) is imported once.
-    const key = contentHash(item.content);
+    // (or across files in a directory scan) is imported once. MemOS
+    // round-trips key on the node id instead — two nodes may legitimately
+    // share content (e.g. in different namespaces).
+    const key =
+      item.restoreIdentity && item.id
+        ? `id:${item.id}`
+        : contentHash(item.content);
     if (seen.has(key)) {
       skipped += 1;
       return;
@@ -251,6 +483,12 @@ export function parseExternalMemoryExport(
       const isClaude =
         source === "claude" ||
         (source === "auto" && record && "chat_messages" in record);
+      const isMemos =
+        source === "memos" ||
+        (source === "auto" && record && looksLikeMemosNode(record));
+      const isMem0 =
+        source === "mem0" ||
+        (source === "auto" && record && looksLikeMem0(record));
 
       if (isChatGpt && record) {
         detected = "chatgpt";
@@ -273,6 +511,16 @@ export function parseExternalMemoryExport(
         for (const turn of turns) push(turn);
         continue;
       }
+      if (isMemos) {
+        detected = "memos";
+        push(parseMemosNode(entry));
+        continue;
+      }
+      if (isMem0) {
+        detected = "mem0";
+        push(parseMem0Entry(entry));
+        continue;
+      }
       push(parseGenericEntry(entry));
     }
   } else {
@@ -287,7 +535,11 @@ export function parseExternalMemoryExport(
  * The dedupe key for imports.
  */
 export function contentHash(content: string): string {
-  const normalized = content.replace(/\s+/g, " ").trim().toLowerCase();
+  const normalized = content
+    .normalize("NFC")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
   return createHash("sha256").update(normalized, "utf8").digest("hex");
 }
 // ---------------------------------------------------------------------------
@@ -295,7 +547,9 @@ export function contentHash(content: string): string {
 // ---------------------------------------------------------------------------
 
 const MAX_SCAN_FILES = 500;
-const MAX_SCAN_FILE_BYTES = 10 * 1024 * 1024;
+// ChatGPT's conversations.json routinely exceeds 10 MB; oversized files
+// are counted in `skipped` rather than dropped silently.
+const MAX_SCAN_FILE_BYTES = MAX_IMPORT_FILE_BYTES;
 
 /**
  * Scan an export directory for a vendor source and parse everything
@@ -317,6 +571,7 @@ export async function parseExportDirectory(
   const { join, extname } = await import("node:path");
 
   const files: string[] = [];
+  let oversized = 0;
   const walk = async (current: string, depth: number): Promise<void> => {
     if (depth > 4 || files.length >= MAX_SCAN_FILES) return;
     let entries: string[];
@@ -333,14 +588,13 @@ export async function parseExportDirectory(
       } catch {
         continue;
       }
+      const isExport =
+        extname(entry) === ".json" || extname(entry) === ".jsonl";
       if (st.isDirectory()) {
         await walk(full, depth + 1);
-      } else if (
-        st.isFile() &&
-        st.size <= MAX_SCAN_FILE_BYTES &&
-        (extname(entry) === ".json" || extname(entry) === ".jsonl") &&
-        files.length < MAX_SCAN_FILES
-      ) {
+      } else if (st.isFile() && isExport && st.size > MAX_SCAN_FILE_BYTES) {
+        oversized += 1;
+      } else if (st.isFile() && isExport && files.length < MAX_SCAN_FILES) {
         files.push(full);
       }
     }
@@ -356,7 +610,7 @@ export async function parseExportDirectory(
   await walk(dir, 0);
 
   const items: ExternalMemoryItem[] = [];
-  let skipped = 0;
+  let skipped = oversized;
   const seen = new Set<string>();
   const push = (item: ExternalMemoryItem | null): void => {
     if (!item) {
@@ -384,6 +638,7 @@ export async function parseExportDirectory(
       skipped += 1;
       continue;
     }
+    if (raw.charCodeAt(0) === 0xfeff) raw = raw.slice(1);
     if (extname(file) === ".jsonl") {
       for (const line of raw.split("\n")) {
         if (!line.trim()) continue;
