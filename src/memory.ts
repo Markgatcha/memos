@@ -4754,10 +4754,9 @@ export class MemOS {
         }
         const namespace =
           opts.namespace ?? (restore ? item.namespace : undefined);
-        const validFrom =
-          restore && item.validFrom !== undefined
-            ? item.validFrom
-            : item.createdAt;
+        // MemOS round-trips restore the exported window verbatim (null =
+        // always valid); vendor exports map creation time → validFrom.
+        const validFrom = restore ? item.validFrom : item.createdAt;
         try {
           const stored = await this.store(item.content, {
             source: "external_data",
