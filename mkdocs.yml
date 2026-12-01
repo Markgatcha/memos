@@ -86,6 +86,7 @@ nav:
       - Documentation coverage: coverage.md
   - Operations:
       - Security model: security-model.md
+      - Privacy and diagnostics: privacy.md
       - Tamper-evident log: tamper-log.md
       - Operations runbook: operations.md
       - Troubleshooting: troubleshooting.md

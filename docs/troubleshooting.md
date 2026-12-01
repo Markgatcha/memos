@@ -2,8 +2,12 @@
 
 Symptom → diagnose → fix for the failure modes MemOS users actually hit.
 Run **`memos doctor`** first — it's the one-command health check for the
-store, embedding config, and endpoints, and every entry below tells you
-which doctor output to paste into a GitHub issue if you're still stuck.
+store, schema, integrity, config, and embeddings. It runs locally with no
+network calls (add `--network` to probe configured endpoints), tags findings
+with [`MEMOS-E1xx` codes](#doctor-codes-memos-e1xx), and exits 1 on any
+failure. Every entry below tells you which doctor output to paste into a
+GitHub issue if you're still stuck, or attach a
+[`memos support-bundle`](#sharing-diagnostics-safely) instead.
 
 ---
 
@@ -180,7 +184,7 @@ Run `memos doctor` and read the two embedding lines:
   the semantic leg only sees the subset embedded with the _current_ model.
 - `Embedding endpoint <url> unreachable` — when `MEMOS_EMBEDDING_*` points
   at an OpenAI-compatible server (e.g. `scripts/embed-server.py` or
-  `llama-server --embedding`), doctor probes `<baseUrl>/models`; a failure
+  `llama-server --embedding`), `memos doctor --network` probes `<baseUrl>/models`; a failure
   means the server isn't up or the URL is wrong, and search falls back to
   keyword-only scoring.
 - `Embeddings disabled — semantic search falls back to keyword scoring.` —
@@ -406,3 +410,159 @@ environment variable. `memos encrypt` keeps the original as
 
 **Escalate:** paste the exact error and whether the DB was encrypted with
 `memos encrypt` — never paste the key itself.
+
+---
+
+## Doctor codes (MEMOS-E1xx)
+
+`memos doctor` prints one `PASS`, `WARN`, or `FAIL` line per check. Any
+`FAIL` exits with status 1. Each line that does not pass carries one of the
+codes below. When the store is missing, unreadable, or corrupt, the doctor
+stops before the store is opened, so it never creates or writes to a store.
+
+| Code | Level | Meaning |
+| --- | --- | --- |
+| MEMOS-E101 | fail | Memory store not found |
+| MEMOS-E102 | fail | Memory store cannot be opened |
+| MEMOS-E103 | fail | Encrypted store: key missing or rejected |
+| MEMOS-E104 | fail | SQLite integrity check failed |
+| MEMOS-E105 | warn | Store schema is behind this version |
+| MEMOS-E106 | warn | Write-ahead log is unusually large |
+| MEMOS-E107 | warn | Low free disk space |
+| MEMOS-E108 | warn | Unknown `MEMOS_*` environment variable |
+| MEMOS-E109 | fail / warn | Invalid MemOS config file |
+| MEMOS-E110 | fail | MCP handshake failed |
+| MEMOS-E111 | warn | Memories missing embeddings |
+| MEMOS-E112 | warn | Embeddings from mixed or stale models |
+
+### MEMOS-E101
+
+**Memory store not found.**
+
+- **Causes:** a typo in `--db`. A `dbPath` in `~/.memos/config.json` or
+  `.memos.json` that points somewhere else. Running as a different user, which
+  means a different home directory. The store was moved or deleted.
+- **Fix:** point `--db` at the right file, or run `memos init` to create a
+  store. The doctor never creates one, so this check fails until a store
+  exists.
+
+### MEMOS-E102
+
+**Memory store cannot be opened.**
+
+- **Causes:** file permissions. The path is a directory or a file that is not
+  a database. Another program holds an exclusive lock. The doctor line shows
+  the SQLite error code, for example `SQLITE_CANTOPEN` or `SQLITE_BUSY`.
+- **Fix:** check the file's owner and permissions, and close other tools that
+  have the file open. Keep the store out of cloud-synced folders.
+
+### MEMOS-E103
+
+**Encrypted store: key missing or rejected.**
+
+- **Causes:** the store was encrypted with `memos encrypt` but this shell has
+  no key. The key is wrong. `.memos.json` `privacy.cipherKeyEnv` names a
+  different variable. The file is not a SQLite database at all.
+- **Fix:** provide the key with `--key`, `MEMOS_KEY`, or the variable named by
+  `privacy.cipherKeyEnv`. If the store is not encrypted, unset the key. See
+  [An encrypted database won't open](#an-encrypted-database-wont-open).
+
+### MEMOS-E104
+
+**SQLite integrity check failed.**
+
+- **Causes:** power loss or a crash during a write. Copying the `.db` file
+  without its `-wal` file. A sync tool such as Dropbox or OneDrive rewriting
+  the file while SQLite has it open. Disk errors.
+- **Fix:** stop every MemOS process. Copy the `.db`, `-wal`, and `-shm` files
+  aside, then run `memos restore <backup>`. Do not keep writing to the corrupt
+  file.
+
+### MEMOS-E105
+
+**Store schema is behind this version.**
+
+- **Causes:** an older MemOS last opened the store, or another tool created it,
+  or the file is empty. The doctor line lists the pending columns.
+- **Fix:** back up the store, then run any `memos` command once, for example
+  `memos stats`. Migrations are additive and run when the store opens. The
+  doctor opens the store read-only, so it never migrates it.
+
+### MEMOS-E106
+
+**Write-ahead log is unusually large (over 64 MiB).**
+
+- **Causes:** a long-lived reader stops SQLite from checkpointing, such as an
+  MCP server, a dashboard, or an open `sqlite3` shell. Heavy write bursts.
+- **Fix:** restart long-running MCP servers and dashboards. SQLite checkpoints
+  the WAL when the last connection closes.
+
+### MEMOS-E107
+
+**Low free disk space (under 256 MiB on the store's volume).**
+
+- **Fix:** free some space. Writes, backups, and migrations all need room for
+  the WAL and temporary files.
+
+### MEMOS-E108
+
+**Unknown `MEMOS_*` environment variable.**
+
+- **Causes:** a typo such as `MEMOS_EMBEDING_MODEL`. A variable from a
+  different MemOS version. A variable that belongs to another tool.
+- **Fix:** rename or unset it. MemOS ignores variables it does not recognise.
+  The doctor prints the names but never the values.
+
+### MEMOS-E109
+
+**Invalid MemOS config file.**
+
+- **Causes:** `.memos.json` is not valid JSON, which fails the check, and
+  every other command refuses to start. Unknown top-level keys only warn,
+  because MemOS ignores them.
+- **Fix:** `.memos.json` accepts `scope`, `consolidation`, `embeddings`,
+  `vision`, and `privacy`. `~/.memos/config.json` accepts `version`, `dbPath`,
+  and `embeddings`.
+
+### MEMOS-E110
+
+**MCP handshake failed.** The doctor starts a throwaway MCP server inside its
+own process on an empty in-memory store, then sends `tools/list`. It opens no
+sockets and never touches your store.
+
+- **Causes:** a broken or partial install, for example missing
+  `@modelcontextprotocol/*` packages. A native binding mismatch after a
+  Node.js upgrade.
+- **Fix:** reinstall with `npm i -g @mem-os/sdk`. See
+  [better-sqlite3 native binding errors](#better-sqlite3-native-binding-errors).
+
+### MEMOS-E111
+
+**Memories missing embeddings.**
+
+- **Fix:** run `memos reindex-embeddings`. See
+  [Search returns nothing or weak results](#search-returns-nothing-or-weak-results).
+
+### MEMOS-E112
+
+**Embeddings from mixed or stale models.**
+
+- **Fix:** run `memos reindex-embeddings --purge-stale` after you change the
+  embedding model.
+
+---
+
+## Sharing diagnostics safely
+
+Instead of pasting doctor output, which can include your store path, attach
+a support bundle:
+
+```bash
+memos support-bundle --output memos-bundle.md
+```
+
+The command prints the exact list of fields before it writes the file. The
+bundle holds versions, schema version, row counts, config key names, doctor
+statuses, and recent error codes. It never holds memory content, titles,
+tags, paths, or environment variable values, and nothing is sent anywhere.
+See [privacy.md](privacy.md) for the full field inventory.
