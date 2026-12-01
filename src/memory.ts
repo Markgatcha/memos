@@ -2479,15 +2479,15 @@ export class MemOS {
     return count;
   }
 
-  /** Every ref referenced by a live image node. */
+  /**
+   * Every ref referenced by ANY image node — including historical copies
+   * folded by consolidation, since undo can restore them (and users can
+   * inspect them); purging a file they reference would corrupt the ledger.
+   */
   private async collectLiveImageRefs(): Promise<Set<string>> {
-    const hits = await this.storage.queryNodes({
-      tags: ["image"],
-      limit: 100_000,
-    });
     const refs = new Set<string>();
-    for (const scored of hits) {
-      const image = this.imageAttachmentOf(scored.node);
+    for (const node of this.graph.getAllNodes()) {
+      const image = this.imageAttachmentOf(node);
       if (image) refs.add(image.ref);
     }
     return refs;
@@ -6979,7 +6979,7 @@ export class MemOS {
     // A live pass reopens interrupted folds before planning; a dry run must
     // plan as if that happened, or the preview misses merges the live pass
     // performs. rollbackMerge(dryRun: true) only reports, never writes.
-    let recoveredCandidateIds: string[] = [];
+    const recoveredCandidateIds: string[] = [];
     if (dryRun) {
       for (const actionId of recoveredMerges) {
         recoveredCandidateIds.push(...(await this.rollbackMerge(actionId, true)));
@@ -7106,7 +7106,12 @@ export class MemOS {
           node.namespace === opts.namespace &&
           !node.quarantined
         ) {
-          candidates.push({ node, ...(vectors.get(id) ?? {}) });
+          // These ids come from a dry-run rollback: preview them as the
+          // live pass would see them after recovery — validTo cleared.
+          candidates.push({
+            node: { ...node, validTo: null },
+            ...(vectors.get(id) ?? {}),
+          });
         }
       }
     }
@@ -7161,10 +7166,21 @@ export class MemOS {
     const edgeIds = folded.map(() => generateId());
     const tagSet = new Set(canonical.tags);
     const contributedTags = [...new Set(folded.flatMap((n) => n.tags))];
+    // Captions are information too: digest-identical images merged with
+    // different captions keep every caption in the ledger entry, so nothing
+    // is lost even though only the canonical caption stays indexed.
+    // (Appending them to content was rejected: it changes the canonical's
+    // normalized key and breaks duplicate matching in later passes.)
+    const captionSet = new Set(
+      folded
+        .map((n) => n.content.trim())
+        .filter((c) => c.length > 0 && c !== canonical.content.trim()),
+    );
     const entry = {
       actionId,
       at,
       state: "pending",
+      mergedCaptions: [...captionSet],
       match: planned.match,
       similarity: planned.similarity,
       folded: folded.map((n) => n.id),
