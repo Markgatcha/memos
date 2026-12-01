@@ -82,7 +82,7 @@ export const DIAGNOSTIC_CODES: Readonly<
   },
   "MEMOS-E105": {
     title: "Store schema is behind this version",
-    explanation: "The store's schema version predates this MemOS version. Migrations are additive and run on open, so any command upgrades it.",
+    explanation: "The store's schema version predates this MemOS version. Migrations are additive and run on open, so most store-opening commands (e.g. `memos stats`) upgrade it. Diagnostics commands like `memos doctor` inspect the schema without migrating.",
     likelyCauses: [
       "Store created by an older MemOS release",
       "Downgrade then upgrade left the schema mid-way",

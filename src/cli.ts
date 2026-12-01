@@ -52,6 +52,7 @@ import {
 } from "./doctor.js";
 import {
   buildSupportBundle,
+  readRecentErrors,
   renderFieldInventory,
   writeSupportBundle,
 } from "./support-bundle.js";
@@ -1411,6 +1412,47 @@ async function main(): Promise<void> {
     return;
   }
 
+  // Error-code lookup is a pure data lookup — handle it before the store is
+  // opened, so `memos explain-error MEMOS-E101` against a missing store
+  // reports the explanation instead of creating one.
+  if (command === "explain-error") {
+    // Flags may legally come first; only a bare positional is a code.
+    const code = args[1] && !args[1].startsWith("--") ? args[1] : undefined;
+    if (!code) {
+      const explainers = listErrorExplainers();
+      if (jsonFlag) {
+        console.log(JSON.stringify(explainers, null, 2));
+        return;
+      }
+      console.log(`Known MemOS error codes (${explainers.length}):`);
+      for (const explainer of explainers) {
+        console.log(`  ${explainer.code.padEnd(30)} ${explainer.summary}`);
+      }
+      console.log("");
+      console.log(
+        "Run `memos explain-error <code>` for what probably went wrong, " +
+          "likely causes, and how to fix it.",
+      );
+      return;
+    }
+    const explainer = explainErrorCode(code);
+    if (!explainer) {
+      console.error(
+        `Unknown error code: ${code}` +
+          `\nKnown codes: ${listErrorExplainers()
+            .map((entry) => entry.code)
+            .join(", ")}`,
+      );
+      process.exit(1);
+    }
+    if (jsonFlag) {
+      console.log(JSON.stringify(explainer, null, 2));
+    } else {
+      console.log(formatErrorExplainer(explainer));
+    }
+    return;
+  }
+
   // Local diagnostics run BEFORE the store is opened: `memos.init()` would
   // create a missing store, and the doctor must report it instead. No
   // network calls happen here.
@@ -1457,8 +1499,10 @@ async function main(): Promise<void> {
     if (!storeUsable) {
       // Stop before opening the store: a missing one would be created and a
       // corrupt or locked one should not be written to. Crash history is
-      // still useful here — reading it never touches the database.
-      const lastCrash = readLatestCrashReport();
+      // still useful here — reading it never touches the database. Reduced
+      // to code + catalogue summary + time + command: crash reports retain
+      // raw arguments, which can quote memory text.
+      const lastCrash = readRecentErrors(undefined, 1)[0] ?? null;
       if (jsonFlag) {
         console.log(
           JSON.stringify(
@@ -1478,9 +1522,8 @@ async function main(): Promise<void> {
           console.log(line);
         if (lastCrash) {
           console.log(
-            `Last crash report: [${String(lastCrash.code ?? "?")}] ` +
-              `${String(lastCrash.message ?? "").slice(0, 160)} ` +
-              `(${String(lastCrash.at ?? "unknown")})`,
+            `Last crash: [${lastCrash.code}] ${lastCrash.summary} ` +
+              `(${lastCrash.at ?? "unknown"})`,
           );
         }
         console.log("Doctor: store checks failed; later checks skipped.");
@@ -3908,40 +3951,8 @@ async function main(): Promise<void> {
       }
 
       case "explain-error": {
-        // Flags may legally come first; only a bare positional is a code.
-        const code = args[1] && !args[1].startsWith("--") ? args[1] : undefined;
-        if (!code) {
-          const explainers = listErrorExplainers();
-          if (jsonFlag) {
-            console.log(JSON.stringify(explainers, null, 2));
-            break;
-          }
-          console.log(`Known MemOS error codes (${explainers.length}):`);
-          for (const explainer of explainers) {
-            console.log(`  ${explainer.code.padEnd(30)} ${explainer.summary}`);
-          }
-          console.log("");
-          console.log(
-            "Run `memos explain-error <code>` for what probably went wrong, " +
-              "likely causes, and how to fix it.",
-          );
-          break;
-        }
-        const explainer = explainErrorCode(code);
-        if (!explainer) {
-          console.error(
-            `Unknown error code: ${code}` +
-              `\nKnown codes: ${listErrorExplainers()
-                .map((entry) => entry.code)
-                .join(", ")}`,
-          );
-          process.exit(1);
-        }
-        if (jsonFlag) {
-          console.log(JSON.stringify(explainer, null, 2));
-        } else {
-          console.log(formatErrorExplainer(explainer));
-        }
+        // Handled before the store is opened (see the pre-init block above);
+        // reaching here means the argument shape was unexpected.
         break;
       }
 
