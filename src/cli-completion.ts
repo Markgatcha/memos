@@ -138,6 +138,10 @@ const COMMAND_FLAGS: Record<string, string[]> = {
   digest: [],
   consolidate: [
     "--dry-run",
+    "--no-merge",
+    "--merge-threshold",
+    "--no-supersede",
+    "--undo",
     "--no-summarize",
     "--no-decay",
     "--decay-half-life",

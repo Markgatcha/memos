@@ -40,6 +40,7 @@ import type { MemoryPool } from "./types.js";
 import type { CreateMemoryInput, ExportFormat } from "./types.js";
 import type { ImageKind } from "./types.js";
 import type { StorageAdapter } from "./types.js";
+import type { ConsolidateResult } from "./types.js";
 import type { ChildProcess } from "node:child_process";
 import type { SQLiteStorage } from "./storage/sqlite.js";
 import { getSdkVersion } from "./version.js";
@@ -92,6 +93,55 @@ const command = args[0];
  * --id, --about, --reason, --actor, --namespace
  * Boolean flags: --json
  */
+/**
+ * Human-readable merge + supersede-confirm section of the consolidate
+ * report: counts first, then each action with the id that
+ * `memos consolidate --undo` takes.
+ */
+function formatConsolidationPlan(result: ConsolidateResult): string {
+  const short = (id: string) => id.slice(0, 8);
+  const folded = result.merges.reduce((n, m) => n + m.removed.length, 0);
+  const lines = [
+    `  merged:   ${result.merges.length} cluster(s), ${folded} memory(ies) folded (kept as history)` +
+      (result.mergeTruncated ? " — pair cap reached, rerun to continue" : ""),
+  ];
+  for (const m of result.merges) {
+    lines.push(
+      `    - ${short(m.kept)} <- ${m.removed.map(short).join(", ")} [${m.match ?? "embedding"} ${m.similarity.toFixed(3)}]` +
+        (m.actionId ? ` undo: ${m.actionId}` : ""),
+    );
+  }
+  lines.push(
+    `  superseded: ${result.supersessions.length} confirmed replacement(s), ${result.contradictionsLeft.length} contradiction(s) left unresolved`,
+  );
+  for (const s of result.supersessions) {
+    lines.push(
+      `    - ${short(s.supersededId)} -> ${short(s.replacementId)} [${s.rule}]` +
+        (s.actionId ? ` undo: ${s.actionId}` : ""),
+    );
+  }
+  if (result.contradictionsLeft.length > 0) {
+    const byReason = new Map<string, number>();
+    for (const p of result.contradictionsLeft) {
+      byReason.set(p.reason, (byReason.get(p.reason) ?? 0) + 1);
+    }
+    lines.push(
+      `    left: ${[...byReason].map(([r, n]) => `${r} ${n}`).join(" · ")}`,
+    );
+  }
+  if (result.heldForReview.length > 0) {
+    lines.push(
+      `  held for review: ${result.heldForReview.length} memory(ies) released from quarantine would merge — not folded automatically`,
+    );
+    for (const h of result.heldForReview) {
+      lines.push(
+        `    - ${short(h.id)}${h.wouldMergeWith ? ` ~ ${short(h.wouldMergeWith)}` : ""} (${h.reason})`,
+      );
+    }
+  }
+  return lines.join("\n");
+}
+
 function nonFlagArgs(args: string[], startIndex: number): string[] {
   const flagsWithValue = new Set([
     "--db",
@@ -3094,8 +3144,44 @@ async function main(): Promise<void> {
 
       case "consolidate": {
         const dryRun = args.includes("--dry-run");
+        const undoIdx = args.indexOf("--undo");
+        if (undoIdx !== -1) {
+          const actionId = args[undoIdx + 1];
+          if (!actionId || actionId.startsWith("--")) {
+            console.error(
+              "Usage: memos consolidate --undo <action-id> [--dry-run]",
+            );
+            process.exitCode = 1;
+            break;
+          }
+          const undo = await memos.undoConsolidation(actionId, { dryRun });
+          if (jsonFlag) {
+            console.log(JSON.stringify(undo, null, 2));
+          } else {
+            console.log(
+              `${dryRun ? "Would undo" : "Undid"} ${undo.kind} ${undo.actionId}: ` +
+                `${undo.restored.length} memory(ies) ${dryRun ? "would be " : ""}restored ` +
+                `(${undo.restored.map((id) => id.slice(0, 8)).join(", ") || "none"})`,
+            );
+          }
+          break;
+        }
         const summarize = !args.includes("--no-summarize");
         const decay = !args.includes("--no-decay");
+        const merge = !args.includes("--no-merge");
+        const supersede = !args.includes("--no-supersede");
+        const mergeThresholdIdx = args.indexOf("--merge-threshold");
+        const mergeThreshold =
+          mergeThresholdIdx !== -1
+            ? Number(args[mergeThresholdIdx + 1])
+            : undefined;
+        const mergeOpts = {
+          merge,
+          supersede,
+          ...(mergeThreshold !== undefined && !Number.isNaN(mergeThreshold)
+            ? { dedupeThreshold: mergeThreshold }
+            : {}),
+        };
         const nsIdx = args.indexOf("--namespace");
         const namespace = nsIdx !== -1 ? args[nsIdx + 1] : undefined;
         const halfLifeIdx = args.indexOf("--decay-half-life");
@@ -3121,6 +3207,7 @@ async function main(): Promise<void> {
           );
           const consolidateOpts = {
             ...(namespace ? { namespace } : {}),
+            ...mergeOpts,
             dryRun,
             summarize,
             decay,
@@ -3145,7 +3232,7 @@ async function main(): Promise<void> {
               const result = await memos.consolidate(consolidateOpts);
               const usage = memos.usageStats();
               console.log(
-                `[${new Date().toISOString()}] merged ${result.merges.length} · archived ${result.moves.length} · decayed ${result.decayed.length} · notes ${result.clusters.length} · ${usage.packTokens} tok injected (${usage.savedPct}% saved) — ${Date.now() - started} ms`,
+                `[${new Date().toISOString()}] merged ${result.merges.length} · superseded ${result.supersessions.length} · archived ${result.moves.length} · decayed ${result.decayed.length} · notes ${result.clusters.length} · ${usage.packTokens} tok injected (${usage.savedPct}% saved) — ${Date.now() - started} ms`,
               );
             } catch (error) {
               console.error(
@@ -3165,6 +3252,7 @@ async function main(): Promise<void> {
 
         const result = await memos.consolidate({
           ...(namespace ? { namespace } : {}),
+          ...mergeOpts,
           dryRun,
           summarize,
           decay,
@@ -3199,9 +3287,7 @@ async function main(): Promise<void> {
           console.log(
             `Consolidation ${dryRun ? "(dry run — nothing changed)" : "complete"} in ${result.durationMs} ms`,
           );
-          console.log(
-            `  merged:   ${result.merges.length} duplicate cluster(s)`,
-          );
+          console.log(formatConsolidationPlan(result));
           console.log(`  archived: ${result.moves.length} memory(ies)`);
           console.log(
             `  decayed:  ${result.decayed.length} superseded (kept as history — queryable via searchTemporal)`,
