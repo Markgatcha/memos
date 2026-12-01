@@ -4788,16 +4788,24 @@ export class MemOS {
         const targetNamespace =
           opts.namespace ?? (restore ? item.namespace : undefined) ?? "default";
         // Only filename-safe ids are reused: exports write `<id>.md`.
-        const restoreId =
+        let restoreId =
           restore && item.id && isSafeNodeId(item.id) ? item.id : undefined;
+        const existing = restoreId ? this.graph.getNode(restoreId) : undefined;
         if (
-          (restoreId && this.graph.getNode(restoreId)) ||
+          // Namespace-scoped like the importId check below: restoring the
+          // same export into a second namespace must not skip everything.
+          (existing && (existing.namespace ?? "default") === targetNamespace) ||
           (item.id &&
             (knownImportIds.get(item.id)?.has(targetNamespace) ?? false))
         ) {
           rejected += 1; // Already present — re-import is idempotent.
           continue;
         }
+        // Ids are globally unique: when the id is taken by another
+        // namespace, fall back to a generated id (metadata.importId still
+        // records the original, keeping re-imports idempotent) instead of
+        // failing the store with a duplicate id.
+        if (existing) restoreId = undefined;
         // Expiring memories keep their deadline; expired ones are dropped
         // and counted as skipped (dry-run previews count them the same).
         let ttl: number | undefined;

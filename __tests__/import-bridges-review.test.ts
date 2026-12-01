@@ -237,6 +237,49 @@ describe("MemOS restore fidelity", () => {
     expect(byId.get("reminder")!.metadata.event).toEqual(event);
     await memos.close();
   });
+
+  test("R4: restoring into a second namespace remaps the taken id and stays idempotent", async () => {
+    const memos = makeMemos();
+    await memos.init();
+    const fixture = () => [
+      memosNode({
+        id: "shared-note",
+        content: "Wi-Fi password is hunter2",
+        namespace: "default",
+      }),
+    ];
+    const first = await memos.importExternal({ source: "memos", data: fixture() });
+    expect(first.imported).toBe(1);
+
+    // Same export into another namespace: nothing skipped, id remapped.
+    const second = await memos.importExternal({
+      source: "memos",
+      data: fixture(),
+      namespace: "work",
+    });
+    expect(second.imported).toBe(1);
+    expect(second.skipped).toBe(0);
+
+    // Re-import into that namespace skips — idempotent via importId.
+    const third = await memos.importExternal({
+      source: "memos",
+      data: fixture(),
+      namespace: "work",
+    });
+    expect(third.imported).toBe(0);
+    expect(third.skipped).toBe(1);
+
+    const nodes = await allNodes(memos);
+    const copies = nodes.filter(
+      (n) => n.metadata?.importId === "shared-note" || n.id === "shared-note",
+    );
+    expect(copies.length).toBe(2);
+    expect(new Set(copies.map((n) => n.namespace))).toEqual(
+      new Set(["default", "work"]),
+    );
+    expect(new Set(copies.map((n) => n.id)).size).toBe(2);
+    await memos.close();
+  });
 });
 
 describe("JSON Lines edge cases", () => {
