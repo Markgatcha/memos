@@ -180,7 +180,6 @@ describe("support bundle allowlist", () => {
         output,
       ],
       {
-        cwd: dir,
         encoding: "utf8",
         env: {
           ...env,

@@ -165,7 +165,6 @@ describe("memos doctor CLI", () => {
       process.execPath,
       ["--import", "tsx", CLI_ENTRY, ...args],
       {
-        cwd: dir,
         encoding: "utf8",
         env: {
           ...env,
