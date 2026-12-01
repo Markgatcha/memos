@@ -4255,7 +4255,8 @@ export class MemOS {
     }
 
     // markdown or obsidian
-    const { mkdirSync, writeSync, openSync, closeSync } = await import("fs");
+    const { mkdirSync, writeSync, openSync, closeSync, existsSync } =
+      await import("fs");
     const { join } = await import("path");
     const outputDir = opts.output ?? "./memos-export";
     mkdirSync(outputDir, { recursive: true });
@@ -4264,10 +4265,17 @@ export class MemOS {
     for (const node of nodes) {
       // Ids become filenames: never let one carry a path separator. Two ids
       // can sanitize to the same filename — suffix instead of overwriting.
+      // Existing files in the output dir count as used too: an export must
+      // never clobber an unrelated note from an earlier export.
       const base = node.id.replace(/[^A-Za-z0-9._-]/g, "_");
       let filename = `${base}.md`;
       let suffix = 2;
-      while (usedFilenames.has(filename)) filename = `${base}-${suffix++}.md`;
+      while (
+        usedFilenames.has(filename) ||
+        existsSync(join(outputDir, filename))
+      ) {
+        filename = `${base}-${suffix++}.md`;
+      }
       usedFilenames.add(filename);
       const filepath = join(outputDir, filename);
       const content = this.nodeToMarkdown(node, format);
@@ -4764,19 +4772,28 @@ export class MemOS {
     if (!dryRun) {
       // Re-imports must be idempotent even when the first pass remapped an
       // unsafe id: match on metadata.importId as well as the node id.
-      const knownImportIds = new Set<string>();
+      // Scoped by namespace — importing the same export into a second
+      // namespace must not skip memories stored only in the first.
+      const knownImportIds = new Map<string, Set<string>>();
       for (const node of this.graph.getAllNodes()) {
         const importId = node.metadata?.importId;
-        if (typeof importId === "string") knownImportIds.add(importId);
+        if (typeof importId === "string") {
+          const set = knownImportIds.get(importId) ?? new Set<string>();
+          set.add(node.namespace ?? "default");
+          knownImportIds.set(importId, set);
+        }
       }
       for (const item of parsed.items) {
         const restore = item.restoreIdentity === true;
+        const targetNamespace =
+          opts.namespace ?? (restore ? item.namespace : undefined) ?? "default";
         // Only filename-safe ids are reused: exports write `<id>.md`.
         const restoreId =
           restore && item.id && isSafeNodeId(item.id) ? item.id : undefined;
         if (
           (restoreId && this.graph.getNode(restoreId)) ||
-          (item.id && knownImportIds.has(item.id))
+          (item.id &&
+            (knownImportIds.get(item.id)?.has(targetNamespace) ?? false))
         ) {
           rejected += 1; // Already present — re-import is idempotent.
           continue;
@@ -4866,8 +4883,21 @@ export class MemOS {
     // (or the parsed items in dry-run, without storing).
     const synthesized = { decisions: 0, preferences: 0, milestones: 0 };
     if (opts.synthesize) {
+      // Live synthesis reads only stored memories; the dry-run preview must
+      // exclude the ones a live pass would skip (expired restores).
+      const nowS = Math.floor(Date.now() / 1000);
+      const synthesisInput = dryRun
+        ? parsed.items.filter(
+            (item) =>
+              !(
+                item.restoreIdentity === true &&
+                item.expiresAt !== undefined &&
+                item.expiresAt <= nowS
+              ),
+          )
+        : storedNodes;
       const insights = synthesizeImportInsights(
-        (dryRun ? parsed.items : storedNodes).map((item, i) => ({
+        synthesisInput.map((item, i) => ({
           content: item.content,
           index: i,
         })),
