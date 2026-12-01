@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=MemOS
+GenericName=Memory Browser
+Comment=Browse, search and curate your local MemOS memory store
+Exec=memos-desktop
+Icon=io.github.markgatcha.memos
+Terminal=false
+Categories=Utility;Development;
+Keywords=memory;agent;mcp;llm;notes;

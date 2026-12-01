@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Validate with: appstreamcli validate io.github.markgatcha.memos.metainfo.xml -->
+<component type="desktop-application">
+  <id>io.github.markgatcha.memos</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>MemOS</name>
+  <summary>Browse and curate a local memory store for AI agents</summary>
+  <developer id="io.github.markgatcha">
+    <name>Markgatcha</name>
+  </developer>
+
+  <description>
+    <p>
+      MemOS Desktop is a native app for the MemOS memory store: the local-first,
+      graph-based memory layer that gives AI agents and LLM apps a memory that
+      survives restarts.
+    </p>
+    <ul>
+      <li>Search and browse the memories your agents have stored</li>
+      <li>Review quarantined or drifted records and see store health</li>
+      <li>Connect MemOS to the coding agents and harnesses you already use</li>
+    </ul>
+    <p>
+      Everything stays on your machine. Crash reports are opt-in and off by default.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">io.github.markgatcha.memos.desktop</launchable>
+  <provides>
+    <binary>memos-desktop</binary>
+  </provides>
+
+  <url type="homepage">https://github.com/Markgatcha/memos</url>
+  <url type="bugtracker">https://github.com/Markgatcha/memos/issues</url>
+  <url type="vcs-browser">https://github.com/Markgatcha/memos</url>
+
+  <content_rating type="oars-1.1"/>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+
+  <!--
+    Before Flathub submission (packaging/flatpak/README.md):
+    - add <screenshots> (Flathub requires at least one, hosted at a stable URL)
+    - add a <release version="X.Y.Z" date="YYYY-MM-DD"/> for every desktop-v* tag
+  -->
+  <releases>
+  </releases>
+</component>

@@ -1,0 +1,253 @@
+name: Desktop release
+
+# Builds the GPUI desktop app (apps/desktop-gpui) for Windows, macOS and Linux
+# and attaches the artifacts to a draft GitHub release.
+#
+#   push tag desktop-vX.Y.Z      -> build, package, create/update draft release
+#   workflow_dispatch, tag=...   -> rebuild a pushed desktop-v* tag and re-attach
+#   workflow_dispatch, no tag    -> build + package only (workflow artifacts)
+#
+# Safe before the desktop PR chain merges: when apps/desktop-gpui is absent on
+# the ref, the `meta` job prints a notice and every other job is skipped.
+#
+# Desktop releases are kept apart from the SDK release train: publish.yml,
+# publish-pypi.yml and prebuilds.yml skip desktop-v* releases, and the release
+# is created with --latest=false so the SDK release stays "Latest".
+# See docs/releasing.md.
+
+on:
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing desktop-v* tag to build and attach to (empty = build artifacts only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_DIR: apps/desktop-gpui
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  meta:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      present: ${{ steps.resolve.outputs.present }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Resolve tag and version
+        id: resolve
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ ! -f "$APP_DIR/Cargo.toml" ]; then
+            echo "::notice title=Desktop release skipped::$APP_DIR is not on this ref yet (it arrives with the desktop PR chain). Nothing to build."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          tag="${INPUT_TAG:-}"
+          if [ -z "$tag" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="$GITHUB_REF_NAME"
+          fi
+          crate_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$APP_DIR/Cargo.toml" | head -n 1)"
+
+          if [ -n "$tag" ]; then
+            case "$tag" in
+              desktop-v*) ;;
+              *) echo "::error::Desktop releases use desktop-v* tags, got '$tag'"; exit 1 ;;
+            esac
+            version="${tag#desktop-v}"
+            if [ "$version" != "$crate_version" ]; then
+              echo "::error::$tag does not match $APP_DIR/Cargo.toml version $crate_version"
+              exit 1
+            fi
+          else
+            version="${crate_version}-dev.${GITHUB_SHA::7}"
+          fi
+
+          {
+            echo "present=true"
+            echo "tag=$tag"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+          echo "MemOS Desktop $version (release tag: ${tag:-none, artifacts only})"
+
+  build:
+    name: Package (${{ matrix.target }})
+    needs: meta
+    if: needs.meta.outputs.present == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+          - os: macos-latest
+            target: macos-arm64
+          - os: ubuntu-latest
+            target: linux-x64
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      NAME: memos-desktop-${{ needs.meta.outputs.version }}-${{ matrix.target }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      # Same list as desktop-gpui.yml; keep the two in sync.
+      - name: Install Linux system libraries for GPUI
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            pkg-config \
+            libx11-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libwayland-dev \
+            libvulkan1 \
+            mesa-vulkan-drivers \
+            libasound2-dev \
+            libfontconfig1-dev \
+            libssl-dev
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release binary
+        working-directory: ${{ env.APP_DIR }}
+        run: cargo build --release --locked --bin memos-desktop
+
+      - name: Package archive
+        run: |
+          set -euo pipefail
+          exe="memos-desktop"
+          [ "$RUNNER_OS" = "Windows" ] && exe="memos-desktop.exe"
+          mkdir -p "dist/$NAME"
+          cp "$APP_DIR/target/release/$exe" LICENSE "$APP_DIR/README.md" "dist/$NAME/"
+          cd dist
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a -tzip "$NAME.zip" "$NAME" > /dev/null
+          else
+            tar -czf "$NAME.tar.gz" "$NAME"
+          fi
+          rm -rf "$NAME"
+          ls -l
+
+      - name: Package .deb
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          # Debian sorts "~" before the release, so 0.1.0~dev.abc < 0.1.0.
+          deb_version="$(printf '%s' "$VERSION" | tr '-' '~')"
+          root="$RUNNER_TEMP/deb/memos-desktop"
+          install -Dm755 "$APP_DIR/target/release/memos-desktop" "$root/usr/bin/memos-desktop"
+          install -Dm644 packaging/flatpak/io.github.markgatcha.memos.desktop \
+            "$root/usr/share/applications/io.github.markgatcha.memos.desktop"
+          install -Dm644 LICENSE "$root/usr/share/doc/memos-desktop/copyright"
+
+          # dpkg-shlibdeps needs a debian/control to run; a stub is enough.
+          work="$RUNNER_TEMP/deb/shlibs"
+          mkdir -p "$work/debian"
+          printf 'Source: memos-desktop\n\nPackage: memos-desktop\nArchitecture: any\n' > "$work/debian/control"
+          shlibs="$(cd "$work" && dpkg-shlibdeps -O "$root/usr/bin/memos-desktop" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')"
+          # GPUI loads Vulkan at runtime, so shlibdeps cannot see it.
+          depends="${shlibs:+$shlibs, }libvulkan1"
+
+          mkdir -p "$root/DEBIAN"
+          cat > "$root/DEBIAN/control" <<EOF
+          Package: memos-desktop
+          Version: $deb_version
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Markgatcha <Markgatcha@users.noreply.github.com>
+          Homepage: https://github.com/Markgatcha/memos
+          Depends: $depends
+          Recommends: mesa-vulkan-drivers
+          Description: Native desktop browser for the MemOS memory store
+           Local-first GPUI app for browsing, searching and curating MemOS memories.
+          EOF
+          dpkg-deb --build --root-owner-group "$root" "dist/memos-desktop_${deb_version}_amd64.deb"
+          dpkg-deb --info "dist/memos-desktop_${deb_version}_amd64.deb" | sed -n '/Package:/,/Recommends:/p'
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.target }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.deb
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Attach to GitHub release
+    needs: [meta, build]
+    if: needs.meta.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: dist
+          merge-multiple: true
+
+      - name: Create or update draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" * --clobber -R "$GITHUB_REPOSITORY"
+            echo "::notice::Updated assets on existing release $TAG"
+          else
+            notes="MemOS Desktop $VERSION. See apps/desktop-gpui/CHANGELOG.md for changes.
+
+          Downloads: Windows portable zip, macOS (Apple silicon) tar.gz, Linux tar.gz and .deb. Verify with SHA256SUMS.txt.
+          The binaries are not code-signed yet; see docs/releasing.md."
+            gh release create "$TAG" * -R "$GITHUB_REPOSITORY" \
+              --draft --latest=false --verify-tag \
+              --title "MemOS Desktop $VERSION" \
+              --notes "$notes"
+            echo "::notice::Created draft release $TAG. Review it, then publish."
+          fi
