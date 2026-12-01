@@ -176,6 +176,15 @@ jobs:
           path: coverage/lcov.info
           retention-days: 14
           if-no-files-found: error
+      # Public repo: tokenless upload. Never fails the job — the lcov
+      # artifact above stays the source of truth if Codecov is down.
+      - name: Upload coverage to Codecov
+        if: ${{ matrix.os == 'ubuntu-26.04' && matrix.node-version == 26 }}
+        uses: codecov/codecov-action@v7
+        with:
+          files: coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: false
 
   # ──────────────────────────────────────────────
   # Format check: `bun fmt` replaces Prettier. It
