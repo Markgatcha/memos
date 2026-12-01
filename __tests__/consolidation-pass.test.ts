@@ -318,7 +318,7 @@ describe("consolidate(): supersede-confirm", () => {
       "same_slot_replacement",
     );
     expect(verdict("Cat is named Tom", "Dog is now named Rex")).toBe(
-      "slot_mismatch",
+      "subject_mismatch",
     );
   });
 });

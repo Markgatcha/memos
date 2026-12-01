@@ -29,7 +29,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New `memos consolidate --undo <action-id>` / `MemOS.undoConsolidation()`
   reverses a merge or supersession. Also new: `--no-merge`, `--no-supersede`,
   and `--merge-threshold`. `ConsolidateResult` gains `supersessions`,
-  `contradictionsLeft`, `heldForReview`, and `mergeTruncated`.
+  `contradictionsLeft`, `heldForReview`, `mergeTruncated`, and
+  `recoveredMerges`.
+- Safety rules:
+  - A subject change is never treated as a replacement.
+  - Image memories merge only on an equal content digest.
+  - Signed numbers must match.
+  - Interrupted merges are rolled back on the next pass.
+  - Undo runs newest first per canonical memory.
+  - `revert` never treats a merged duplicate as a previous version.
+  - `memos dream` counts confirmed replacements as superseded.
+  - Watch mode and `memos dream` print undo ids.
 - `dedupe()` itself is unchanged. It is still destructive and is no longer
   called by `consolidate()`.
 
