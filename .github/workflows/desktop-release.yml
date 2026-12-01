@@ -50,13 +50,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       - name: Resolve tag and version
         id: resolve
         shell: bash
         env:
           INPUT_TAG: ${{ inputs.tag }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           if [ ! -f "$APP_DIR/Cargo.toml" ]; then
@@ -66,7 +67,10 @@ jobs:
           fi
 
           tag="${INPUT_TAG:-}"
-          if [ -z "$tag" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
+          # Only a real tag push makes the run a release. A manual run on a
+          # tag-shaped ref with empty input stays artifacts-only, so it can
+          # never replace published release assets by accident.
+          if [ -z "$tag" ] && [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$EVENT" = "push" ]; then
             tag="$GITHUB_REF_NAME"
           fi
           crate_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$APP_DIR/Cargo.toml" | head -n 1)"
@@ -115,10 +119,12 @@ jobs:
       VERSION: ${{ needs.meta.outputs.version }}
       NAME: memos-desktop-${{ needs.meta.outputs.version }}-${{ matrix.target }}
     steps:
+      # refs/tags/… pins tag checkouts: a branch sharing the tag's name must
+      # never win the checkout on a rebuild.
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       # Same list as desktop-gpui.yml; keep the two in sync.
       - name: Install Linux system libraries for GPUI

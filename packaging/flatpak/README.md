@@ -29,6 +29,11 @@ flatpak override --user --share=network io.github.markgatcha.memos
 flatpak override --user --filesystem=home io.github.markgatcha.memos
 ```
 
+Write mode works without an override: the app starts the MCP writer on the
+host through the Flatpak portal (`flatpak-spawn --host …`). It needs `npx`
+(or a `memos` CLI install) on the **host**, since neither exists inside the
+sandbox. Read and search flows never leave the sandbox.
+
 A store that lives outside `~/.memos` (set with `MEMOS_DB` or a saved setting)
 needs its own `--filesystem=` override.
 
@@ -41,7 +46,7 @@ flatpak install --user flathub org.freedesktop.Platform//24.08 org.freedesktop.S
   org.freedesktop.Sdk.Extension.rust-stable//24.08
 
 # 1. Generate offline cargo sources from the lockfile (re-run when Cargo.lock changes)
-pip install --user aiohttp toml
+pip install --user aiohttp tomlkit
 curl -LO https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py
 python3 flatpak-cargo-generator.py apps/desktop-gpui/Cargo.lock -o packaging/flatpak/cargo-sources.json
 

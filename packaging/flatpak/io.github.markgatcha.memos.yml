@@ -21,6 +21,10 @@ finish-args:
   - --device=dri
   # The memory store: ~/.memos/memos.db (cli.rs default path).
   - --filesystem=~/.memos:create
+  # Write mode: lets the app escape the sandbox with `flatpak-spawn --host`
+  # to start the MCP writer on the host (there is no npx/SDK CLI inside the
+  # sandbox). Read/search flows never use it.
+  - --talk-name=org.freedesktop.Flatpak
 
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin

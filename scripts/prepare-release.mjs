@@ -39,6 +39,10 @@ const date = dateIndex >= 0 ? args[dateIndex + 1] : new Date().toISOString().sli
 const next = args.find((arg, i) => !arg.startsWith("-") && !(dateIndex >= 0 && i === dateIndex + 1));
 
 if (!next || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(next)) fail(`invalid version: ${next ?? "(none)"}`);
+// check-versions.mjs (and the README badge regex) only accept stable
+// x.y.z — reject prereleases now, before any file is rewritten, so a
+// failed run never leaves half-bumped manifests behind.
+if (next.includes("-")) fail(`prepare-release only cuts stable releases; got ${next}`);
 if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? "")) fail(`invalid --date: ${date}`);
 
 const current = JSON.parse(read("package.json")).version;
@@ -65,7 +69,10 @@ const TARGETS = [
   ["plugin/.mcp.json", `(@mem-os/sdk@)${v}()`, Infinity],
   [".cursor-plugin/mcp.json", `(@mem-os/sdk@)${v}()`, Infinity],
   ["README.md", `(canonical, always-current build \\(v)${v}(\\))`, 1],
+  // Both the generated llms.txt AND its source doc: bumping only llms.txt
+  // leaves docs:llms:check failing on the next CI run.
   ["llms.txt", `(FastAPI OpenAPI document \\(MemOS )${v}(\\))`, 1],
+  ["docs/reference/http-api.md", `(FastAPI OpenAPI document \\(MemOS )${v}(\\))`, 1],
   ["integrations/dify/memos-openapi.yaml", `(^  version: )${v}($)`, 1],
 ];
 

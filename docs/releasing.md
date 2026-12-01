@@ -69,7 +69,13 @@ headings, and drop entries for work that was reverted. Commit the result as
 `Release v1.7.0`, open a PR to `main`, and merge it.
 
 The desktop version does not change here. To bump it, edit
-`apps/desktop-gpui/Cargo.toml` and `apps/desktop-gpui/CHANGELOG.md` directly.
+`apps/desktop-gpui/Cargo.toml` and `apps/desktop-gpui/CHANGELOG.md` directly,
+then refresh the lockfile — `memos-desktop` records its own version in
+`Cargo.lock`, and the release workflow builds with `--locked`:
+
+```sh
+cd apps/desktop-gpui && cargo check   # rewrites Cargo.lock with the new version
+```
 
 ## 4. Tag and publish the SDK release
 
