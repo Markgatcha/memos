@@ -24,88 +24,22 @@ import { loadCipherDriver } from "./storage/sqlite.js";
 import type { MemoryType } from "./types.js";
 
 // ---------------------------------------------------------------------------
-// Error codes
+// Error codes — the catalogue lives in errors.ts so `memos explain-error`
+// resolves MEMOS-E1xx codes too; re-exported here for existing importers.
 // ---------------------------------------------------------------------------
 
-export type DiagnosticCode =
-  | "MEMOS-E101"
-  | "MEMOS-E102"
-  | "MEMOS-E103"
-  | "MEMOS-E104"
-  | "MEMOS-E105"
-  | "MEMOS-E106"
-  | "MEMOS-E107"
-  | "MEMOS-E108"
-  | "MEMOS-E109"
-  | "MEMOS-E110"
-  | "MEMOS-E111"
-  | "MEMOS-E112";
+import {
+  DIAGNOSTIC_CODES,
+  diagnosticDocsUrl,
+  type DiagnosticCode,
+} from "./errors.js";
 
-export interface DiagnosticCodeInfo {
-  title: string;
-  fix: string;
-}
-
-/** Catalogue of doctor codes; docs/troubleshooting.md has one section per code. */
-export const DIAGNOSTIC_CODES: Readonly<
-  Record<DiagnosticCode, DiagnosticCodeInfo>
-> = {
-  "MEMOS-E101": {
-    title: "Memory store not found",
-    fix: "Check --db, ~/.memos/config.json, and .memos.json point at the right file, or run `memos init` to create a store.",
-  },
-  "MEMOS-E102": {
-    title: "Memory store cannot be opened",
-    fix: "Check file permissions and that the path is a MemOS SQLite database. Close other tools holding an exclusive lock.",
-  },
-  "MEMOS-E103": {
-    title: "Encrypted store: key missing or rejected",
-    fix: "Provide the key with --key, MEMOS_KEY, or the variable named by .memos.json privacy.cipherKeyEnv. If the store is not encrypted, unset the key.",
-  },
-  "MEMOS-E104": {
-    title: "SQLite integrity check failed",
-    fix: "Stop every MemOS process, copy the store aside, then `memos restore <backup>`. Do not keep writing to a corrupt file.",
-  },
-  "MEMOS-E105": {
-    title: "Store schema is behind this version",
-    fix: "Back up the store, then run any memos command once (e.g. `memos stats`); migrations are additive and run on open.",
-  },
-  "MEMOS-E106": {
-    title: "Write-ahead log is unusually large",
-    fix: "A long-lived reader is blocking checkpoints. Restart MCP servers and dashboards that hold the store open.",
-  },
-  "MEMOS-E107": {
-    title: "Low free disk space",
-    fix: "Free space on the store's volume. SQLite needs headroom for the WAL, backups, and migrations.",
-  },
-  "MEMOS-E108": {
-    title: "Unknown MEMOS_* environment variable",
-    fix: "Check the name for typos. MemOS ignores variables it does not recognise.",
-  },
-  "MEMOS-E109": {
-    title: "Invalid MemOS config file",
-    fix: "Fix .memos.json or ~/.memos/config.json: each must be a JSON object using only documented keys.",
-  },
-  "MEMOS-E110": {
-    title: "MCP handshake failed",
-    fix: "Reinstall (`npm i -g @mem-os/sdk`) so the MCP server dependencies resolve, then retry `memos doctor`.",
-  },
-  "MEMOS-E111": {
-    title: "Memories missing embeddings",
-    fix: "Run `memos reindex-embeddings` to backfill vectors.",
-  },
-  "MEMOS-E112": {
-    title: "Embeddings from mixed or stale models",
-    fix: "Run `memos reindex-embeddings --purge-stale` after changing the embedding model.",
-  },
-};
-
-const TROUBLESHOOTING_URL =
-  "https://github.com/Markgatcha/memos/blob/main/docs/troubleshooting.md";
-
-export function diagnosticDocsUrl(code: DiagnosticCode): string {
-  return `${TROUBLESHOOTING_URL}#${code.toLowerCase()}`;
-}
+export {
+  DIAGNOSTIC_CODES,
+  diagnosticDocsUrl,
+  type DiagnosticCode,
+  type DiagnosticCodeInfo,
+} from "./errors.js";
 
 // ---------------------------------------------------------------------------
 // Closed vocabularies
@@ -303,6 +237,7 @@ export interface DoctorOptions {
 // Entry point
 // ---------------------------------------------------------------------------
 
+/** Run every local doctor check and return the report; never writes to the store and never touches the network. */
 export async function runDoctorChecks(
   options: DoctorOptions,
 ): Promise<DoctorReport> {
@@ -334,10 +269,12 @@ export async function runDoctorChecks(
   return { dbPath: options.dbPath, checks, store, config };
 }
 
+/** Exit code for `memos doctor`: 1 when any check failed, 0 otherwise. */
 export function doctorExitCode(checks: readonly DoctorCheck[]): 0 | 1 {
   return checks.some((c) => c.status === "fail") ? 1 : 0;
 }
 
+/** Render doctor checks as human-readable PASS/WARN/FAIL lines. */
 export function formatDoctorChecks(checks: readonly DoctorCheck[]): string[] {
   return checks.map(
     (c) =>
@@ -360,6 +297,7 @@ export function formatDoctorFixes(checks: readonly DoctorCheck[]): string[] {
   return lines;
 }
 
+/** Format a byte count as B/KiB/MiB/GiB/TiB, or "unknown" when unmeasured. */
 export function formatBytes(bytes: number | null): string {
   if (bytes === null) return "unknown";
   const units = ["B", "KiB", "MiB", "GiB", "TiB"];

@@ -1456,15 +1456,33 @@ async function main(): Promise<void> {
     );
     if (!storeUsable) {
       // Stop before opening the store: a missing one would be created and a
-      // corrupt or locked one should not be written to.
+      // corrupt or locked one should not be written to. Crash history is
+      // still useful here — reading it never touches the database.
+      const lastCrash = readLatestCrashReport();
       if (jsonFlag) {
-        console.log(JSON.stringify({ checks: doctorReport.checks }, null, 2));
+        console.log(
+          JSON.stringify(
+            {
+              checks: doctorReport.checks,
+              ...(lastCrash ? { lastCrash } : {}),
+            },
+            null,
+            2,
+          ),
+        );
       } else {
         console.log("memos doctor — local checks (no network)");
         for (const line of formatDoctorChecks(doctorReport.checks))
           console.log(line);
         for (const line of formatDoctorFixes(doctorReport.checks))
           console.log(line);
+        if (lastCrash) {
+          console.log(
+            `Last crash report: [${String(lastCrash.code ?? "?")}] ` +
+              `${String(lastCrash.message ?? "").slice(0, 160)} ` +
+              `(${String(lastCrash.at ?? "unknown")})`,
+          );
+        }
         console.log("Doctor: store checks failed; later checks skipped.");
       }
       process.exitCode = 1;

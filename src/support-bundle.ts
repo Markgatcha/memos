@@ -277,6 +277,7 @@ export interface BuildSupportBundleOptions {
   recentErrorLimit?: number;
 }
 
+/** Build a sanitized support bundle from a doctor report, strictly limited to the allowlisted SUPPORT_BUNDLE_FIELDS. */
 export function buildSupportBundle(
   report: DoctorReport,
   options: BuildSupportBundleOptions = {},
@@ -411,6 +412,7 @@ export function bundleLeafPaths(value: unknown, prefix = ""): string[] {
   return [prefix];
 }
 
+/** Throw unless every leaf value in the bundle sits on an allowlisted field path — the structural guarantee no memory content can leak. */
 export function assertAllowlisted(bundle: unknown): void {
   const allowed = new Set(SUPPORT_BUNDLE_FIELDS.map((f) => f.path));
   for (const path of bundleLeafPaths(bundle)) {
@@ -430,6 +432,7 @@ export function assertAllowlisted(bundle: unknown): void {
 // Render + write
 // ---------------------------------------------------------------------------
 
+/** List every field the bundle can contain, printed before anything is written. */
 export function renderFieldInventory(): string[] {
   const width = Math.max(...SUPPORT_BUNDLE_FIELDS.map((f) => f.path.length));
   return SUPPORT_BUNDLE_FIELDS.map(
@@ -449,6 +452,7 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
+/** Render the bundle as Markdown; re-checks the allowlist before rendering. */
 export function renderSupportBundleMarkdown(bundle: SupportBundle): string {
   assertAllowlisted(bundle);
   const lines: string[] = [
