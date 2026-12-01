@@ -73,6 +73,7 @@ describe("ChatGPT importer", () => {
     const memos = makeMemos();
     await memos.init();
     const result = await memos.importExternal({
+      review: false, // tests parsing/attribution via search; review gate covered in import-bridges-review
       file: join(FIXTURES, "chatgpt-conversations.json"),
       source: "chatgpt",
     });
@@ -99,6 +100,7 @@ describe("ChatGPT importer", () => {
     const memos = makeMemos();
     await memos.init();
     await memos.importExternal({
+      review: false, // tests parsing/attribution via search; review gate covered in import-bridges-review
       file: join(FIXTURES, "chatgpt-conversations.json"),
       source: "chatgpt",
     });
@@ -123,6 +125,7 @@ describe("Claude importer", () => {
     const memos = makeMemos();
     await memos.init();
     const result = await memos.importExternal({
+      review: false, // tests parsing/attribution via search; review gate covered in import-bridges-review
       dir: join(FIXTURES, "claude-export"),
       source: "claude",
     });
@@ -149,6 +152,7 @@ describe("Claude importer", () => {
     const memos = makeMemos();
     await memos.init();
     const result = await memos.importExternal({
+      review: false, // tests parsing/attribution via search; review gate covered in import-bridges-review
       dir: join(FIXTURES, "claude-export"),
       source: "claude",
       dryRun: true,
@@ -215,6 +219,7 @@ describe("Slack importer", () => {
     const memos = makeMemos();
     await memos.init();
     const result = await memos.importExternal({
+      review: false, // tests parsing/attribution via search; review gate covered in import-bridges-review
       dir: join(FIXTURES, "slack-export"),
       source: "slack",
     });
@@ -277,6 +282,7 @@ describe("post-import synthesis (rule-based)", () => {
     const memos = makeMemos();
     await memos.init();
     const result = await memos.importExternal({
+      review: false, // tests parsing/attribution via search; review gate covered in import-bridges-review
       file: join(FIXTURES, "chatgpt-conversations.json"),
       source: "chatgpt",
       synthesize: true,
@@ -316,6 +322,7 @@ describe("post-import synthesis (rule-based)", () => {
     const memos = makeMemos();
     await memos.init();
     const result = await memos.importExternal({
+      review: false, // tests parsing/attribution via search; review gate covered in import-bridges-review
       file: join(FIXTURES, "chatgpt-conversations.json"),
       source: "chatgpt",
     });

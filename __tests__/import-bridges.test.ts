@@ -323,7 +323,7 @@ describe("mem0 / OpenMemory source", () => {
     });
     const [node] = await allNodes(memos);
     expect(node.metadata.importSource).toBe("mem0");
-    expect(node.metadata).not.toHaveProperty("reviewStatus");
+    expect(node.metadata.reviewStatus).toBe("pending"); // not the file's "approved"
     expect(node.metadata.importMetadata).toEqual({
       importSource: "user",
       reviewStatus: "approved",
