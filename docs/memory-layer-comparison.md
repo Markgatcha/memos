@@ -39,9 +39,9 @@ your agents share.
 | Retrieval | FTS5 + embeddings fused, relevance-gated | Vector search + filters | Graph traversal + search | File reads + root memories | Vector search |
 | Token budgeting | Context packs with token budgets and citations | You assemble the prompt | Context assembly | Root memories pinned in prompt | You assemble the prompt |
 | Write gating | Quarantine queue, provenance trust scores, memory-poisoning review UX | None in OSS pipeline | None documented | None | None |
-| Data ownership | Single SQLite file: copy, encrypt, export, delete | Platform-held or your vector store | Platform-held | Local files | Cloud-held |
+| Data ownership | Single SQLite file: encrypt, export, delete; use `memos backup` for a copy of a live store (a raw file copy can miss writes still in the WAL) | Platform-held or your vector store | Platform-held (Zep cloud); your own store when self-hosting Graphiti | Local files | Cloud-held; `./.supermemory` in local mode |
 | Interfaces | TS SDK, CLI, MCP, HTTP API, desktop app (preview) | Python/TS SDK, API, MCP | API, SDK | Agent runtime, API | API, MCP, apps |
-| Offline operation | Yes, fully | Library yes; platform no | No | Yes self-hosted | No |
+| Offline operation | Yes, fully | Library yes; platform no | No (Zep cloud); yes self-hosting Graphiti | Yes self-hosted | Partial — `supermemory local` mode |
 
 ## Where each wins
 
@@ -66,9 +66,11 @@ more than infrastructure you operate.
 
 ## Porting between them
 
-MemOS imports ChatGPT and Claude exports and exports JSON/Markdown/Obsidian;
-the file is yours, so migration out is trivially possible — deliberately.
-See `docs/quickstart-ingest.md`.
+MemOS imports ChatGPT and Claude exports with
+`memos import-external <file> --source auto|chatgpt|claude`, and exports with
+`memos export --format json|markdown|obsidian` (see the
+[CLI reference](reference/cli.md)). The file is yours, so migration out is
+trivially possible — deliberately.
 
 ---
 
