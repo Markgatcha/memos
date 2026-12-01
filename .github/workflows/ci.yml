@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   # Re-run CI by hand without pushing a commit — useful for re-warming the
   # Docker layer cache after it has been evicted.
   workflow_dispatch:
