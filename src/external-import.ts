@@ -518,7 +518,7 @@ export function parseExternalMemoryExport(
       const record = asRecord(entry);
       // Per-message lines (Claude Code session history, `{ role, content }`,
       // `{ sender, text }`) — user turns only, as for conversation trees.
-      if (record && isMessageEnvelope(record)) {
+      if (record && source !== "generic" && isMessageEnvelope(record)) {
         if (source === "auto" && asRecord(record.message)) detected = "claude";
         push(isUserTurn(record) ? parseMessageValue(record) : null);
         continue;
@@ -758,29 +758,33 @@ function parseMessageValue(
   const record = asRecord(value);
   if (!record) return parseGenericEntry(value);
   const tag = label ? { conversation: label } : {};
+  // Preserve the turn's own timestamp so imported history never pretends
+  // to be valid before it was written.
+  const stamp = parseTimestamp(record.created_at ?? record.timestamp);
+  const timed = stamp ? { createdAt: stamp } : {};
 
   // Claude Code session history: { type: "human"|"assistant", message: {...} }
   const type = typeof record.type === "string" ? record.type : "";
   const message = asRecord(record.message);
   if (message && (type === "human" || type === "user")) {
     const text = messageText(message.content);
-    if (text) return { content: text, ...tag };
+    if (text) return { content: text, ...timed, ...tag };
   }
 
   // { role: "user", content } shape
   const role = typeof record.role === "string" ? record.role : "";
   if (role === "user" || role === "human") {
     const text = messageText(record.content);
-    if (text) return { content: text, ...tag };
+    if (text) return { content: text, ...timed, ...tag };
   }
 
   // { sender: "human", text } shape (Claude export per-message)
   const sender = String(record.sender ?? "");
   if (sender === "human" || sender === "user") {
     const text = typeof record.text === "string" ? record.text.trim() : "";
-    if (text.length >= MIN_CONTENT_LENGTH) return { content: text, ...tag };
+    if (text.length >= MIN_CONTENT_LENGTH) return { content: text, ...timed, ...tag };
     const blocks = messageText(record.content);
-    if (blocks) return { content: blocks, ...tag };
+    if (blocks) return { content: blocks, ...timed, ...tag };
   }
   return parseGenericEntry(value);
 }

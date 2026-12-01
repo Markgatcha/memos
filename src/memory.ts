@@ -4260,9 +4260,15 @@ export class MemOS {
     const outputDir = opts.output ?? "./memos-export";
     mkdirSync(outputDir, { recursive: true });
 
+    const usedFilenames = new Set<string>();
     for (const node of nodes) {
-      // Ids become filenames: never let one carry a path separator.
-      const filename = `${node.id.replace(/[^A-Za-z0-9._-]/g, "_")}.md`;
+      // Ids become filenames: never let one carry a path separator. Two ids
+      // can sanitize to the same filename — suffix instead of overwriting.
+      const base = node.id.replace(/[^A-Za-z0-9._-]/g, "_");
+      let filename = `${base}.md`;
+      let suffix = 2;
+      while (usedFilenames.has(filename)) filename = `${base}-${suffix++}.md`;
+      usedFilenames.add(filename);
       const filepath = join(outputDir, filename);
       const content = this.nodeToMarkdown(node, format);
       const fd = openSync(filepath, "w");
@@ -4756,16 +4762,27 @@ export class MemOS {
     const autoApproveTags = new Set(this.config.review.autoApproveTags ?? []);
     const storedNodes: Array<{ id: string; content: string }> = [];
     if (!dryRun) {
+      // Re-imports must be idempotent even when the first pass remapped an
+      // unsafe id: match on metadata.importId as well as the node id.
+      const knownImportIds = new Set<string>();
+      for (const node of this.graph.getAllNodes()) {
+        const importId = node.metadata?.importId;
+        if (typeof importId === "string") knownImportIds.add(importId);
+      }
       for (const item of parsed.items) {
         const restore = item.restoreIdentity === true;
         // Only filename-safe ids are reused: exports write `<id>.md`.
         const restoreId =
           restore && item.id && isSafeNodeId(item.id) ? item.id : undefined;
-        if (restoreId && this.graph.getNode(restoreId)) {
+        if (
+          (restoreId && this.graph.getNode(restoreId)) ||
+          (item.id && knownImportIds.has(item.id))
+        ) {
           rejected += 1; // Already present — re-import is idempotent.
           continue;
         }
-        // Expiring memories keep their deadline; expired ones are dropped.
+        // Expiring memories keep their deadline; expired ones are dropped
+        // and counted as skipped (dry-run previews count them the same).
         let ttl: number | undefined;
         if (restore && item.expiresAt !== undefined) {
           ttl = item.expiresAt - Math.floor(Date.now() / 1000);
@@ -4892,11 +4909,21 @@ export class MemOS {
       }
     }
 
+    // Expired memories are skipped by a live restore; count them as skipped
+    // in dry-run previews too so both modes report the same numbers.
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const expiredCount = parsed.items.filter(
+      (item) =>
+        item.restoreIdentity === true &&
+        item.expiresAt !== undefined &&
+        item.expiresAt <= nowSeconds,
+    ).length;
+
     return {
       detected: parsed.detected,
       total: parsed.items.length,
       imported: dryRun ? 0 : imported,
-      skipped: parsed.skipped + rejected,
+      skipped: parsed.skipped + rejected + (dryRun ? expiredCount : 0),
       dryRun,
       durationMs: Date.now() - start,
       sampleIds,
@@ -5376,13 +5403,20 @@ export class MemOS {
       : await this.storage.getNode(id);
     if (!node) throw new Error(`Node not found: ${id}`);
     if (!node.quarantined) return node;
+    const metadata: Record<string, unknown> = {
+      ...node.metadata,
+      [QUARANTINE_RELEASED_METADATA_KEY]: true,
+      quarantineReleasedAt: Date.now(),
+    };
+    // Releasing IS the approval decision: a pending-review memory must leave
+    // the review queue, otherwise reviewReject could still delete it.
+    if (metadata.reviewStatus === "pending") {
+      metadata.reviewStatus = "approved";
+      metadata.reviewDecidedAt = Date.now();
+    }
     const updated = await this.updateNodeLogged(id, {
       quarantined: false,
-      metadata: {
-        ...node.metadata,
-        [QUARANTINE_RELEASED_METADATA_KEY]: true,
-        quarantineReleasedAt: Date.now(),
-      },
+      metadata,
     });
     if (!updated) throw new Error(`Node not found: ${id}`);
     this.graph.updateNode(updated);
