@@ -1836,6 +1836,16 @@ export interface StorageAdapter {
    */
   countContradictions?(status?: ContradictionStatus): Promise<number>;
 
+  /**
+   * List recorded contradiction pairs, optionally filtered by status,
+   * oldest first. Used by the consolidation pass to adjudicate
+   * `unresolved` candidates.
+   */
+  listContradictions?(
+    status?: ContradictionStatus,
+    limit?: number,
+  ): Promise<ContradictionRecord[]>;
+
   /** Transition a contradiction record between `unresolved`/`resolved`. */
   updateContradictionStatus?(
     id: string,
@@ -3124,6 +3134,14 @@ export interface DedupeMerge {
   reason: string;
   /** Mean cosine similarity across the cluster that was merged. */
   similarity: number;
+  /**
+   * Ledger action id for {@link MemOS.undoConsolidation}. Set on the
+   * reversible merges `consolidate()` performs; null in a dry run; absent
+   * on the legacy destructive `dedupe()`.
+   */
+  actionId?: string | null;
+  /** How the cluster matched: identical normalized content, or embedding similarity. */
+  match?: ConsolidationMatch;
 }
 
 /** Result returned by {@link MemOS.dedupe}. */
@@ -3222,6 +3240,20 @@ export interface ConsolidateOptions {
   minRetentionScore?: number;
   /** Only memories created more than this many days ago are eligible. Default 60. */
   olderThanDays?: number;
+  /**
+   * Run the reversible merge stage. Folded memories are kept as history
+   * (`validTo` set), not deleted, and the merge is recorded in the ledger.
+   * Default true.
+   */
+  merge?: boolean;
+  /** Cap on pairwise comparisons in the merge stage. Default 500_000. */
+  maxMergePairs?: number;
+  /**
+   * Adjudicate unresolved contradiction candidates with the strict
+   * same-fact replacement rule. Pairs that do not clearly match are left
+   * untouched. Default true.
+   */
+  supersede?: boolean;
 }
 
 /**
@@ -3290,8 +3322,82 @@ export interface ConsolidateResult {
   clusters: ClusterSummary[];
   /** Memories superseded by decay-based forgetting. */
   decayed: DecaySuperseded[];
+  /** Contradiction candidates confirmed as clear same-fact replacements. */
+  supersessions: ConsolidationSupersession[];
+  /** Contradiction candidates left untouched, each with the reason. */
+  contradictionsLeft: ConsolidationLeftPair[];
+  /** Memories kept out of automatic merging until a human reviews them. */
+  heldForReview: ConsolidationHold[];
+  /** True when the merge stage hit `maxMergePairs` before finishing. */
+  mergeTruncated: boolean;
   dryRun: boolean;
   durationMs: number;
+}
+
+/** How a consolidation merge matched its members. */
+export type ConsolidationMatch = "exact" | "embedding";
+
+/** A contradiction candidate confirmed by the consolidation pass. */
+export interface ConsolidationSupersession {
+  /** Ledger action id for {@link MemOS.undoConsolidation}; null in a dry run. */
+  actionId: string | null;
+  contradictionId: string;
+  /** The older memory, now historical. */
+  supersededId: string;
+  /** The newer memory that replaces it. */
+  replacementId: string;
+  /** Which strict rule matched: `same_slot_replacement` or `retraction`. */
+  rule: string;
+}
+
+/** Why the consolidation pass left a contradiction candidate alone. */
+export type ConsolidationLeaveReason =
+  | "missing_node"
+  | "quarantined"
+  | "historical"
+  | "review_hold"
+  | "ineligible"
+  | "namespace"
+  | "type_mismatch"
+  | "same_timestamp"
+  | "both_replacement_cues"
+  | "no_replacement_cue"
+  | "lower_trust_replacement"
+  | "different_subject"
+  | "no_value_change"
+  | "slot_mismatch";
+
+/** A contradiction candidate the consolidation pass did not act on. */
+export interface ConsolidationLeftPair {
+  contradictionId: string;
+  nodeA: string;
+  nodeB: string;
+  reason: ConsolidationLeaveReason;
+}
+
+/** A memory held back from automatic consolidation for human review. */
+export interface ConsolidationHold {
+  id: string;
+  reason: "released_from_quarantine";
+  /** The memory it would otherwise have been merged with. */
+  wouldMergeWith?: string;
+}
+
+/** Options for {@link MemOS.undoConsolidation}. */
+export interface UndoConsolidationOptions {
+  /** Report what would be restored without writing. Default false. */
+  dryRun?: boolean;
+}
+
+/** Result returned by {@link MemOS.undoConsolidation}. */
+export interface UndoConsolidationResult {
+  actionId: string;
+  kind: "merge" | "supersede";
+  /** Memories whose validity was reopened. */
+  restored: string[];
+  /** The canonical memory (merge) or replacement memory (supersede). */
+  anchorId: string;
+  dryRun: boolean;
 }
 
 // ---------------------------------------------------------------------------

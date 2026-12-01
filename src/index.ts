@@ -18,6 +18,12 @@
  */
 
 export { MemOS, MemorySkippedError, MEMOS_PRESET_CONFIGS } from "./memory.js";
+export {
+  CONSOLIDATION_MERGE_THRESHOLD,
+  judgeSupersession,
+  normalizeForMerge,
+  planMerges,
+} from "./consolidation.js";
 export type {
   MemOSPresetName,
   ForgetSourceOptions,
@@ -374,6 +380,13 @@ export type {
   ArchiveResult,
   ConsolidateOptions,
   ConsolidateResult,
+  ConsolidationHold,
+  ConsolidationLeaveReason,
+  ConsolidationLeftPair,
+  ConsolidationMatch,
+  ConsolidationSupersession,
+  UndoConsolidationOptions,
+  UndoConsolidationResult,
   ConversationMessage,
   ExtractedFact,
   ExtractFactsOptions,
