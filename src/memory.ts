@@ -2483,9 +2483,19 @@ export class MemOS {
    * Every ref referenced by ANY image node — including historical copies
    * folded by consolidation, since undo can restore them (and users can
    * inspect them); purging a file they reference would corrupt the ledger.
+   * The storage query catches refs committed after startup by other
+   * instances; the graph scan catches folded copies queryNodes omits.
    */
   private async collectLiveImageRefs(): Promise<Set<string>> {
     const refs = new Set<string>();
+    const hits = await this.storage.queryNodes({
+      tags: ["image"],
+      limit: 100_000,
+    });
+    for (const scored of hits) {
+      const image = this.imageAttachmentOf(scored.node);
+      if (image) refs.add(image.ref);
+    }
     for (const node of this.graph.getAllNodes()) {
       const image = this.imageAttachmentOf(node);
       if (image) refs.add(image.ref);
@@ -7108,6 +7118,10 @@ export class MemOS {
         ) {
           // These ids come from a dry-run rollback: preview them as the
           // live pass would see them after recovery — validTo cleared.
+          // A live run counts them within the 10k scan window; mirror that
+          // by displacing the tail of the scanned batch, so the preview
+          // and the live plan stay identical.
+          while (candidates.length >= 10_000) candidates.pop();
           candidates.push({
             node: { ...node, validTo: null },
             ...(vectors.get(id) ?? {}),
@@ -7166,21 +7180,14 @@ export class MemOS {
     const edgeIds = folded.map(() => generateId());
     const tagSet = new Set(canonical.tags);
     const contributedTags = [...new Set(folded.flatMap((n) => n.tags))];
-    // Captions are information too: digest-identical images merged with
-    // different captions keep every caption in the ledger entry, so nothing
-    // is lost even though only the canonical caption stays indexed.
-    // (Appending them to content was rejected: it changes the canonical's
-    // normalized key and breaks duplicate matching in later passes.)
-    const captionSet = new Set(
-      folded
-        .map((n) => n.content.trim())
-        .filter((c) => c.length > 0 && c !== canonical.content.trim()),
-    );
+    // Folded captions are NOT copied into the ledger: the historical nodes
+    // keep them (and undo restores them), but duplicating the text here
+    // would defeat per-source erasure — forgetSource must be able to
+    // certify that a forgotten source's words are gone.
     const entry = {
       actionId,
       at,
       state: "pending",
-      mergedCaptions: [...captionSet],
       match: planned.match,
       similarity: planned.similarity,
       folded: folded.map((n) => n.id),
