@@ -65,7 +65,6 @@ import {
   formatErrorCard,
   formatErrorExplainer,
   listErrorExplainers,
-  readLatestCrashReport,
   writeCrashReport,
 } from "./errors.js";
 import {
@@ -4226,17 +4225,18 @@ async function main(): Promise<void> {
           }
         }
 
-        const lastCrash = readLatestCrashReport();
+        // Same sanitized shape as the store-failure branch: crash reports
+        // retain raw arguments, which can quote memory text, so output is
+        // reduced to code + catalogue summary + time + command.
+        const lastCrash = readRecentErrors(undefined, 1)[0] ?? null;
         if (lastCrash) {
           report.lastCrash = lastCrash;
-          const crashCode = String(lastCrash.code ?? "");
-          const explainer = crashCode ? explainErrorCode(crashCode) : null;
+          const explainer = explainErrorCode(lastCrash.code);
           if (explainer) report.lastCrashExplainer = explainer;
           if (!jsonOut) {
             console.log(
-              `Last crash report: [${String(lastCrash.code ?? "?")}] ` +
-                `${String(lastCrash.message ?? "").slice(0, 160)} ` +
-                `(${String(lastCrash.at ?? "unknown")})`,
+              `Last crash: [${lastCrash.code}] ${lastCrash.summary} ` +
+                `(${lastCrash.at ?? "unknown"})`,
             );
             if (explainer) {
               console.log(
