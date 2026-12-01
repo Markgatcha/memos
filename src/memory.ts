@@ -16,6 +16,7 @@ import { performance } from "node:perf_hooks";
 import {
   MAX_IMPORT_FILE_BYTES,
   decodeExportText,
+  isSafeNodeId,
   parseExternalMemoryExport,
   parseExportDirectory,
   synthesizeImportInsights,
@@ -4260,7 +4261,8 @@ export class MemOS {
     mkdirSync(outputDir, { recursive: true });
 
     for (const node of nodes) {
-      const filename = `${node.id}.md`;
+      // Ids become filenames: never let one carry a path separator.
+      const filename = `${node.id.replace(/[^A-Za-z0-9._-]/g, "_")}.md`;
       const filepath = join(outputDir, filename);
       const content = this.nodeToMarkdown(node, format);
       const fd = openSync(filepath, "w");
@@ -4638,17 +4640,23 @@ export class MemOS {
    * provenance tier (pinned explicitly — a file cannot vouch for
    * itself) plus provenance tags (`imported`, `<source>`), so imported
    * memories are rankable but never outrank first-party facts, and the
-   * write gate screens them with its stricter low-trust rules. With
-   * `review: true` every item is additionally held in quarantine
-   * (`review:pending`) until a human approves it.
+   * write gate screens them with its stricter low-trust rules. By
+   * default every item (including synthesized insights) is also held in
+   * quarantine (`review:pending`) until a human approves it; file-supplied
+   * tags never count toward `review.autoApproveTags`. `review: false`
+   * lets items into recall immediately, still at the `imported` tier.
+   * Imports never run event-update resolution: external data cannot
+   * reschedule or cancel existing events.
    *
    * Vendor fields map onto the node as: export tags/categories → tags,
    * vendor metadata → `metadata.importMetadata` (nested so untrusted keys
    * can never collide with MemOS-internal metadata), vendor id →
    * `metadata.importId`, creation time → `validFrom`. A MemOS JSON
    * export (`source: "memos"`) also restores node id, `createdAt`,
-   * type, validity window, and namespace; re-importing ids that already
-   * exist is a no-op (counted as skipped).
+   * type, validity window, namespace, pool, expiry deadline, and the
+   * `metadata.event` schedule; re-importing ids that already exist is a
+   * no-op (counted as skipped), already-expired memories are skipped,
+   * and ids that are not filename-safe are replaced with fresh ones.
    *
    * With `synthesize: true`, a post-import pass extracts structured
    * decisions / preferences / milestones from the imported text using
@@ -4675,8 +4683,8 @@ export class MemOS {
     tags?: string[];
     /**
      * Hold every imported memory in quarantine (`review:pending`) until
-     * approved via the review queue. Default false (items still land at
-     * the low-trust `imported` tier).
+     * approved via the review queue. Default true; `false` admits items
+     * to recall immediately (still at the low-trust `imported` tier).
      */
     review?: boolean;
     /**
@@ -4744,14 +4752,43 @@ export class MemOS {
     const sampleIds: string[] = [];
     let imported = 0;
     let rejected = 0;
+    const review = opts.review ?? true;
+    const autoApproveTags = new Set(this.config.review.autoApproveTags ?? []);
     const storedNodes: Array<{ id: string; content: string }> = [];
     if (!dryRun) {
       for (const item of parsed.items) {
         const restore = item.restoreIdentity === true;
-        if (restore && item.id && this.graph.getNode(item.id)) {
+        // Only filename-safe ids are reused: exports write `<id>.md`.
+        const restoreId =
+          restore && item.id && isSafeNodeId(item.id) ? item.id : undefined;
+        if (restoreId && this.graph.getNode(restoreId)) {
           rejected += 1; // Already present — re-import is idempotent.
           continue;
         }
+        // Expiring memories keep their deadline; expired ones are dropped.
+        let ttl: number | undefined;
+        if (restore && item.expiresAt !== undefined) {
+          ttl = item.expiresAt - Math.floor(Date.now() / 1000);
+          if (ttl <= 0) {
+            rejected += 1;
+            continue;
+          }
+        }
+        // File-supplied tags never count toward review auto-approval; the
+        // full original list is kept in metadata.importTags.
+        const sourceTags = item.tags ?? [];
+        const fileTags = review
+          ? sourceTags.filter((tag) => !autoApproveTags.has(tag))
+          : sourceTags;
+        // Restored reminder schedule: event listings read metadata.event.
+        const rawEvent = restore ? item.metadata?.event : undefined;
+        const event =
+          rawEvent &&
+          typeof rawEvent === "object" &&
+          !Array.isArray(rawEvent) &&
+          typeof (rawEvent as Record<string, unknown>).at === "string"
+            ? rawEvent
+            : undefined;
         const namespace =
           opts.namespace ?? (restore ? item.namespace : undefined);
         // MemOS round-trips restore the exported window verbatim (null =
@@ -4765,22 +4802,29 @@ export class MemOS {
               ...new Set([
                 "imported",
                 parsed.detected,
-                ...(item.tags ?? []),
+                ...fileTags,
                 ...(opts.tags ?? []),
               ]),
             ],
             ...(namespace ? { namespace } : {}),
             ...(validFrom ? { validFrom } : {}),
-            ...(opts.review ? { review: true } : {}),
-            ...(restore && item.id ? { id: item.id } : {}),
+            ...(review ? { review: true } : {}),
+            eventUpdate: false,
+            ...(restoreId ? { id: restoreId } : {}),
+            ...(ttl !== undefined ? { ttl } : {}),
+            ...(restore && item.pool ? { pool: item.pool as MemoryPool } : {}),
             ...(restore && item.createdAt ? { createdAt: item.createdAt } : {}),
             ...(restore && item.validTo !== undefined
               ? { validTo: item.validTo }
               : {}),
             ...(restore && item.type ? { type: item.type as MemoryType } : {}),
             metadata: {
+              ...(event ? { event } : {}),
               importSource: parsed.detected,
               ...(item.id ? { importId: item.id } : {}),
+              ...(fileTags.length !== sourceTags.length
+                ? { importTags: sourceTags }
+                : {}),
               ...(item.createdAt ? { importCreatedAt: item.createdAt } : {}),
               ...(item.author ? { importAuthor: item.author } : {}),
               ...(item.channel ? { importChannel: item.channel } : {}),
@@ -4823,6 +4867,9 @@ export class MemOS {
           try {
             await this.store(insight.text, {
               source: "external_data",
+              provenance: "imported",
+              eventUpdate: false,
+              ...(review ? { review: true } : {}),
               type: insight.kind === "preference" ? "preference" : "fact",
               tags: [
                 "synthesized",

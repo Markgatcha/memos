@@ -100,6 +100,10 @@ export interface ExternalMemoryItem {
   validFrom?: number | null;
   validTo?: number | null;
   namespace?: string;
+  /** MemOS round-trip: expiry deadline in Unix seconds. */
+  expiresAt?: number;
+  /** MemOS round-trip: retrieval pool. */
+  pool?: string;
 }
 
 export interface ParsedExternalExport {
@@ -137,23 +141,25 @@ export function decodeExportText(
   try {
     return { value: JSON.parse(body), skipped: 0 };
   } catch (err) {
+    // Any line may be malformed (including the first); the text counts
+    // as JSON Lines when at least one line is a JSON object or array.
     const lines = body.split(/\r?\n/).filter((l) => l.trim().length > 0);
     if (lines.length > 1) {
       const values: unknown[] = [];
       let skipped = 0;
-      for (const [i, line] of lines.entries()) {
+      let structured = false;
+      for (const line of lines) {
         let value: unknown;
         try {
           value = JSON.parse(line);
         } catch {
-          if (i === 0) break;
           skipped += 1;
           continue;
         }
-        if (i === 0 && (value === null || typeof value !== "object")) break;
+        if (value !== null && typeof value === "object") structured = true;
         values.push(value);
       }
-      if (values.length > 0) return { value: values, skipped };
+      if (structured) return { value: values, skipped };
     }
     return { error: err instanceof Error ? err.message : String(err) };
   }
@@ -170,6 +176,30 @@ function parseTimestamp(value: unknown): number | undefined {
     if (!Number.isNaN(parsed) && parsed > 0) return parsed;
   }
   return undefined;
+}
+
+/**
+ * Node ids restored from a MemOS export must be filename-safe: exports
+ * and MemFS use the id in file paths, so a crafted id such as
+ * `../../x` would escape the export directory. Unsafe ids are recorded
+ * in `metadata.importId` and a fresh id is generated instead.
+ */
+const SAFE_NODE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+export function isSafeNodeId(id: string): boolean {
+  return SAFE_NODE_ID.test(id);
+}
+
+/** Tags exactly as `store()` would keep them: non-empty strings, deduped. */
+function verbatimTags(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [
+    ...new Set(
+      value.filter(
+        (t): t is string => typeof t === "string" && t.trim().length > 0,
+      ),
+    ),
+  ];
 }
 
 /** Trimmed, deduped, length-capped string tags. */
@@ -349,6 +379,8 @@ const MEMOS_TYPES = new Set([
   "custom",
 ]);
 
+const MEMOS_POOLS = new Set(["event", "note", "procedure", "visual"]);
+
 /** A node from `memos export --format json`. */
 function looksLikeMemosNode(record: Record<string, unknown>): boolean {
   return (
@@ -370,8 +402,10 @@ function optionalTime(value: unknown): number | null | undefined {
 function parseMemosNode(entry: unknown): ExternalMemoryItem | null {
   const record = asRecord(entry);
   if (!record) return parseGenericEntry(entry);
-  const text = typeof record.content === "string" ? record.content.trim() : "";
-  if (text.length < MIN_CONTENT_LENGTH) return null;
+  // Content is restored verbatim: `store()` accepted it as-is, so short
+  // values ("42") and surrounding whitespace are part of the memory.
+  const text = typeof record.content === "string" ? record.content : "";
+  if (!text.trim()) return null;
   const id =
     typeof record.id === "string" && record.id.trim()
       ? record.id.trim()
@@ -382,13 +416,18 @@ function parseMemosNode(entry: unknown): ExternalMemoryItem | null {
     record.createdAt > 0
       ? record.createdAt
       : undefined;
-  const tags = stringList(record.tags);
+  const tags = verbatimTags(record.tags);
   const metadata = asRecord(record.metadata);
   const validFrom = optionalTime(record.validFrom);
   const validTo = optionalTime(record.validTo);
+  const expiresAt = optionalTime(record.expiresAt);
   return {
     content: text,
     restoreIdentity: true,
+    ...(typeof expiresAt === "number" && expiresAt > 0 ? { expiresAt } : {}),
+    ...(typeof record.pool === "string" && MEMOS_POOLS.has(record.pool)
+      ? { pool: record.pool }
+      : {}),
     ...(id ? { id } : {}),
     ...(createdAt ? { createdAt } : {}),
     ...(tags.length > 0 ? { tags } : {}),
@@ -440,6 +479,9 @@ export function parseExternalMemoryExport(
     } else if (Array.isArray(record.results)) {
       // mem0 `get_all` / search API response shape.
       root = record.results;
+    } else {
+      // A single bare record (one-line JSON Lines, one mem0 memory).
+      root = [record];
     }
   }
 
@@ -474,6 +516,13 @@ export function parseExternalMemoryExport(
   if (Array.isArray(root)) {
     for (const entry of root) {
       const record = asRecord(entry);
+      // Per-message lines (Claude Code session history, `{ role, content }`,
+      // `{ sender, text }`) — user turns only, as for conversation trees.
+      if (record && isMessageEnvelope(record)) {
+        if (source === "auto" && asRecord(record.message)) detected = "claude";
+        push(isUserTurn(record) ? parseMessageValue(record) : null);
+        continue;
+      }
       const isChatGpt =
         source === "chatgpt" ||
         (source === "auto" &&
@@ -676,30 +725,62 @@ function parseJsonlLine(
   } catch {
     return null;
   }
+  return parseMessageValue(value, source);
+}
+
+/**
+ * A top-level per-message record rather than a conversation or memory:
+ * `{ type, message: {...} }`, `{ role, ... }`, or `{ sender, ... }`.
+ */
+function isMessageEnvelope(record: Record<string, unknown>): boolean {
+  if ("mapping" in record || "chat_messages" in record) return false;
+  return (
+    (typeof record.type === "string" && asRecord(record.message) !== null) ||
+    typeof record.role === "string" ||
+    typeof record.sender === "string"
+  );
+}
+
+function isUserTurn(record: Record<string, unknown>): boolean {
+  const isUser = (v: unknown): boolean => v === "user" || v === "human";
+  if (typeof record.type === "string" && asRecord(record.message)) {
+    return isUser(record.type);
+  }
+  if (typeof record.role === "string") return isUser(record.role);
+  return isUser(record.sender);
+}
+
+/** Sniff one decoded message value (see {@link parseJsonlLine}). */
+function parseMessageValue(
+  value: unknown,
+  label?: string,
+): ExternalMemoryItem | null {
   const record = asRecord(value);
   if (!record) return parseGenericEntry(value);
+  const tag = label ? { conversation: label } : {};
 
   // Claude Code session history: { type: "human"|"assistant", message: {...} }
   const type = typeof record.type === "string" ? record.type : "";
   const message = asRecord(record.message);
   if (message && (type === "human" || type === "user")) {
     const text = messageText(message.content);
-    if (text) return { content: text, conversation: source };
+    if (text) return { content: text, ...tag };
   }
 
   // { role: "user", content } shape
   const role = typeof record.role === "string" ? record.role : "";
   if (role === "user" || role === "human") {
     const text = messageText(record.content);
-    if (text) return { content: text, conversation: source };
+    if (text) return { content: text, ...tag };
   }
 
   // { sender: "human", text } shape (Claude export per-message)
-  if (String(record.sender ?? "") === "human") {
+  const sender = String(record.sender ?? "");
+  if (sender === "human" || sender === "user") {
     const text = typeof record.text === "string" ? record.text.trim() : "";
-    if (text.length >= MIN_CONTENT_LENGTH) {
-      return { content: text, conversation: source };
-    }
+    if (text.length >= MIN_CONTENT_LENGTH) return { content: text, ...tag };
+    const blocks = messageText(record.content);
+    if (blocks) return { content: blocks, ...tag };
   }
   return parseGenericEntry(value);
 }

@@ -16,11 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `metadata` is kept under `metadata.importMetadata`, and the vendor id
   under `metadata.importId`. `--source auto` detects the shape.
 - **`--source memos`** re-imports `memos export --format json` output
-  losslessly: node ids, `createdAt`, type, tags, validity window, and
-  namespace are restored. Re-importing ids that already exist is a no-op
-  (counted as skipped). Auto-detected.
-- **`--review`** on `memos import-external` and `memos import` holds every
-  imported memory in quarantine (`review:pending`) until approved.
+  losslessly: node ids, `createdAt`, content (verbatim), type, tags,
+  validity window, namespace, pool, expiry deadline, and the
+  `metadata.event` reminder schedule are restored. Re-importing ids that
+  already exist is a no-op (counted as skipped); already-expired memories
+  are skipped. Auto-detected.
+- Imports are **held for review by default**: every imported memory, and
+  every `--synthesize` insight, is quarantined (`review:pending`) until
+  approved (`memos quarantine release <id>`). `--no-review` on
+  `memos import-external` and `memos import` (API: `review: false`)
+  admits them to recall immediately.
 - `CreateMemoryInput.createdAt` (clamped to the write time) for
   identity-preserving imports.
 
@@ -31,7 +36,12 @@ Every imported memory is pinned to the `imported` provenance tier
 low-trust rules. Trust signals in a file (provenance tier, importance,
 quarantine state) are never carried over. Vendor metadata is nested under
 `metadata.importMetadata` and can no longer collide with MemOS-internal
-metadata keys.
+metadata keys. File-supplied tags never match `review.autoApproveTags`
+(the original list is kept in `metadata.importTags`). Imports never run
+event-update resolution, so external data cannot reschedule or cancel
+existing events. Restored node ids must be filename-safe (others get a
+fresh id), and `memos export --format markdown|obsidian` replaces path
+characters in ids when naming files.
 
 ### Fixed - Import robustness
 
@@ -39,7 +49,10 @@ metadata keys.
   empty; the BOM is now stripped.
 - An unparseable export file reported "0 imported, 0 skipped" instead of
   failing; it now errors with the parse reason. JSON Lines files are
-  accepted, with malformed lines counted as skipped.
+  accepted (including a single-record file and files whose first line is
+  malformed), with malformed lines counted as skipped. Per-message lines
+  (Claude Code session history, `{ role, content }`, `{ sender, text }`)
+  import user turns only.
 - Newer Claude exports that carry turns in `content` blocks with an empty
   `text` field imported nothing; content blocks are now read.
 - Directory imports silently dropped JSON files over 10 MB (ChatGPT's

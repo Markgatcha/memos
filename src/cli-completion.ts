@@ -118,7 +118,7 @@ const COMMAND_FLAGS: Record<string, string[]> = {
   "import-external": [
     "--source",
     "--dry-run",
-    "--review",
+    "--no-review",
     "--max-items",
     "--namespace",
   ],
@@ -128,6 +128,7 @@ const COMMAND_FLAGS: Record<string, string[]> = {
     "--dir",
     "--synthesize",
     "--dry-run",
+    "--no-review",
     "--max-items",
     "--namespace",
   ],

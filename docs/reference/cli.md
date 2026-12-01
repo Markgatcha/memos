@@ -240,7 +240,7 @@ memos import-external <file>
 ```
 
 [--source auto|chatgpt|claude|generic|mem0|memos]
-  [--dry-run] [--review] [--max-items <n>] [--namespace <ns>]
+  [--dry-run] [--no-review] [--max-items <n>] [--namespace <ns>]
 
 Import a memory export file (JSON or JSON Lines, max 256 MiB).
 --source auto (default) sniffs the shape:
@@ -256,9 +256,12 @@ Import a memory export file (JSON or JSON Lines, max 256 MiB).
 - generic: strings or objects with content/text/memory fields
 
 External data is untrusted: every imported memory is stored at the
-low-trust 'imported' provenance tier and screened by the write gate.
---review also holds each one in quarantine until approved. Trust
-signals in the file (provenance, importance) are never carried over.
+low-trust 'imported' provenance tier, screened by the write gate, and
+held in quarantine until approved ('memos quarantine release <id>').
+--no-review admits imports to recall immediately. File tags never
+count toward review auto-approval, imports never reschedule or cancel
+existing events, and trust signals in the file (provenance,
+importance) are never carried over.
 
 ### `memos import`
 
@@ -266,10 +269,11 @@ signals in the file (provenance, importance) are never carried over.
 memos import --from chatgpt|claude|slack (--file <path> | --dir <path>)
 ```
 
-[--synthesize] [--dry-run] [--review] [--max-items <n>] [--namespace <ns>]
+[--synthesize] [--dry-run] [--no-review] [--max-items <n>] [--namespace <ns>]
 
-Import a chat export. --dry-run previews without writing. Imports land
-at the low-trust 'imported' tier; --review holds them for approval.
+Import a chat export. --dry-run previews without writing. Imports
+(and --synthesize insights) land at the low-trust 'imported' tier and
+are held for review; --no-review admits them to recall immediately.
 
 ### `memos learn`
 
