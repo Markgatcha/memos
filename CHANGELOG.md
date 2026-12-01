@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added - Import bridges: mem0 / OpenMemory and MemOS round-trip
+
+- **`memos import-external --source mem0`** imports mem0 / OpenMemory
+  exports (`{ results: [...] }`, `{ memories: [...] }`, a bare array, or
+  JSON Lines). `text`/`memory`/`content` becomes the memory content,
+  `categories` become tags, `created_at` becomes `validFrom`, vendor
+  `metadata` is kept under `metadata.importMetadata`, and the vendor id
+  under `metadata.importId`. `--source auto` detects the shape.
+- **`--source memos`** re-imports `memos export --format json` output
+  losslessly: node ids, `createdAt`, type, tags, validity window, and
+  namespace are restored. Re-importing ids that already exist is a no-op
+  (counted as skipped). Auto-detected.
+- **`--review`** on `memos import-external` and `memos import` holds every
+  imported memory in quarantine (`review:pending`) until approved.
+- `CreateMemoryInput.createdAt` (clamped to the write time) for
+  identity-preserving imports.
+
+### Changed - Imported data is explicitly low-trust
+
+Every imported memory is pinned to the `imported` provenance tier
+(`source: "external_data"`), so the write gate applies its stricter
+low-trust rules. Trust signals in a file (provenance tier, importance,
+quarantine state) are never carried over. Vendor metadata is nested under
+`metadata.importMetadata` and can no longer collide with MemOS-internal
+metadata keys.
+
+### Fixed - Import robustness
+
+- Files with a UTF-8 BOM (common for exports saved on Windows) parsed as
+  empty; the BOM is now stripped.
+- An unparseable export file reported "0 imported, 0 skipped" instead of
+  failing; it now errors with the parse reason. JSON Lines files are
+  accepted, with malformed lines counted as skipped.
+- Newer Claude exports that carry turns in `content` blocks with an empty
+  `text` field imported nothing; content blocks are now read.
+- Directory imports silently dropped JSON files over 10 MB (ChatGPT's
+  `conversations.json` often is). The limit is now 256 MiB, matching
+  single-file imports, and oversized files are counted as skipped.
+  Single files over the limit fail with an actionable error instead of an
+  opaque V8 string-length crash.
+- `--source` is validated; unknown values are rejected instead of being
+  stored as a tag.
+- Content-hash dedupe applies NFC normalization, so composed and
+  decomposed unicode spellings of the same text import once.
+
 ### Added - Harness connectivity: DeepSeek Harness and OpenCode 2.x
 
 `memos connect` now knows three new targets:

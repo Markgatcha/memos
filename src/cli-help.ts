@@ -281,16 +281,17 @@ Restore the database from a backup file.`,
   [--dry-run] [--review] [--max-items <n>] [--namespace <ns>]
 
 Import a memory export file (JSON or JSON Lines, max 256 MiB).
-  chatgpt  conversations.json (user turns)
-  claude   conversations.json (human turns; text or content blocks)
-  mem0     mem0 / OpenMemory export: text|memory -> content,
-           categories -> tags, created_at -> validFrom,
-           metadata -> metadata.importMetadata, id -> metadata.importId
-  memos    'memos export --format json' output; restores ids,
-           createdAt, type, tags, validity window (lossless round-trip;
-           existing ids are skipped)
-  generic  strings or objects with content/text/memory fields
---source auto (default) sniffs the shape.
+--source auto (default) sniffs the shape:
+
+- chatgpt: conversations.json (user turns)
+- claude: conversations.json (human turns; text or content blocks)
+- mem0: mem0 / OpenMemory export. text/memory -> content,
+  categories -> tags, created_at -> validFrom, metadata ->
+  metadata.importMetadata, id -> metadata.importId
+- memos: 'memos export --format json' output. Restores ids, createdAt,
+  type, tags, and validity window (lossless round-trip; ids that
+  already exist are skipped)
+- generic: strings or objects with content/text/memory fields
 
 External data is untrusted: every imported memory is stored at the
 low-trust 'imported' provenance tier and screened by the write gate.
