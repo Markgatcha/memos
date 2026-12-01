@@ -4781,10 +4781,12 @@ export class MemOS {
         // (generated) importId and the original export's. Index both or
         // replaying the original export after a restore duplicates the
         // memory. Vendor imports (mem0 etc.) also nest payload metadata
-        // there, so only trust the nested id on memos restores — a vendor
-        // field named importId is not a memory id.
+        // there, so only trust the nested id on identity-restored copies —
+        // a vendor field named importId is not a memory id. (Restore
+        // copies are stamped below; in a mixed auto-detected file the
+        // shared importSource label can't be trusted.)
         const nested =
-          node.metadata?.importSource === "memos" &&
+          node.metadata?.restoredIdentity === true &&
           isRecord(node.metadata?.importMetadata)
             ? node.metadata.importMetadata.importId
             : undefined;
@@ -4876,6 +4878,7 @@ export class MemOS {
             metadata: {
               ...(event ? { event } : {}),
               importSource: parsed.detected,
+              ...(restore ? { restoredIdentity: true } : {}),
               ...(item.id ? { importId: item.id } : {}),
               ...(fileTags.length !== sourceTags.length
                 ? { importTags: sourceTags }
