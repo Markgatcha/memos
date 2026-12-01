@@ -63,6 +63,7 @@ export const CLI_COMMANDS: readonly string[] = [
   "feedback",
   "compact",
   "doctor",
+  "support-bundle",
   "connect",
   "reindex-embeddings",
   "extract-facts",
@@ -410,10 +411,21 @@ task succeeded. Future ranking is promoted/demoted from this evidence.`,
 
 Fidelity backfill: generate missing L1/L2 levels for stored memories.
 --stats shows average tokens per level.`,
-  doctor: `memos doctor [--json]
+  doctor: `memos doctor [--network] [--json]
 
-Health-check the store, embedding config, and endpoints. Prints findings
-with pointers to the Troubleshooting Playbook.`,
+Local health check: store presence, schema, PRAGMA integrity_check, WAL,
+disk usage, memory counts by provenance and type, config/env validation,
+and an in-process MCP handshake. Makes no network calls unless --network
+is passed (then it also probes embedding/rerank endpoints). Findings carry
+MEMOS-E1xx codes; see docs/troubleshooting.md. Exits 1 on any failure.`,
+  "support-bundle": `memos support-bundle [--output <file>] [--json]
+
+Write a sanitized diagnostics report built from a fixed allowlist:
+versions, schema version, row counts, config key and MEMOS_* variable
+NAMES, doctor statuses, and recent error codes. Never memory content,
+titles, tags, paths, or variable values. Prints the field list before
+writing. --output ending in .json writes JSON; anything else Markdown.
+Nothing is sent anywhere. See docs/privacy.md.`,
   connect: `memos connect <target> [--write] [--json]
 
 Register the MemOS MCP server with a coding harness: claude-code, cursor,
