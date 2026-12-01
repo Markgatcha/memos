@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed - Consolidation is reversible and resolves clear contradictions
+
+- `memos consolidate` / `MemOS.consolidate()` no longer hard-deletes merged
+  duplicates. The merge stage keeps folded memories as history (`validTo`
+  set) and links them to the canonical memory with a `temporal_precedes` edge.
+  The canonical memory is the one with the strongest provenance. It gets the
+  tag union, the highest importance, and the summed access count, and its
+  ledger (`metadata.consolidation.merges`) holds every folded id and source
+  ref.
+- Matching is now conservative: identical normalized content, or cosine
+  similarity of at least **0.95** (was 0.92) with matching negation and
+  numbers.
+- New supersede-confirm stage: unresolved write-time contradiction candidates
+  are resolved only when they are a clear same-slot replacement (or a
+  retraction) from a source at least as trusted. All other pairs are left
+  unresolved and reported with a reason.
+- Quarantined and pending-review memories are never touched. Memories
+  released from quarantine are reported as `heldForReview` instead of being
+  folded.
+- New `memos consolidate --undo <action-id>` / `MemOS.undoConsolidation()`
+  reverses a merge or supersession. Also new: `--no-merge`, `--no-supersede`,
+  and `--merge-threshold`. `ConsolidateResult` gains `supersessions`,
+  `contradictionsLeft`, `heldForReview`, and `mergeTruncated`.
+- `dedupe()` itself is unchanged. It is still destructive and is no longer
+  called by `consolidate()`.
+
 ### Added - Harness connectivity: DeepSeek Harness and OpenCode 2.x
 
 `memos connect` now knows three new targets:
