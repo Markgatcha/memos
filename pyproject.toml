@@ -8,7 +8,7 @@ build-backend = "hatchling.build"
 # pre-existing "memos-sdk"), and plain "memos" is taken by an unrelated
 # project. The npm scope stays @mem-os/sdk; the import name stays `memos`.
 name = "mem-os-python"
-version = "1.6.27"
+version = "1.7.0"
 description = "Universal, local-first, persistent memory layer for AI agents, LLM apps, and chatbots."
 readme = "README.md"
 license = "MIT"
