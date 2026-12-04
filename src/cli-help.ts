@@ -331,12 +331,20 @@ Store a reminder firing at <when>. Example:
   digest: `memos digest [--json]
 
 Run consolidation now and print a summary.`,
-  consolidate: `memos consolidate [--dry-run] [--no-summarize] [--no-decay]
+  consolidate: `memos consolidate [--dry-run] [--no-merge] [--merge-threshold <cos>]
+  [--no-supersede] [--no-summarize] [--no-decay]
   [--decay-half-life <days>] [--min-retention <score>] [--older-than <days>]
-  [--namespace <ns>] [--watch] [--interval-min <n>]
+  [--namespace <ns>] [--watch] [--interval-min <n>] [--json]
+memos consolidate --undo <action-id> [--dry-run]
 
-Offline maintenance pass: merge duplicates, archive stale memories,
-supersede decayed ones (kept as history), distill cluster summary notes.`,
+Offline maintenance pass. Merges duplicates reversibly (exact normalized
+match, or cosine >= 0.95 with matching negation and numbers; folded
+memories are kept as history), confirms only clear same-fact replacements
+among unresolved contradictions, archives stale memories, supersedes
+decayed ones, and distills cluster summary notes. Quarantined memories are
+never touched; memories released from quarantine are held for review.
+--dry-run prints the full plan and writes nothing. Each merge and
+supersession prints an action id; --undo <id> reverses it.`,
   dream: `memos dream [--dry-run] [--namespace <ns>] [--json]
   [--schedule hourly|daily|weekly]
 

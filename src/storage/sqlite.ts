@@ -2266,6 +2266,34 @@ export class SQLiteStorage implements StorageAdapter {
     return rows.map((row) => this.rowToContradiction(row));
   }
 
+  /**
+   * List recorded contradiction pairs, oldest first (`detected_at`, then
+   * id), optionally filtered by status.
+   *
+   * @param status - Only pairs with this status. Omit for all pairs.
+   * @param limit - Maximum rows returned. Defaults to 10_000, per the
+   *   {@link StorageAdapter.listContradictions} contract.
+   */
+  async listContradictions(
+    status?: ContradictionStatus,
+    limit = 10_000,
+  ): Promise<ContradictionRecord[]> {
+    const rows = (
+      status
+        ? this.db
+            .prepare(
+              "SELECT * FROM contradictions WHERE status = ? ORDER BY detected_at ASC, id ASC LIMIT ?",
+            )
+            .all(status, limit)
+        : this.db
+            .prepare(
+              "SELECT * FROM contradictions ORDER BY detected_at ASC, id ASC LIMIT ?",
+            )
+            .all(limit)
+    ) as Record<string, unknown>[];
+    return rows.map((row) => this.rowToContradiction(row));
+  }
+
   async updateContradictionStatus(
     id: string,
     status: ContradictionStatus,

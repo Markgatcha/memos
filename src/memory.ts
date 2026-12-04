@@ -225,6 +225,11 @@ import type {
   ArchiveResult,
   ConsolidateOptions,
   ConsolidateResult,
+  ConsolidationHold,
+  ConsolidationLeftPair,
+  ConsolidationSupersession,
+  UndoConsolidationOptions,
+  UndoConsolidationResult,
   SummarizeClusterOptions,
   RevertOptions,
   RevertResult,
@@ -274,6 +279,15 @@ import {
   nodeContradictionCandidates,
   resolveContradictionsAtRead,
 } from "./contradictions.js";
+import {
+  CONSOLIDATION_MAX_PAIRS,
+  CONSOLIDATION_MERGE_THRESHOLD,
+  CONSOLIDATION_METADATA_KEY,
+  judgeSupersession,
+  planMerges,
+  type MergeCandidate,
+  type PlannedMerge,
+} from "./consolidation.js";
 import type { ContradictionRecord } from "./types.js";
 import { detectRevertIntent } from "./revert.js";
 import { detectHarness } from "./harness.js";
@@ -688,6 +702,46 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 function isRevertAuditNode(node: MemoryNode): boolean {
   return isRecord(node.metadata) && node.metadata.audit === "revert";
+}
+
+/** The consolidation ledger stored on a node (empty object when absent). */
+function consolidationLedger(node: MemoryNode): Record<string, unknown> {
+  const ledger = node.metadata?.[CONSOLIDATION_METADATA_KEY];
+  return isRecord(ledger) ? { ...ledger } : {};
+}
+
+/** True when `node` was folded into `canonicalId` by a consolidation merge. */
+function isMergedInto(node: MemoryNode, canonicalId: string): boolean {
+  const mark = consolidationLedger(node).mergedInto;
+  return isRecord(mark) && mark.canonicalId === canonicalId;
+}
+
+/** Source ref of a folded memory, kept in the canonical's merge ledger. */
+function mergeSourceRef(node: MemoryNode): Record<string, unknown> {
+  const ref: Record<string, unknown> = {
+    id: node.id,
+    source: node.source,
+    provenance: node.provenance,
+    trustScore: node.trustScore,
+    createdAt: node.createdAt,
+  };
+  for (const field of ["sourcePath", "sourceId", "url", "source"]) {
+    const value = node.metadata?.[field];
+    if (value !== undefined) ref[`metadata.${field}`] = value;
+  }
+  if (node.harness) ref.harness = node.harness;
+  return ref;
+}
+
+/** Metadata with the consolidation ledger replaced; drops the key when empty. */
+function withLedger(
+  metadata: Record<string, unknown>,
+  ledger: Record<string, unknown>,
+): Record<string, unknown> {
+  const { [CONSOLIDATION_METADATA_KEY]: _old, ...rest } = metadata ?? {};
+  return Object.keys(ledger).length > 0
+    ? { ...rest, [CONSOLIDATION_METADATA_KEY]: ledger }
+    : rest;
 }
 
 function normalizeMemoryType(value: unknown): MemoryType {
@@ -2462,15 +2516,25 @@ export class MemOS {
     return count;
   }
 
-  /** Every ref referenced by a live image node. */
+  /**
+   * Every ref referenced by ANY image node — including historical copies
+   * folded by consolidation, since undo can restore them (and users can
+   * inspect them); purging a file they reference would corrupt the ledger.
+   * The storage query catches refs committed after startup by other
+   * instances; the graph scan catches folded copies queryNodes omits.
+   */
   private async collectLiveImageRefs(): Promise<Set<string>> {
+    const refs = new Set<string>();
     const hits = await this.storage.queryNodes({
       tags: ["image"],
       limit: 100_000,
     });
-    const refs = new Set<string>();
     for (const scored of hits) {
       const image = this.imageAttachmentOf(scored.node);
+      if (image) refs.add(image.ref);
+    }
+    for (const node of this.graph.getAllNodes()) {
+      const image = this.imageAttachmentOf(node);
       if (image) refs.add(image.ref);
     }
     return refs;
@@ -6942,15 +7006,47 @@ export class MemOS {
     const dryRun = opts.dryRun ?? false;
     const summarize = opts.summarize ?? true;
 
-    // Sequence dedupe -> archive -> summarize. The cluster summary
-    // step links new summary nodes back to source memories, so it
-    // must run AFTER any step that could have removed those source
-    // memories (otherwise the link fails with "Node not found").
-    const dedupeResult = await this.dedupe({
-      threshold: opts.dedupeThreshold ?? 0.92,
+    // Sequence merge -> supersede-confirm -> archive -> summarize. The
+    // merge stage is reversible: folded memories become history and are
+    // recorded in the ledger. The legacy destructive dedupe() is no
+    // longer part of the pass. Summaries run after every stage that can
+    // retire a source memory, so they are distilled from survivors.
+    // Roll back any merge an interrupted earlier run left half-done
+    // before planning, so its rows are candidates again.
+    const recoveredMerges = await this.recoverIncompleteMerges(
       namespace,
       dryRun,
-    });
+    );
+    // A live pass reopens interrupted folds before planning; a dry run must
+    // plan as if that happened, or the preview misses merges the live pass
+    // performs. rollbackMerge(dryRun: true) only reports, never writes.
+    const recoveredCandidateIds: string[] = [];
+    if (dryRun) {
+      for (const actionId of recoveredMerges) {
+        recoveredCandidateIds.push(...(await this.rollbackMerge(actionId, true)));
+      }
+    }
+    const mergeResult =
+      opts.merge === false
+        ? {
+            merges: [] as DedupeMerge[],
+            holds: [] as ConsolidationHold[],
+            truncated: false,
+          }
+        : await this.consolidationMerge({
+            namespace,
+            dryRun,
+            threshold: opts.dedupeThreshold ?? CONSOLIDATION_MERGE_THRESHOLD,
+            maxPairs: opts.maxMergePairs ?? CONSOLIDATION_MAX_PAIRS,
+            includeIds: recoveredCandidateIds,
+          });
+    const supersedeResult =
+      opts.supersede === false
+        ? {
+            supersessions: [] as ConsolidationSupersession[],
+            left: [] as ConsolidationLeftPair[],
+          }
+        : await this.consolidationSupersede({ namespace, dryRun });
     const archiveResult = await this.archive({
       afterDays: opts.archiveAfterDays ?? 90,
       importanceBelow: opts.archiveImportanceBelow ?? 0.3,
@@ -6982,13 +7078,647 @@ export class MemOS {
           });
 
     return {
-      merges: dedupeResult.merges,
+      merges: mergeResult.merges,
       moves: archiveResult.moves,
       clusters: summarizeResult.clusters,
       decayed: decayResult.superseded,
+      supersessions: supersedeResult.supersessions,
+      contradictionsLeft: supersedeResult.left,
+      heldForReview: mergeResult.holds,
+      mergeTruncated: mergeResult.truncated,
+      recoveredMerges,
       dryRun,
       durationMs: performance.now() - start,
     };
+  }
+
+  /**
+   * Merge stage of {@link consolidate}. Plans with the strict rules in
+   * src/consolidation.ts, then folds each cluster into its canonical
+   * memory without deleting anything:
+   *
+   * - folded memories get `validTo = now` (historical, still queryable
+   *   via `searchTemporal`) plus `metadata.consolidation.mergedInto`;
+   * - a `temporal_precedes` edge links each folded memory to the canonical;
+   * - the canonical gains the tag union, the highest importance, the
+   *   summed access count, and a ledger entry
+   *   (`metadata.consolidation.merges`) holding every folded id, edge id,
+   *   and source ref, plus the exact deltas {@link undoConsolidation}
+   *   needs to reverse the merge.
+   *
+   * Quarantined and pending-review memories are never read as candidates.
+   */
+  private async consolidationMerge(opts: {
+    namespace: string;
+    dryRun: boolean;
+    threshold: number;
+    maxPairs: number;
+    /** Extra node ids to plan with (dry-run recovery preview). */
+    includeIds?: string[];
+  }): Promise<{
+    merges: DedupeMerge[];
+    holds: ConsolidationHold[];
+    truncated: boolean;
+  }> {
+    const rows = await this.storage.queryNodes({
+      namespace: opts.namespace,
+      limit: 10_000,
+    });
+    const vectors = new Map<
+      string,
+      { vector: EmbeddingVector; model: string }
+    >();
+    if (this.storage.getAllEmbeddings) {
+      for (const row of await this.storage.getAllEmbeddings()) {
+        vectors.set(row.nodeId, { vector: row.vector, model: row.model });
+      }
+    }
+    const candidates: MergeCandidate[] = rows
+      .filter(({ node }) => !node.quarantined)
+      .map(({ node }) => ({ node, ...(vectors.get(node.id) ?? {}) }));
+    if (opts.includeIds?.length) {
+      const present = new Set(candidates.map((c) => c.node.id));
+      for (const id of opts.includeIds) {
+        if (present.has(id)) continue;
+        const node =
+          (await this.storage.peekNode?.(id)) ?? this.graph.getNode(id);
+        if (
+          node &&
+          node.namespace === opts.namespace &&
+          !node.quarantined
+        ) {
+          // These ids come from a dry-run rollback: preview them as the
+          // live pass would see them after recovery — validTo cleared.
+          // A live run counts them within the 10k scan window; mirror that
+          // by displacing the tail of the scanned batch, so the preview
+          // and the live plan stay identical.
+          while (candidates.length >= 10_000) candidates.pop();
+          candidates.push({
+            node: { ...node, validTo: null },
+            ...(vectors.get(id) ?? {}),
+          });
+        }
+      }
+    }
+    const plan = planMerges(candidates, {
+      threshold: opts.threshold,
+      maxPairs: opts.maxPairs,
+    });
+
+    const merges: DedupeMerge[] = [];
+    for (const planned of plan.merges) {
+      const actionId = opts.dryRun ? null : await this.applyMerge(planned);
+      merges.push({
+        kept: planned.canonical.id,
+        removed: planned.folded.map((n) => n.id),
+        reason:
+          planned.match === "exact"
+            ? "normalized_content_match"
+            : "cosine_similarity_above_threshold",
+        similarity: planned.similarity,
+        actionId,
+        match: planned.match,
+      });
+    }
+    if (!opts.dryRun && merges.length > 0) this.invalidateSearchCache();
+    return { merges, holds: plan.holds, truncated: plan.truncated };
+  }
+
+  /**
+   * Apply one planned merge in three steps, so an interruption never
+   * leaves a merge that cannot be found:
+   *
+   * 1. Record intent: the canonical row gets a `pending` ledger entry
+   *    holding every folded id, the pre-generated edge ids, and the
+   *    deltas. Canonical attributes are not changed yet.
+   * 2. Fold: each folded row becomes history with a `mergedInto` marker,
+   *    and gets its edge.
+   * 3. Commit: one row write applies the canonical attribute changes and
+   *    sets the entry to `applied`.
+   *
+   * A crash between steps leaves a `pending` entry or orphaned
+   * `mergedInto` markers. {@link recoverIncompleteMerges} rolls those
+   * back at the start of the next pass, and {@link undoConsolidation}
+   * accepts their action id.
+   */
+  private async applyMerge(planned: PlannedMerge): Promise<string> {
+    const actionId = generateId();
+    const at = Date.now();
+    const peek = async (id: string, fallback: MemoryNode) =>
+      (await this.storage.peekNode?.(id)) ?? fallback;
+    const canonical = await peek(planned.canonical.id, planned.canonical);
+    const folded = planned.folded;
+    const edgeIds = folded.map(() => generateId());
+    const tagSet = new Set(canonical.tags);
+    const contributedTags = [...new Set(folded.flatMap((n) => n.tags))];
+    // Folded captions are NOT copied into the ledger: the historical nodes
+    // keep them (and undo restores them), but duplicating the text here
+    // would defeat per-source erasure — forgetSource must be able to
+    // certify that a forgotten source's words are gone.
+    const entry = {
+      actionId,
+      at,
+      state: "pending",
+      match: planned.match,
+      similarity: planned.similarity,
+      folded: folded.map((n) => n.id),
+      edgeIds,
+      sources: folded.map(mergeSourceRef),
+      addedTags: contributedTags.filter((t) => !tagSet.has(t)),
+      importanceBefore: canonical.importance,
+      importanceAfter: Math.max(
+        canonical.importance,
+        ...folded.map((n) => n.importance),
+      ),
+      accessCountAdded: folded.reduce((sum, n) => sum + n.accessCount, 0),
+    };
+
+    // 1. Record intent.
+    const ledger = consolidationLedger(canonical);
+    const prior = Array.isArray(ledger.merges) ? ledger.merges : [];
+    const recorded = await this.updateNodeLogged(canonical.id, {
+      metadata: withLedger(canonical.metadata, {
+        ...ledger,
+        merges: [...prior, entry],
+      }),
+    });
+    if (recorded) this.graph.updateNode(recorded);
+
+    // 2. Fold.
+    for (let i = 0; i < folded.length; i += 1) {
+      const node = folded[i];
+      const updated = await this.updateNodeLogged(node.id, {
+        validTo: at,
+        metadata: withLedger(node.metadata, {
+          ...consolidationLedger(node),
+          mergedInto: { actionId, canonicalId: canonical.id, at },
+        }),
+      });
+      if (updated) this.graph.updateNode(updated);
+      const edge = this.graph.addEdge({
+        sourceId: node.id,
+        targetId: canonical.id,
+        relation: "temporal_precedes",
+        weight: 1.0,
+        metadata: { consolidation: "merge", actionId, at },
+        validFrom: at,
+      });
+      await this.storage.saveEdge({ ...edge, id: edgeIds[i] });
+    }
+
+    // 3. Commit.
+    const current = await peek(canonical.id, recorded ?? canonical);
+    const currentLedger = consolidationLedger(current);
+    const currentTags = new Set(current.tags);
+    const committed = await this.updateNodeLogged(canonical.id, {
+      tags: [
+        ...current.tags,
+        ...entry.addedTags.filter((t) => !currentTags.has(t)),
+      ],
+      importance: entry.importanceAfter,
+      accessCount: current.accessCount + entry.accessCountAdded,
+      metadata: withLedger(current.metadata, {
+        ...currentLedger,
+        merges: (Array.isArray(currentLedger.merges)
+          ? currentLedger.merges
+          : []
+        ).map((m: unknown) =>
+          isRecord(m) && m.actionId === actionId
+            ? { ...m, state: "applied" }
+            : m,
+        ),
+      }),
+    });
+    if (committed) this.graph.updateNode(committed);
+    return actionId;
+  }
+
+  /**
+   * Supersede-confirm stage of {@link consolidate}. Walks the `unresolved`
+   * write-time contradiction candidates in this namespace and confirms
+   * only clear same-fact replacements (see `judgeSupersession`). A
+   * confirmed pair marks the older memory historical, links it to its
+   * replacement with a `temporal_precedes` edge, records the action in
+   * the older memory's ledger, and sets the pair to `resolved`. Edges
+   * on the older memory stay open so the undo is exact; recall already
+   * excludes historical memories. Every other pair is reported with its
+   * reason and left exactly as it was.
+   */
+  private async consolidationSupersede(opts: {
+    namespace: string;
+    dryRun: boolean;
+  }): Promise<{
+    supersessions: ConsolidationSupersession[];
+    left: ConsolidationLeftPair[];
+  }> {
+    const supersessions: ConsolidationSupersession[] = [];
+    const left: ConsolidationLeftPair[] = [];
+    if (!this.storage.listContradictions || !this.storage.peekNode) {
+      return { supersessions, left };
+    }
+    const pairs = await this.storage.listContradictions("unresolved");
+    const touched = new Set<string>();
+    for (const pair of pairs) {
+      const a = await this.storage.peekNode(pair.nodeA);
+      const b = await this.storage.peekNode(pair.nodeB);
+      if (a?.namespace !== opts.namespace && b?.namespace !== opts.namespace) {
+        continue;
+      }
+      const base = {
+        contradictionId: pair.id,
+        nodeA: pair.nodeA,
+        nodeB: pair.nodeB,
+      };
+      if (!a || !b) {
+        left.push({ ...base, reason: "missing_node" });
+        continue;
+      }
+      const verdict = judgeSupersession(a, b);
+      if (verdict.verdict === "leave") {
+        left.push({ ...base, reason: verdict.reason });
+        continue;
+      }
+      // One decision per memory per pass. A memory already retired, or
+      // already used as a replacement, in this pass makes the next pair
+      // ambiguous.
+      if (touched.has(verdict.older.id) || touched.has(verdict.newer.id)) {
+        left.push({ ...base, reason: "historical" });
+        continue;
+      }
+      touched.add(verdict.older.id);
+      touched.add(verdict.newer.id);
+      const actionId = opts.dryRun
+        ? null
+        : await this.applySupersession(verdict.older, verdict.newer, pair.id);
+      supersessions.push({
+        actionId,
+        contradictionId: pair.id,
+        supersededId: verdict.older.id,
+        replacementId: verdict.newer.id,
+        rule: verdict.rule,
+      });
+    }
+    if (!opts.dryRun && supersessions.length > 0) this.invalidateSearchCache();
+    return { supersessions, left };
+  }
+
+  private async applySupersession(
+    older: MemoryNode,
+    newer: MemoryNode,
+    contradictionId: string,
+  ): Promise<string> {
+    const actionId = generateId();
+    const at = Date.now();
+    const edge = this.graph.addEdge({
+      sourceId: older.id,
+      targetId: newer.id,
+      relation: "temporal_precedes",
+      weight: 1.0,
+      metadata: { superseded: true, consolidation: "supersede", actionId, at },
+      validFrom: at,
+    });
+    await this.storage.saveEdge(edge);
+    const updated = await this.updateNodeLogged(older.id, {
+      validTo: at,
+      metadata: withLedger(older.metadata, {
+        ...consolidationLedger(older),
+        superseded: {
+          actionId,
+          at,
+          replacementId: newer.id,
+          contradictionId,
+          edgeId: edge.id,
+        },
+      }),
+    });
+    if (updated) this.graph.updateNode(updated);
+    await this.storage.updateContradictionStatus?.(contradictionId, "resolved");
+    return actionId;
+  }
+
+  /**
+   * Reverse one action written by {@link consolidate}. Pass the
+   * `actionId` from its report.
+   *
+   * - merge: reopens every folded memory, removes the merge edges, and
+   *   takes back exactly what the merge added to the canonical memory:
+   *   the added tags, the added access count, the importance raise
+   *   (unless something has changed importance since), and the ledger
+   *   entry. Merges into one canonical memory are undone newest first.
+   *   Undoing an older one while a newer one stands would mix up whose
+   *   tags and importance are whose, so it is refused, and so is undoing
+   *   a merge whose canonical memory was itself folded later. The error
+   *   names the action to undo first.
+   * - incomplete merge (interrupted run): rolls back the folded memories.
+   *   The canonical memory was not changed yet.
+   * - supersede: reopens the older memory, removes the supersession edge,
+   *   and returns the contradiction pair to `unresolved`.
+   *
+   * @throws When no ledger entry or marker carries `actionId`, or when
+   *   the undo is out of order.
+   */
+  async undoConsolidation(
+    actionId: string,
+    opts: UndoConsolidationOptions = {},
+  ): Promise<UndoConsolidationResult> {
+    this.assertInit();
+    const dryRun = opts.dryRun ?? false;
+    const peek = async (id: string): Promise<MemoryNode | null> =>
+      (await this.storage.peekNode?.(id)) ?? (await this.storage.getNode(id));
+
+    for (const cached of this.graph.getAllNodes()) {
+      const ledger = consolidationLedger(cached);
+      const merges = Array.isArray(ledger.merges)
+        ? (ledger.merges as unknown[]).filter(isRecord)
+        : [];
+      const index = merges.findIndex((m) => m.actionId === actionId);
+      if (index !== -1) {
+        const canonical = (await peek(cached.id)) ?? cached;
+        const entry = merges[index];
+        if (entry.state === "pending") {
+          const restored = await this.rollbackMerge(actionId, dryRun);
+          return {
+            actionId,
+            kind: "merge",
+            restored,
+            anchorId: canonical.id,
+            dryRun,
+          };
+        }
+        // Point at the LATEST later merge: undoing any earlier one would
+        // fail again while merges after it still stand.
+        const later = merges
+          .slice(index + 1)
+          .filter((m) => m.state !== "pending")
+          .pop();
+        if (later) {
+          throw new Error(
+            `Undo ${String(later.actionId)} first: it merged into the same memory after ${actionId}.`,
+          );
+        }
+        const foldedInto = ledger.mergedInto;
+        if (isRecord(foldedInto)) {
+          throw new Error(
+            `Undo ${String(foldedInto.actionId)} first: memory ${canonical.id} was itself merged after ${actionId}.`,
+          );
+        }
+        return this.undoMerge(actionId, entry, canonical, dryRun);
+      }
+      const superseded = ledger.superseded;
+      if (isRecord(superseded) && superseded.actionId === actionId) {
+        const older = (await peek(cached.id)) ?? cached;
+        if (!dryRun) {
+          const { superseded: _drop, ...rest } = consolidationLedger(older);
+          const updated = await this.updateNodeLogged(older.id, {
+            validTo: null,
+            metadata: withLedger(older.metadata, rest),
+          });
+          if (updated) this.graph.updateNode(updated);
+          await this.removeActionEdges(
+            actionId,
+            typeof superseded.edgeId === "string" ? [superseded.edgeId] : [],
+            [older.id],
+          );
+          if (typeof superseded.contradictionId === "string") {
+            await this.storage.updateContradictionStatus?.(
+              superseded.contradictionId,
+              "unresolved",
+            );
+          }
+          this.invalidateSearchCache();
+        }
+        return {
+          actionId,
+          kind: "supersede",
+          restored: [older.id],
+          anchorId: String(superseded.replacementId),
+          dryRun,
+        };
+      }
+    }
+
+    // No ledger entry: an interrupted merge may still have folded rows.
+    const orphans = this.mergeMarkedNodes(actionId);
+    if (orphans.length > 0) {
+      const anchor = consolidationLedger(orphans[0]).mergedInto;
+      const restored = await this.rollbackMerge(actionId, dryRun);
+      return {
+        actionId,
+        kind: "merge",
+        restored,
+        anchorId: isRecord(anchor) ? String(anchor.canonicalId) : "",
+        dryRun,
+      };
+    }
+    throw new Error(`No consolidation action found with id ${actionId}`);
+  }
+
+  private async undoMerge(
+    actionId: string,
+    entry: Record<string, unknown>,
+    canonical: MemoryNode,
+    dryRun: boolean,
+  ): Promise<UndoConsolidationResult> {
+    const restored = await this.rollbackMerge(actionId, dryRun);
+    if (!dryRun) {
+      const addedTags = new Set(
+        Array.isArray(entry.addedTags) ? (entry.addedTags as string[]) : [],
+      );
+      const current =
+        (await this.storage.peekNode?.(canonical.id)) ?? canonical;
+      const { merges, ...restLedger } = consolidationLedger(current);
+      const remaining = (Array.isArray(merges) ? merges : []).filter(
+        (m: unknown) => !isRecord(m) || m.actionId !== actionId,
+      );
+      const updated = await this.updateNodeLogged(current.id, {
+        tags: current.tags.filter((t) => !addedTags.has(t)),
+        importance:
+          current.importance === entry.importanceAfter &&
+          typeof entry.importanceBefore === "number"
+            ? entry.importanceBefore
+            : current.importance,
+        accessCount: Math.max(
+          0,
+          current.accessCount -
+            (typeof entry.accessCountAdded === "number"
+              ? entry.accessCountAdded
+              : 0),
+        ),
+        metadata: withLedger(
+          current.metadata,
+          remaining.length > 0
+            ? { ...restLedger, merges: remaining }
+            : restLedger,
+        ),
+      });
+      if (updated) this.graph.updateNode(updated);
+      this.invalidateSearchCache();
+    }
+    return {
+      actionId,
+      kind: "merge",
+      restored,
+      anchorId: canonical.id,
+      dryRun,
+    };
+  }
+
+  /** Memories carrying a `mergedInto` marker for `actionId`. */
+  private mergeMarkedNodes(actionId: string): MemoryNode[] {
+    return this.graph.getAllNodes().filter((node) => {
+      const mark = consolidationLedger(node).mergedInto;
+      return isRecord(mark) && mark.actionId === actionId;
+    });
+  }
+
+  /**
+   * Reopen every memory folded by `actionId`, remove its edges, and drop
+   * a still-`pending` ledger entry from the canonical memory. Canonical
+   * attributes are not touched here (a pending merge never changed them;
+   * {@link undoMerge} reverses an applied one). Returns the reopened ids.
+   */
+  private async rollbackMerge(
+    actionId: string,
+    dryRun: boolean,
+  ): Promise<string[]> {
+    const marked = this.mergeMarkedNodes(actionId);
+    const restored = marked.map((n) => n.id);
+    if (dryRun) return restored;
+    let canonicalId: string | null = null;
+    for (const cached of marked) {
+      const node = (await this.storage.peekNode?.(cached.id)) ?? cached;
+      const { mergedInto, ...rest } = consolidationLedger(node);
+      if (isRecord(mergedInto) && typeof mergedInto.canonicalId === "string") {
+        canonicalId = mergedInto.canonicalId;
+      }
+      const updated = await this.updateNodeLogged(node.id, {
+        validTo: null,
+        metadata: withLedger(node.metadata, rest),
+      });
+      if (updated) this.graph.updateNode(updated);
+    }
+    const canonical =
+      canonicalId === null
+        ? (this.graph.getAllNodes().find((n) => {
+            const merges = consolidationLedger(n).merges;
+            return (
+              Array.isArray(merges) &&
+              merges.some((m) => isRecord(m) && m.actionId === actionId)
+            );
+          }) ?? null)
+        : ((await this.storage.peekNode?.(canonicalId)) ??
+          this.graph.getNode(canonicalId) ??
+          null);
+    let edgeIds: string[] = [];
+    if (canonical) {
+      const { merges, ...restLedger } = consolidationLedger(canonical);
+      const list = Array.isArray(merges) ? merges : [];
+      const entry = list.find(
+        (m: unknown) => isRecord(m) && m.actionId === actionId,
+      ) as Record<string, unknown> | undefined;
+      if (entry && Array.isArray(entry.edgeIds)) {
+        edgeIds = entry.edgeIds as string[];
+      }
+      // Delete edges BEFORE clearing the ledger: if the rollback stops
+      // in between, the pending entry still names the action and a retry
+      // can finish the cleanup. The other order strands undiscoverable
+      // edges that make SQLite reject retrying the same merge.
+      await this.removeActionEdges(actionId, edgeIds, [
+        ...restored,
+        canonical.id,
+      ]);
+      if (entry?.state === "pending") {
+        const remaining = list.filter((m: unknown) => m !== entry);
+        const updated = await this.updateNodeLogged(canonical.id, {
+          metadata: withLedger(
+            canonical.metadata,
+            remaining.length > 0
+              ? { ...restLedger, merges: remaining }
+              : restLedger,
+          ),
+        });
+        if (updated) this.graph.updateNode(updated);
+      }
+    } else {
+      await this.removeActionEdges(actionId, edgeIds, restored);
+    }
+    this.invalidateSearchCache();
+    return restored;
+  }
+
+  /**
+   * Find merges that an interrupted run left half-done (`pending` ledger
+   * entries, or `mergedInto` markers with no applied entry behind them)
+   * and roll them back. In a dry run, only report them. Runs at the start
+   * of every consolidation pass.
+   */
+  private async recoverIncompleteMerges(
+    namespace: string,
+    dryRun: boolean,
+  ): Promise<string[]> {
+    const allNodes = this.graph.getAllNodes();
+    const nodes = allNodes.filter((n) => n.namespace === namespace);
+    // The applied set is global truth: an archived or moved canonical still
+    // carries its ledger outside this namespace, and missing it would reopen
+    // folded duplicates that are correctly merged.
+    const applied = new Set<string>();
+    const incomplete = new Set<string>();
+    for (const node of allNodes) {
+      const merges = consolidationLedger(node).merges;
+      if (!Array.isArray(merges)) continue;
+      for (const m of merges) {
+        if (!isRecord(m) || typeof m.actionId !== "string") continue;
+        if (m.state !== "pending") applied.add(m.actionId);
+      }
+    }
+    for (const node of nodes) {
+      const merges = consolidationLedger(node).merges;
+      if (!Array.isArray(merges)) continue;
+      for (const m of merges) {
+        if (!isRecord(m) || typeof m.actionId !== "string") continue;
+        if (m.state === "pending") incomplete.add(m.actionId);
+      }
+    }
+    for (const node of nodes) {
+      const mark = consolidationLedger(node).mergedInto;
+      if (
+        isRecord(mark) &&
+        typeof mark.actionId === "string" &&
+        !applied.has(mark.actionId)
+      ) {
+        incomplete.add(mark.actionId);
+      }
+    }
+    const ids = [...incomplete];
+    if (!dryRun) {
+      for (const id of ids) await this.rollbackMerge(id, false);
+    }
+    return ids;
+  }
+
+  /**
+   * Delete the edges written for one consolidation action: by stored id,
+   * plus any edge on `nodeIds` whose metadata carries the action id (the
+   * in-memory graph assigns its own edge ids on reload).
+   */
+  private async removeActionEdges(
+    actionId: string,
+    storedIds: string[],
+    nodeIds: string[],
+  ): Promise<void> {
+    const ids = new Set(storedIds);
+    for (const nodeId of nodeIds) {
+      for (const edge of await this.storage.queryEdges({ sourceId: nodeId })) {
+        if (edge.metadata?.actionId === actionId) ids.add(edge.id);
+      }
+    }
+    for (const id of ids) await this.storage.deleteEdge(id);
+    for (const nodeId of nodeIds) {
+      for (const edge of this.graph.getEdgesForNode(nodeId)) {
+        if (edge.metadata?.actionId === actionId)
+          this.graph.removeEdge(edge.id);
+      }
+    }
   }
 
   /**
@@ -7502,7 +8232,14 @@ export class MemOS {
     this.assertInit();
     const candidateIds = new Set<string>();
     for (const edge of this.graph.getEdgesForNode(targetId)) {
-      if (edge.relation === "temporal_precedes" && edge.targetId === targetId) {
+      // Consolidation merge edges link a duplicate to its canonical
+      // memory. They are not version history, so a duplicate is never a
+      // revert predecessor.
+      if (
+        edge.relation === "temporal_precedes" &&
+        edge.targetId === targetId &&
+        edge.metadata?.consolidation !== "merge"
+      ) {
         candidateIds.add(edge.sourceId);
       }
     }
@@ -7524,7 +8261,9 @@ export class MemOS {
         (await this.storage.peekNode?.(id)) ?? (await this.storage.getNode(id));
       // The predecessor is the historical endpoint — the version that was
       // valid before the target superseded it.
-      if (node && node.validTo !== null) candidates.push(node);
+      if (node && node.validTo !== null && !isMergedInto(node, targetId)) {
+        candidates.push(node);
+      }
     }
     candidates.sort((a, b) => b.createdAt - a.createdAt);
     return candidates[0] ?? null;

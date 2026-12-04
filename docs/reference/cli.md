@@ -364,14 +364,22 @@ Run consolidation now and print a summary.
 ### `memos consolidate`
 
 ```text
-memos consolidate [--dry-run] [--no-summarize] [--no-decay]
+memos consolidate [--dry-run] [--no-merge] [--merge-threshold <cos>]
+  [--no-supersede] [--no-summarize] [--no-decay]
+  [--decay-half-life <days>] [--min-retention <score>] [--older-than <days>]
+  [--namespace <ns>] [--watch] [--interval-min <n>] [--json]
+memos consolidate --undo <action-id> [--dry-run]
 ```
 
-[--decay-half-life <days>] [--min-retention <score>] [--older-than <days>]
-  [--namespace <ns>] [--watch] [--interval-min <n>]
-
-Offline maintenance pass: merge duplicates, archive stale memories,
-supersede decayed ones (kept as history), distill cluster summary notes.
+Offline maintenance pass. It merges duplicates reversibly: identical
+normalized content, or cosine similarity of at least 0.95 with matching
+negation and numbers. Folded memories are kept as history. It confirms only
+clear same-fact replacements among unresolved contradictions, archives stale
+memories, supersedes decayed ones, and distills cluster summary notes.
+Quarantined memories are never touched. Memories released from quarantine are
+held for review. `--dry-run` prints the full plan and writes nothing. Each
+merge and supersession prints an action id, and `--undo <id>` reverses it. See
+[Operations: merge and supersede-confirm](../operations.md#merge-and-supersede-confirm).
 
 ### `memos dream`
 
