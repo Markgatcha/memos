@@ -73,6 +73,14 @@
     "./vercel": {
       "import": "./dist/adapters/vercel.js",
       "types": "./dist/adapters/vercel.d.ts"
+    },
+    "./langgraph": {
+      "import": "./dist/adapters/langgraph.js",
+      "types": "./dist/adapters/langgraph.d.ts"
+    },
+    "./llamaindex": {
+      "import": "./dist/adapters/llamaindex.js",
+      "types": "./dist/adapters/llamaindex.d.ts"
     }
   },
   "files": [
@@ -117,10 +125,12 @@
     "check:pack": "node scripts/check-pack-size.mjs",
     "check:versions": "node scripts/check-versions.mjs",
     "release:prepare": "node scripts/prepare-release.mjs",
+    "check:contributors": "node scripts/check-contributors.mjs",
     "eval:retrieval": "tsx scripts/eval-retrieval.ts",
     "redteam:quarantine": "tsx scripts/redteam-quarantine.ts",
     "eval:retrieval:check": "tsx scripts/eval-retrieval.ts --check",
     "eval:retrieval:baseline": "tsx scripts/eval-retrieval.ts --write-baseline",
+    "validate:leaderboard": "tsx scripts/validate-leaderboard.ts",
     "bench:convomem": "tsx scripts/bench-convomem.ts",
     "download:convomem": "tsx scripts/download-convomem.ts",
     "docs:llms": "node scripts/gen-llms-txt.mjs",
@@ -139,13 +149,21 @@
   },
   "peerDependencies": {
     "@huggingface/transformers": "^4.2.0",
-    "@xenova/transformers": "^2.17.2"
+    "@langchain/langgraph": "^1.0.0",
+    "@xenova/transformers": "^2.17.2",
+    "@llamaindex/core": ">=0.6.0 <0.7.0"
   },
   "peerDependenciesMeta": {
     "@huggingface/transformers": {
       "optional": true
     },
     "@xenova/transformers": {
+      "optional": true
+    },
+    "@langchain/langgraph": {
+      "optional": true
+    },
+    "@llamaindex/core": {
       "optional": true
     }
   },
@@ -157,6 +175,9 @@
   },
   "devDependencies": {
     "@huggingface/transformers": "^4.3.1",
+    "@langchain/core": "^1.5.1",
+    "@langchain/langgraph": "^1.7.5",
+    "@llamaindex/core": "^0.6.23",
     "@swc/core": "^1.16.18",
     "@swc/jest": "^0.2.39",
     "@types/better-sqlite3": "^9.6.0",

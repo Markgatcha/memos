@@ -57,6 +57,12 @@ langchain = [
 ollama = [
     "ollama>=0.6.3",
 ]
+pydantic-ai = [
+    "pydantic-ai-slim>=2.77.0",
+]
+llamaindex = [
+    "llama-index-core>=0.14.0",
+]
 all = [
     "mem-os-python[langchain,ollama]",
 ]

@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "system": "ExampleMem",
+  "system_version": "0.4.2",
+  "system_commit": "a1b2c3d",
+  "track": "retrieval",
+  "dataset": "longmemeval-s",
+  "dataset_version": "2026-01",
+  "split": "full-500",
+  "sessions_in_corpus": 30,
+  "k": 10,
+  "runs": 3,
+  "metrics": {
+    "hit_at_k": 91.2,
+    "evidence_recall_at_k": 0.887,
+    "all_evidence_at_k": 0.851
+  },
+  "stddev": {
+    "hit_at_k": 0.004,
+    "evidence_recall_at_k": 0.006,
+    "all_evidence_at_k": 0.005
+  },
+  "cost": {
+    "tokens_per_query": null,
+    "latency_p50_ms": 212,
+    "index_build_seconds": 640
+  },
+  "config": {
+    "embedder": "bge-small-en-v1.5",
+    "reranker": null,
+    "chunking": "one node per session",
+    "contextual_header": false,
+    "top_k": 10,
+    "ingestion_llm": null
+  },
+  "disclosures": {
+    "judge_model": null,
+    "judge_prompt_sha256": null,
+    "reader_model": null,
+    "post_processing": "none",
+    "known_limitations": "sample fixture, not a real result"
+  },
+  "artifacts_url": "https://github.com/example/examplemem/tree/main/results/longmemeval-s",
+  "reproduction_command": "examplemem bench longmemeval-s --k 10 --runs 3",
+  "submitted_by": "example",
+  "submitted_at": "2026-11-30"
+}

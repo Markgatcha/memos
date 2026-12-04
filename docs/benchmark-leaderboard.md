@@ -75,6 +75,7 @@ One JSON file per system per track:
   "dataset": "longmemeval-s",
   "dataset_version": "2026-01",
   "split": "full-500",
+  "sessions_in_corpus": 40,
   "k": 20,
   "runs": 3,
   "metrics": {
@@ -115,16 +116,30 @@ One JSON file per system per track:
 Field notes:
 
 - `track`: `retrieval` or `end_to_end`.
+- `sessions_in_corpus`: the smallest number of sessions in any single
+  question's retrieval corpus; `config.top_k` must be smaller (rule 4). The
+  example's 40 is the approximate LongMemEval-S haystack size from the
+  dataset card (~115k tokens per question); state the exact minimum for your
+  split.
 - `k`: required for retrieval; `null` for end-to-end.
 - `tokens_per_query`: measured, not estimated. `null` if not measured.
 - `latency_p50_ms`: measured on the recorded run, not a vendor claim.
 - `reproduction_command`: must run from a clean clone with documented env vars.
+- End-to-end submissions use `"k": null`, report `metrics.accuracy`, and must
+  fill `disclosures.judge_model`, `disclosures.judge_prompt_sha256` (64 hex
+  characters), and `disclosures.reader_model`; `temperature` and
+  `judge_prompt_url` are optional.
+- Optional fields: `hardware`, `notes`, `config.ingestion_llm`, and
+  `retracted: {"reason", "date"}` (rule 7).
 
 ## Validation
 
 A submission is accepted when:
 
-1. It validates against `benchmarks/leaderboard.schema.json` (implementation tracked in [#83](https://github.com/Markgatcha/memos/issues/83)).
+1. It validates against `benchmarks/leaderboard.schema.json` and passes
+   `pnpm validate:leaderboard`, which also enforces the cross-field rules
+   (`config.top_k < sessions_in_corpus`, judge disclosure for end-to-end) and
+   marks submissions with fewer than 3 runs `provisional`.
 2. `reproduction_command` completes and regenerates `artifacts_url` results
    within 10% of the submitted metrics (or the maintainer records why not).
 3. Disclosure fields are complete for the chosen track.
@@ -157,7 +172,15 @@ ranked. This is where a 92.2% LoCoMo claim sits next to the 93.6% ceiling.
 
 ## How to submit
 
-1. Add `benchmarks/leaderboard/<system>-<track>.json`.
+1. Add `benchmarks/leaderboard/<system>-<track>.json` and check it:
+
+   ```bash
+   pnpm validate:leaderboard benchmarks/leaderboard/<system>-<track>.json
+   ```
+
+   Errors name the field and the expectation, for example
+   `$.metrics.hit_at_k: expected number 0..1`. Sample accepted and rejected
+   submissions live in `benchmarks/leaderboard/fixtures/`.
 2. Add per-question artifacts under `benchmarks/leaderboard/artifacts/<system>/`.
 3. Open a PR titled `leaderboard: <system> <track> <dataset>`.
 4. The PR template asks for the reproduction command and the hardware used.

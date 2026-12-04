@@ -30,6 +30,64 @@ curl -fsSL https://raw.githubusercontent.com/Markgatcha/memos/main/scripts/insta
 Then add `~/.memos/bin` to your PATH (the installer prints the exact lines)
 and run `memos init`.
 
+## Homebrew (macOS and Linux)
+
+```bash
+brew install Markgatcha/memos/memos
+memos --help
+```
+
+The formula installs the published `@mem-os/sdk` npm package with
+Homebrew's own Node.js, so you do not manage a Node version yourself.
+It lives in the tap `Markgatcha/homebrew-memos`; the source of the formula
+and how releases update it are in
+[`packaging/homebrew/`](https://github.com/Markgatcha/memos/tree/main/packaging/homebrew).
+(The tap is created once by the maintainer; until it exists, install with
+npm or the one-line installer above.)
+
+## Windows (PowerShell installer)
+
+`install.ps1` is the Windows counterpart of the shell installers. It runs
+in Windows PowerShell 5.1 and PowerShell 7, needs no administrator rights,
+and never edits your PATH (when an install directory is not on PATH it
+prints the exact command to add it yourself).
+
+What it does:
+
+1. Checks for **Node.js 20+** (with npm) and **Python 3.11+** (`py -3`,
+   `python`, or `python3`), and stops with a clear message and an install
+   hint (`winget install OpenJS.NodeJS.LTS`, `winget install
+   Python.Python.3.13`) if either is missing or too old.
+2. Installs the CLI: `npm install --global @mem-os/sdk` (npm's global prefix
+   on Windows is `%APPDATA%\npm`, a per-user directory).
+3. Installs the Python server: `pip install --user mem-os-python` (or into
+   the active virtualenv), which provides `memos-server`.
+4. With `-Yes`, runs `memos init --yes`; otherwise offers to run the
+   interactive `memos init`.
+5. Prints the next commands to run.
+
+```powershell
+# from a clone of the repo
+.\install.ps1 -DryRun   # run the checks and print every install command
+.\install.ps1           # install, then offer `memos init`
+.\install.ps1 -Yes      # install and run `memos init --yes`, no prompts
+```
+
+Without cloning:
+
+```powershell
+irm https://raw.githubusercontent.com/Markgatcha/memos/main/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun
+```
+
+| Flag | Effect |
+|------|--------|
+| `-DryRun` | Run the version checks, print the install commands, change nothing |
+| `-Yes` | No prompts; run `memos init --yes` at the end |
+| `-SkipPython` | CLI only: skip the Python check and `memos-server` install |
+| `-NoInit` | Never run `memos init` |
+| `-Version 1.6.27` | Pin `@mem-os/sdk` / `mem-os-python` to a version |
+
 ## Option 1 — npm (TypeScript / Node.js)
 
 The fastest way in if you live in JavaScript.
@@ -162,6 +220,28 @@ If you get JSON back, you're running.
 ## Option 3 — Docker
 
 For when you'd rather not install anything at all.
+
+**Prebuilt image (GHCR).** Release tags are published to GitHub Container
+Registry for `linux/amd64` and `linux/arm64` (from the release after
+v1.6.27 onward):
+
+```bash
+docker run -d --name memos -p 7400:7400 -v memos-data:/data ghcr.io/markgatcha/memos:latest
+curl http://localhost:7400/health
+```
+
+| Tag | Meaning |
+|-----|---------|
+| `latest` | Newest stable release |
+| `1.6.28`, `1.6` | An exact release, or the newest patch of a minor line |
+| `sha-<short>` | The image built from one commit |
+
+The database lives at `/data/memos.db` on the mounted volume (`MEMOS_DB_PATH`
+overrides it); nothing is baked into the image. Pass `-e MEMOS_API_KEY=...`
+to require a bearer token on `/api/mem/*`. `docker run --rm
+ghcr.io/markgatcha/memos:latest --help` lists the server options.
+
+**Or build it yourself with Compose.**
 
 **Step 1. Clone and start**
 

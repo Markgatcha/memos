@@ -1,0 +1,18 @@
+{
+	"node": "n8n-nodes-memos.memos",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Data & Storage"],
+	"resources": {
+		"credentialDocumentation": [
+			{
+				"url": "https://github.com/Markgatcha/memos/tree/main/integrations/n8n-nodes-memos#credentials"
+			}
+		],
+		"primaryDocumentation": [
+			{
+				"url": "https://github.com/Markgatcha/memos/tree/main/integrations/n8n-nodes-memos"
+			}
+		]
+	}
+}

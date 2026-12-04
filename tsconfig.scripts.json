@@ -22,7 +22,8 @@
     "scripts/bench-locomo-noapi.ts",
     "scripts/bench-locomo.ts",
     "scripts/bench-longmemeval.ts",
-    "scripts/bench-vendors.ts"
+    "scripts/bench-vendors.ts",
+    "scripts/validate-leaderboard.ts"
   ],
   "exclude": ["node_modules"]
 }

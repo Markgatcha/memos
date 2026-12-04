@@ -1,0 +1,102 @@
+name: memos-verify
+description: Fail the build when MemOS retrieval quality (Hit@k on a committed corpus) drops below a threshold.
+author: Markgatcha
+branding:
+  icon: check-circle
+  color: purple
+
+inputs:
+  corpus:
+    description: >
+      Path to the eval corpus JSON: either {"memories": [{id, content, type?, tags?}], "cases": [{query, relevantIds}]}
+      (a fresh database is seeded from "memories"), or a plain [{query, relevantIds}] array when `db` is set.
+    required: true
+  db:
+    description: Path to an existing MemOS database to evaluate instead of seeding one from the corpus.
+    required: false
+    default: ""
+  k:
+    description: Cut-off for Hit@k and MRR.
+    required: false
+    default: "5"
+  threshold:
+    description: Minimum Hit@k (0-1). The step fails below it.
+    required: false
+    default: "0.8"
+  embedding-provider:
+    description: MemOS embedding provider. The default, model2vec, is bundled and local; it needs no secrets.
+    required: false
+    default: model2vec
+  memos-version:
+    description: Exact @mem-os/sdk version to install. Pin it so a release cannot move your baseline.
+    required: false
+    default: "1.6.27"
+  node-version:
+    description: Node.js version for actions/setup-node. Set to "" to use the Node.js already on the runner.
+    required: false
+    default: "22"
+  artifact-name:
+    description: Name of the uploaded report artifact. Set to "" to skip the upload.
+    required: false
+    default: memos-eval-report
+
+outputs:
+  hit-at-k:
+    description: Hit@k as a fraction (0-1).
+    value: ${{ steps.verify.outputs.hit-at-k }}
+  mrr:
+    description: Mean reciprocal rank.
+    value: ${{ steps.verify.outputs.mrr }}
+  passed:
+    description: '"true" when Hit@k met the threshold.'
+    value: ${{ steps.verify.outputs.passed }}
+  report:
+    description: Path to the JSON eval report.
+    value: ${{ steps.verify.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      if: inputs.node-version != ''
+      uses: actions/setup-node@v7
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    # Inputs reach the scripts through env, never through ${{ }} inside
+    # `run:`, so a crafted input cannot inject shell.
+    - name: Install @mem-os/sdk
+      shell: bash
+      env:
+        MEMOS_VERSION: ${{ inputs.memos-version }}
+      run: |
+        set -euo pipefail
+        prefix="$RUNNER_TEMP/memos-verify"
+        mkdir -p "$prefix"
+        npm install --no-save --no-audit --no-fund --prefix "$prefix" "@mem-os/sdk@${MEMOS_VERSION}"
+        echo "MEMOS_VERIFY_SDK_DIR=$prefix" >> "$GITHUB_ENV"
+
+    - name: Run memos eval
+      id: verify
+      shell: bash
+      env:
+        MEMOS_VERIFY_CORPUS: ${{ inputs.corpus }}
+        MEMOS_VERIFY_DB: ${{ inputs.db }}
+        MEMOS_VERIFY_K: ${{ inputs.k }}
+        MEMOS_VERIFY_THRESHOLD: ${{ inputs.threshold }}
+        MEMOS_EMBEDDING_PROVIDER: ${{ inputs.embedding-provider }}
+      run: |
+        set -euo pipefail
+        export MEMOS_VERIFY_OUT="$RUNNER_TEMP/memos-verify/report"
+        node "$GITHUB_ACTION_PATH/verify.mjs"
+
+    - name: Upload eval report
+      if: always() && inputs.artifact-name != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          ${{ runner.temp }}/memos-verify/report/memos-eval-report.json
+          ${{ runner.temp }}/memos-verify/report/memos-eval-report.md
+          ${{ runner.temp }}/memos-verify/report/cases.json
+        if-no-files-found: warn

@@ -49,6 +49,7 @@ nav:
       - Your first memory: quickstart-ingest.md
       - MemOS Desktop: desktop-app.md
       - Harness matrix: harness-matrix.md
+      - FAQ and comparisons: faq.md
   - Concepts:
       - Memory model: concepts.md
       - Provenance and trust: provenance-trust.md
@@ -68,6 +69,7 @@ nav:
       - UMT and MemOS config: umt-integration.md
       - LLM Guardian integration: guardian-integration.md
       - Remote MCP and OAuth: remote-mcp.md
+      - Retrieval checks in CI: ci.md
   - Reference:
       - CLI commands: reference/cli.md
       - MCP tools: reference/mcp-tools.md

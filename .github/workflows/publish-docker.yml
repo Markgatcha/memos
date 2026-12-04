@@ -1,0 +1,101 @@
+name: Publish Docker image
+
+# Builds the repo Dockerfile for linux/amd64 and linux/arm64 and pushes it to
+# GitHub Container Registry as ghcr.io/<owner>/memos when a release tag
+# (vX.Y.Z) is pushed. Tags: X.Y.Z, X.Y, latest (stable releases only), and
+# sha-<short>. The amd64 image is smoke-tested (`--help` and a /health probe)
+# before anything is pushed.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+# Nothing by default; the job below asks only for what it needs.
+permissions: {}
+
+concurrency:
+  group: publish-docker-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and push ghcr.io image
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          # metadata-action lowercases this (GHCR requires lowercase names).
+          images: ghcr.io/${{ github.repository_owner }}/memos
+          flavor: |
+            latest=auto
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-,format=short
+
+      # Smoke test before publishing: build amd64 into the local daemon and
+      # check the entrypoint, the --help path, and the server itself.
+      - name: Build amd64 image for smoke test
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: memos:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          docker run --rm memos:smoke --help
+          docker run -d --name memos-smoke -p 7400:7400 -v memos-smoke-data:/data memos:smoke
+          # First start stages the bundled SDK runtime, which can take a while.
+          for i in $(seq 1 90); do
+            if curl -fsS http://localhost:7400/health; then
+              echo
+              docker rm -f memos-smoke
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs memos-smoke
+          docker rm -f memos-smoke
+          exit 1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push (amd64 + arm64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: mode=max
+          sbom: true

@@ -3,6 +3,11 @@
 An importable n8n workflow that stores a memory and recalls it through the
 MemOS HTTP API. No custom node package to install.
 
+Prefer a node you can drop into any workflow (or give to an AI Agent as a
+tool)? Install the [`n8n-nodes-memos`](../n8n-nodes-memos/README.md)
+community node instead: MemOS credential plus Search, Store, and Health
+operations.
+
 ## Setup
 
 1. Start MemOS:

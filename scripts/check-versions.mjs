@@ -27,6 +27,11 @@ const pyprojectVersion = match(pyproject, /^version\s*=\s*"([^"]+)"/m);
 
 expect("pyproject.toml name", pyprojectName, "mem-os-python");
 expect("pyproject.toml version", pyprojectVersion, version);
+expect(
+  "CITATION.cff version",
+  match(readText("CITATION.cff"), /^version:\s*"?([^"\s]+)"?\s*$/m),
+  version,
+);
 
 for (const [label, relative] of [
   ["plugin/plugin.json", "plugin/plugin.json"],

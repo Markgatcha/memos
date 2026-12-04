@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "system": "ExampleMem",
+  "system_version": "0.4.2",
+  "system_commit": "a1b2c3d",
+  "track": "end_to_end",
+  "dataset": "locomo",
+  "dataset_version": "2024-02",
+  "split": "full-1540",
+  "sessions_in_corpus": 19,
+  "k": null,
+  "runs": 1,
+  "metrics": {
+    "accuracy": 0.734
+  },
+  "cost": {
+    "tokens_per_query": null,
+    "latency_p50_ms": 212,
+    "index_build_seconds": 640
+  },
+  "config": {
+    "embedder": "bge-small-en-v1.5",
+    "reranker": null,
+    "chunking": "one node per session",
+    "contextual_header": false,
+    "top_k": 8,
+    "ingestion_llm": null
+  },
+  "disclosures": {
+    "judge_prompt_url": "https://github.com/example/examplemem/blob/main/results/locomo/judge-prompt.txt",
+    "reader_model": "gpt-4o-mini-2024-07-18",
+    "temperature": 0,
+    "post_processing": "none",
+    "known_limitations": "sample fixture, single run"
+  },
+  "artifacts_url": "https://github.com/example/examplemem/tree/main/results/locomo",
+  "reproduction_command": "examplemem bench locomo --judge gpt-4o-mini --runs 1",
+  "submitted_by": "example",
+  "submitted_at": "2026-11-30"
+}

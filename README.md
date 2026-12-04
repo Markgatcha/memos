@@ -20,6 +20,7 @@
   <a href="https://github.com/Markgatcha/memos/actions"><img src="https://img.shields.io/github/actions/workflow/status/Markgatcha/memos/ci.yml?style=flat-square" alt="CI"></a>
   <img src="https://img.shields.io/badge/100%25%20local-zero%20cloud%20deps-brightgreen?style=flat-square" alt="100% Local">
   <a href="https://github.com/Markgatcha/memos/stargazers"><img src="https://img.shields.io/github/stars/Markgatcha/memos?style=flat-square" alt="Stars"></a>
+  <a href="CONTRIBUTORS.md"><img src="https://img.shields.io/github/all-contributors/Markgatcha/memos?style=flat-square&color=orange" alt="All Contributors"></a>
 </p>
 
 <p align="center">
@@ -49,6 +50,9 @@ await memos.store("Prefers pnpm over npm");
 const hits = await memos.search("package manager");
 ```
 
+On Windows, `.\install.ps1` checks Node.js 20+ / Python 3.11+ and installs the CLI ([Windows install](docs/installation.md#windows-powershell-installer)).
+Self-hosting? `docker run -p 7400:7400 -v memos-data:/data ghcr.io/markgatcha/memos:latest` ([Docker install](docs/installation.md#option-3--docker)).
+
 **Works with** Claude Code · Cursor · Codex · Gemini CLI · Hermes · OpenClaw · Cline · Zed · Goose · Kilo · Ollama · LangChain · CrewAI · any MCP client. `memos connect <harness>` writes the config for you — see the [harness matrix](docs/harness-matrix.md).
 
 **Why it is different:** the memory is a single SQLite file on your disk (export it, back it up, delete it) · no network calls required · typed graph edges, temporal validity, trust scores, and provenance · MIT, no paid tier.
@@ -67,7 +71,7 @@ Evidence-ID scored, no LLM judge. Commands, artifacts, and caveats: [`benchmarks
 
 > **Installing?** [Agent-readable install contract](llms-install.md) · [Harness matrix](docs/harness-matrix.md) · [MCP compatibility policy](docs/mcp-compatibility.md) · [per-harness snippets](https://context-core.dev/docs/install)
 
-> **Reference:** [CLI commands](docs/reference/cli.md) · [MCP tools](docs/reference/mcp-tools.md) · [HTTP API](docs/reference/http-api.md) · [docs coverage](docs/coverage.md)
+> **Reference:** [CLI commands](docs/reference/cli.md) · [MCP tools](docs/reference/mcp-tools.md) · [HTTP API](docs/reference/http-api.md) · [FAQ and comparisons](docs/faq.md) · [docs coverage](docs/coverage.md)
 
 > **Contributing?** [Good first issues](https://github.com/Markgatcha/memos/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [CONTRIBUTING.md](CONTRIBUTING.md) · [open benchmark leaderboard](docs/benchmark-leaderboard.md)
 
