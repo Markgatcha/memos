@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-04
+
 ### Changed - Consolidation is reversible and resolves clear contradictions
 
 - `memos consolidate` / `MemOS.consolidate()` no longer hard-deletes merged
@@ -1290,7 +1292,8 @@ All experimental features gated behind `experimental` config object:
 - GitHub Actions CI (lint + test + typecheck)
 - README, LICENSE, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY docs
 
-[Unreleased]: https://github.com/Markgatcha/memos/compare/v1.6.27...HEAD
+[Unreleased]: https://github.com/Markgatcha/memos/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/Markgatcha/memos/compare/v1.6.27...v1.7.0
 [1.6.27]: https://github.com/Markgatcha/memos/compare/v1.6.26...v1.6.27
 [1.6.26]: https://github.com/Markgatcha/memos/compare/v1.5.0...v1.6.26
 [1.5.0]: https://github.com/Markgatcha/memos/compare/v1.5.0-beta.1...v1.5.0
