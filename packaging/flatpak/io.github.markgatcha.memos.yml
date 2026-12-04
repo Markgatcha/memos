@@ -43,11 +43,12 @@ modules:
         /app/share/applications/io.github.markgatcha.memos.desktop
       - install -Dm644 ../../packaging/flatpak/io.github.markgatcha.memos.metainfo.xml
         /app/share/metainfo/io.github.markgatcha.memos.metainfo.xml
-      # Flathub needs a PNG/SVG icon; the repo has only memos-icon.ico so far.
-      - if [ -f assets/memos-icon-256.png ]; then
-        install -Dm644 assets/memos-icon-256.png
-        /app/share/icons/hicolor/256x256/apps/io.github.markgatcha.memos.png;
-        else echo "warning - no assets/memos-icon-256.png, icon not installed"; fi
+      - install -Dm644 packaging/linux/icons/memos-desktop-128.png
+        /app/share/icons/hicolor/128x128/apps/io.github.markgatcha.memos.png
+      - install -Dm644 packaging/linux/icons/memos-desktop-256.png
+        /app/share/icons/hicolor/256x256/apps/io.github.markgatcha.memos.png
+      - install -Dm644 packaging/linux/icons/memos-desktop-512.png
+        /app/share/icons/hicolor/512x512/apps/io.github.markgatcha.memos.png
     sources:
       - type: git
         url: https://github.com/Markgatcha/memos.git

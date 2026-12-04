@@ -1,10 +1,15 @@
-//! One long-lived read-only SQLite connection, reopened only when the file changes.
+//! Small read-only SQLite connection pool that stays warm across WAL writes.
 //!
 //! Opening a `ReadOnlyStore` re-introspects every table (`PRAGMA table_info`)
-//! and starts with a cold statement cache and page cache. The UI used to open
-//! a new store for every search, page, detail and graph load; this cache keeps
-//! one connection alive and keys it on the main-file + WAL stamp so external
-//! writers still invalidate it.
+//! and starts with a cold statement cache and page cache. In SQLite WAL mode,
+//! an already-open read-only connection immediately sees new commits without
+//! reopening; it only needs to reopen when the database path changes, the
+//! schema cookie (`PRAGMA schema_version`) changes, or the main file is
+//! replaced/restored.
+//!
+//! Pooling up to [`MAX_POOL_SIZE`] read-only connections and releasing the
+//! mutex while queries run prevents slow background work (overview/health,
+//! graph layout) from head-of-line blocking interactive search or detail clicks.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -12,21 +17,28 @@ use std::time::SystemTime;
 
 use crate::core::db::{DbError, ReadOnlyStore};
 
+const MAX_POOL_SIZE: usize = 3;
+
 type FileStamp = (u64, Option<SystemTime>);
 
+struct PooledStore {
+    store: ReadOnlyStore,
+    schema_version: i64,
+}
+
 #[derive(Default)]
-struct Slot {
+struct PoolState {
     path: Option<PathBuf>,
-    stamp: Option<FileStamp>,
-    store: Option<ReadOnlyStore>,
+    generation: u64,
+    idle: Vec<PooledStore>,
     #[cfg(test)]
     opens: usize,
 }
 
-/// Cloneable handle. Clones share one connection guarded by a mutex.
+/// Cloneable handle sharing a small pool of read-only SQLite connections.
 #[derive(Clone, Default)]
 pub struct SharedStore {
-    slot: Arc<Mutex<Slot>>,
+    state: Arc<Mutex<PoolState>>,
 }
 
 impl SharedStore {
@@ -34,43 +46,101 @@ impl SharedStore {
         Self::default()
     }
 
-    /// Open the store now if the cached one is missing or stale.
+    /// Open at least one store connection now if the pool is empty for `path`.
     ///
     /// Useful for recording the `db_open` startup phase separately from the
     /// first query.
     pub fn ensure_open(&self, path: &Path) -> Result<(), DbError> {
-        let mut slot = self.lock();
-        ensure_open_locked(&mut slot, path)
+        let (pooled, generation) = self.checkout(path)?;
+        self.checkin(path, generation, pooled);
+        Ok(())
     }
 
-    /// Run `f` against the cached store, opening or reopening as needed.
-    ///
-    /// The lock is held for the duration of `f`; all callers are short
-    /// read-only queries, and SQLite serialises them on the connection anyway.
+    /// Run `f` against a pooled read-only connection without holding the pool
+    /// mutex during query execution.
     pub fn with_store<T>(
         &self,
         path: &Path,
         f: impl FnOnce(&ReadOnlyStore) -> Result<T, DbError>,
     ) -> Result<T, DbError> {
-        let mut slot = self.lock();
-        ensure_open_locked(&mut slot, path)?;
-        let store = slot
-            .store
-            .as_ref()
-            .expect("ensure_open_locked leaves the store populated");
-        f(store)
+        let (mut pooled, generation) = self.checkout(path)?;
+        // Check if DDL changed the schema or the connection became stale
+        // (e.g. database file replaced out from under us).
+        match pooled.store.schema_version() {
+            Ok(ver) if ver == pooled.schema_version => {}
+            _ => {
+                pooled = self.open_fresh(path)?;
+            }
+        }
+        let result = f(&pooled.store);
+        // If the query hit a database error (e.g. file replaced/restored),
+        // drop this connection instead of returning a possibly stale handle.
+        if result.is_ok() {
+            self.checkin(path, generation, pooled);
+        }
+        result
     }
 
-    /// Drop the cached connection (used after the configured database changes).
+    /// Drop all cached connections (used after the configured database changes
+    /// or after an in-place restore/replace).
     pub fn invalidate(&self) {
-        let mut slot = self.lock();
-        slot.store = None;
-        slot.path = None;
-        slot.stamp = None;
+        let mut state = self.lock();
+        state.idle.clear();
+        state.path = None;
+        state.generation = state.generation.wrapping_add(1);
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Slot> {
-        self.slot
+    /// Release unused SQLite page-cache memory on all currently idle pooled
+    /// connections (called when the window moves to the background).
+    pub fn shrink_memory(&self) {
+        let mut state = self.lock();
+        for entry in &mut state.idle {
+            entry.store.shrink_memory();
+        }
+    }
+
+    fn checkout(&self, path: &Path) -> Result<(PooledStore, u64), DbError> {
+        let generation = {
+            let mut state = self.lock();
+            if state.path.as_deref() != Some(path) {
+                state.idle.clear();
+                state.path = Some(path.to_path_buf());
+                state.generation = state.generation.wrapping_add(1);
+            }
+            if let Some(entry) = state.idle.pop() {
+                return Ok((entry, state.generation));
+            }
+            state.generation
+        };
+        let pooled = self.open_fresh(path)?;
+        Ok((pooled, generation))
+    }
+
+    fn open_fresh(&self, path: &Path) -> Result<PooledStore, DbError> {
+        let store = ReadOnlyStore::open(path)?;
+        let schema_version = store.schema_version().unwrap_or(0);
+        #[cfg(test)]
+        {
+            self.lock().opens += 1;
+        }
+        Ok(PooledStore {
+            store,
+            schema_version,
+        })
+    }
+
+    fn checkin(&self, path: &Path, generation: u64, pooled: PooledStore) {
+        let mut state = self.lock();
+        if state.generation != generation || state.path.as_deref() != Some(path) {
+            return;
+        }
+        if state.idle.len() < MAX_POOL_SIZE {
+            state.idle.push(pooled);
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, PoolState> {
+        self.state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -79,26 +149,6 @@ impl SharedStore {
     pub fn open_count(&self) -> usize {
         self.lock().opens
     }
-}
-
-fn ensure_open_locked(slot: &mut Slot, path: &Path) -> Result<(), DbError> {
-    let stamp = file_stamp(path);
-    if slot.store.is_some() && slot.path.as_deref() == Some(path) && slot.stamp == stamp {
-        return Ok(());
-    }
-    slot.store = None;
-    slot.path = Some(path.to_path_buf());
-    slot.stamp = stamp;
-    slot.store = Some(ReadOnlyStore::open(path)?);
-    #[cfg(test)]
-    {
-        slot.opens += 1;
-    }
-    // Opening a read-only WAL database can create/refresh the -shm and -wal
-    // sidecars, which changes the stamp we just read. Adopt the post-open
-    // state so our own connection doesn't invalidate itself on the next call.
-    slot.stamp = file_stamp(path);
-    Ok(())
 }
 
 /// Length and mtime of the main file plus its WAL, matching the change
@@ -126,7 +176,7 @@ mod tests {
     use uuid::Uuid;
 
     #[test]
-    fn reuses_one_connection_and_reopens_after_an_external_write() {
+    fn reuses_connection_across_wal_writes_and_reopens_on_schema_change() {
         let dir = std::env::temp_dir().join(format!("memos-cache-{}", Uuid::new_v4()));
         let path = dir.join("memos.db");
         crate::core::store_init::create_store(&path).expect("create store");
@@ -145,6 +195,8 @@ mod tests {
             "repeated reads must reuse the connection"
         );
 
+        // Ordinary WAL write: existing read-only connection sees it immediately
+        // without reopening or discarding its 16 MB page cache.
         {
             let writer = rusqlite::Connection::open(&path).expect("open for write");
             let now = 1_700_000_000_000_i64;
@@ -161,7 +213,76 @@ mod tests {
             .expect("overview after write")
             .node_count;
         assert_eq!(count, 1);
-        assert_eq!(shared.open_count(), 2, "file change must reopen once");
+        assert_eq!(
+            shared.open_count(),
+            1,
+            "WAL write must not reopen or flush the connection cache"
+        );
+
+        // Schema change (DDL): schema_version bumps, triggering a clean reopen.
+        {
+            let writer = rusqlite::Connection::open(&path).expect("open for ddl");
+            writer
+                .execute(
+                    "CREATE TABLE IF NOT EXISTS _cache_ddl_probe (id INTEGER)",
+                    [],
+                )
+                .expect("ddl");
+        }
+        let count = shared
+            .with_store(&path, |store| store.load_overview())
+            .expect("overview after ddl")
+            .node_count;
+        assert_eq!(count, 1);
+        assert_eq!(
+            shared.open_count(),
+            2,
+            "DDL schema_version change must reopen once"
+        );
+
+        shared.shrink_memory();
+        drop(shared);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn concurrent_reads_do_not_block_each_other() {
+        let dir = std::env::temp_dir().join(format!("memos-pool-{}", Uuid::new_v4()));
+        let path = dir.join("memos.db");
+        crate::core::store_init::create_store(&path).expect("create store");
+
+        let shared = SharedStore::new();
+        let barrier = Arc::new(std::sync::Barrier::new(2));
+
+        let s1 = shared.clone();
+        let p1 = path.clone();
+        let b1 = barrier.clone();
+        let t1 = std::thread::spawn(move || {
+            s1.with_store(&p1, |store| {
+                b1.wait();
+                store.load_overview()
+            })
+            .expect("thread 1")
+            .node_count
+        });
+
+        let s2 = shared.clone();
+        let p2 = path.clone();
+        let b2 = barrier.clone();
+        let t2 = std::thread::spawn(move || {
+            s2.with_store(&p2, |store| {
+                b2.wait();
+                store.load_overview()
+            })
+            .expect("thread 2")
+            .node_count
+        });
+
+        // If the pool mutex were held across the closure, both threads would
+        // deadlock at the barrier.
+        assert_eq!(t1.join().expect("t1"), 0);
+        assert_eq!(t2.join().expect("t2"), 0);
+        assert_eq!(shared.open_count(), 2);
 
         drop(shared);
         let _ = std::fs::remove_dir_all(&dir);

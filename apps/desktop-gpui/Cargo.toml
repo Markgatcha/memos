@@ -5,6 +5,7 @@ edition = "2024"
 description = "Native GPUI desktop browser for the MemOS memory store"
 license = "MIT"
 publish = false
+authors = ["Mark Gatcha <markiegatcha@gmail.com>"]
 
 [features]
 default = ["gui"]
@@ -18,6 +19,9 @@ gui = [
     "dep:tracing-subscriber",
     "dep:tracing-appender",
     "dep:open",
+    "dep:futures",
+    "dep:notify",
+    "dep:ureq",
 ]
 cli = []
 # Perf tooling: GPUI draw-time histograms for `--bench-frames` (docs/desktop-perf.md).
@@ -46,9 +50,11 @@ required-features = ["gui"]
 # so Linux builds do not pick up a system OpenSSL dependency.
 [target.'cfg(windows)'.dependencies]
 sentry = { version = "0.49", default-features = false, features = ["native-tls"], optional = true }
+ureq = { version = "3.5", default-features = false, features = ["native-tls"], optional = true }
 
 [target.'cfg(not(windows))'.dependencies]
 sentry = { version = "0.49", default-features = false, features = ["rustls"], optional = true }
+ureq = { version = "3.5", default-features = false, features = ["rustls"], optional = true }
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3.0"
@@ -69,8 +75,56 @@ anyhow = "1.0"
 thiserror = "2.0"
 directories = "6.0"
 open = { version = "5.4", optional = true }
+futures = { version = "0.3", optional = true }
+notify = { version = "8", optional = true }
 time = { version = "0.3", features = ["formatting", "macros"] }
 uuid = { version = "1.1", features = ["v4"] }
+
+# Debian package (`cargo install cargo-deb && cargo deb`)
+[package.metadata.deb]
+maintainer = "Mark Gatcha <markiegatcha@gmail.com>"
+copyright = "2026, Mark Gatcha"
+license-file = ["packaging/LICENSE", "0"]
+extended-description = """Native GPUI memory explorer and interactive graph viewer for the MemOS
+ SQLite store. Opens the database strictly read-only, with an optional
+ MCP-backed write mode."""
+section = "utils"
+priority = "optional"
+depends = "$auto, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libvulkan1, libfontconfig1, libasound2t64, libxcb1"
+assets = [
+    ["target/release/memos-desktop", "usr/bin/memos-desktop", "755"],
+    ["../../packaging/flatpak/io.github.markgatcha.memos.desktop", "usr/share/applications/io.github.markgatcha.memos.desktop", "644"],
+    ["packaging/linux/icons/memos-desktop-128.png", "usr/share/icons/hicolor/128x128/apps/io.github.markgatcha.memos.png", "644"],
+    ["packaging/linux/icons/memos-desktop-256.png", "usr/share/icons/hicolor/256x256/apps/io.github.markgatcha.memos.png", "644"],
+    ["packaging/linux/icons/memos-desktop-512.png", "usr/share/icons/hicolor/512x512/apps/io.github.markgatcha.memos.png", "644"],
+    ["../../packaging/flatpak/io.github.markgatcha.memos.metainfo.xml", "usr/share/metainfo/io.github.markgatcha.memos.metainfo.xml", "644"],
+]
+
+# RPM package (`cargo install cargo-generate-rpm && cargo generate-rpm`)
+[package.metadata.generate-rpm]
+assets = [
+    { source = "target/release/memos-desktop", dest = "/usr/bin/memos-desktop", mode = "755" },
+    { source = "../../packaging/flatpak/io.github.markgatcha.memos.desktop", dest = "/usr/share/applications/io.github.markgatcha.memos.desktop", mode = "644" },
+    { source = "packaging/linux/icons/memos-desktop-128.png", dest = "/usr/share/icons/hicolor/128x128/apps/io.github.markgatcha.memos.png", mode = "644" },
+    { source = "packaging/linux/icons/memos-desktop-256.png", dest = "/usr/share/icons/hicolor/256x256/apps/io.github.markgatcha.memos.png", mode = "644" },
+    { source = "packaging/linux/icons/memos-desktop-512.png", dest = "/usr/share/icons/hicolor/512x512/apps/io.github.markgatcha.memos.png", mode = "644" },
+    { source = "../../packaging/flatpak/io.github.markgatcha.memos.metainfo.xml", dest = "/usr/share/metainfo/io.github.markgatcha.memos.metainfo.xml", mode = "644" },
+]
+[package.metadata.generate-rpm.requires]
+libxkbcommon = "*"
+libxkbcommon-x11 = "*"
+libwayland-client = "*"
+vulkan-loader = "*"
+fontconfig = "*"
+alsa-lib = "*"
+libxcb = "*"
+
+# Windows installer (`choco install wixtoolset`, `cargo install cargo-wix`, `cargo wix`)
+[package.metadata.wix]
+upgrade-guid = "032E3396-DAEF-48CF-85C3-500416DF6E2F"
+manufacturer = "Mark Gatcha"
+product-icon = "assets/memos-icon.ico"
+license = false
 
 [profile.dev]
 debug = 0
@@ -87,11 +141,3 @@ codegen-units = 1
 # Dropping unwind tables and landing pads cuts the exe by ~32%. Test builds
 # ignore this setting and keep unwinding.
 panic = "abort"
-
-# The app crate is mostly GPUI element-building code. Optimizing it for size
-# saves ~2.2 MB. Search, overview, startup and list drawing are unchanged;
-# the graph view pays for it: layout ~6% and per-frame draw ~7% slower
-# (20.6 vs 19.4 ms per layout, 6.4 vs 5.9 ms per frame). Trade-off and
-# numbers: docs/desktop-perf.md.
-[profile.release.package.memos-desktop]
-opt-level = "s"

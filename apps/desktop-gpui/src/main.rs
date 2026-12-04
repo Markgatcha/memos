@@ -6,6 +6,7 @@ use memos_desktop::core::db::ReadOnlyStore;
 use memos_desktop::core::harness;
 use memos_desktop::core::health::now_unix_ms;
 use memos_desktop::core::settings::{AppSettings, resolve_db_path_with_settings};
+use memos_desktop::core::single_instance::InstanceGuard;
 use memos_desktop::core::startup_prefetch::StartupPrefetch;
 use memos_desktop::telemetry::{self, StartupTimeline, TelemetryHandle};
 use memos_desktop::ui::app::{
@@ -23,6 +24,7 @@ struct CliArgs {
     bench_frames: u32,
     self_test: bool,
     no_fun: bool,
+    allow_multiple: bool,
     help: bool,
 }
 
@@ -61,6 +63,8 @@ fn parse_args() -> CliArgs {
             parsed.self_test = true;
         } else if s == "--no-fun" {
             parsed.no_fun = true;
+        } else if s == "--allow-multiple" || s == "--new-window" {
+            parsed.allow_multiple = true;
         } else if s == "--help" || s == "-h" {
             parsed.help = true;
         }
@@ -76,7 +80,7 @@ fn main() {
     if cli.help {
         println!(
             "MemOS Desktop v{} (read-only GPUI viewer)\n\
-             Usage: memos-desktop [--db <path>] [--startup-report <path>] [--bench-frames <n>] [--diagnostics] [--self-test] [--no-fun] [--help]\n\
+             Usage: memos-desktop [--db <path>] [--startup-report <path>] [--bench-frames <n>] [--diagnostics] [--self-test] [--no-fun] [--allow-multiple] [--help]\n\
              Env:   MEMOS_DB, MEMOS_DESKTOP_HOME, MEMOS_DESKTOP_SENTRY_DSN",
             telemetry::APP_VERSION
         );
@@ -137,6 +141,20 @@ fn main() {
     // Overlap the store's first open and page query with GPUI platform init.
     // Skipped when onboarding will show instead of the list.
     let smoke = cli.smoke_exit_after_first_frame || cli.bench_frames > 0;
+    let _instance_guard = if !smoke && !cli.allow_multiple {
+        match InstanceGuard::try_acquire_default() {
+            Ok(Some(guard)) => Some(guard),
+            Ok(None) => {
+                eprintln!(
+                    "MemOS Desktop is already running. Pass --allow-multiple to open a second window."
+                );
+                return;
+            }
+            Err(_) => None,
+        }
+    } else {
+        None
+    };
     if smoke || settings.onboarding_completed {
         let (filter, _) = initial_query_filter(&settings, now_unix_ms());
         let tl = timeline.clone();

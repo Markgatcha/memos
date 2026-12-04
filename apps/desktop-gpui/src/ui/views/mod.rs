@@ -258,6 +258,68 @@ pub fn tabular_nums() -> FontFeatures {
 }
 
 static ICON_FONT_FAMILY: OnceLock<Option<&'static str>> = OnceLock::new();
+static MONO_FONT_FAMILY: OnceLock<&'static str> = OnceLock::new();
+
+#[cfg(target_os = "windows")]
+const MONO_FONT_CANDIDATES: &[&str] = &["Cascadia Mono", "Consolas", "Courier New"];
+#[cfg(target_os = "macos")]
+const MONO_FONT_CANDIDATES: &[&str] = &["SF Mono", "Menlo", "Monaco", "Courier New"];
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+const MONO_FONT_CANDIDATES: &[&str] = &[
+    "JetBrains Mono",
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "Noto Sans Mono",
+    "Ubuntu Mono",
+    "FreeMono",
+    "Courier New",
+];
+
+#[cfg(target_os = "windows")]
+const DEFAULT_MONO_FONT_FAMILY: &str = "Consolas";
+#[cfg(target_os = "macos")]
+const DEFAULT_MONO_FONT_FAMILY: &str = "Menlo";
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+const DEFAULT_MONO_FONT_FAMILY: &str = "DejaVu Sans Mono";
+
+/// Choose the first installed monospace font from `candidates`, falling back to `fallback`.
+pub fn select_mono_font_family<'a>(
+    installed: &[String],
+    candidates: &[&'a str],
+    fallback: &'a str,
+) -> &'a str {
+    for &candidate in candidates {
+        if installed.iter().any(|name| name == candidate) {
+            return candidate;
+        }
+    }
+    fallback
+}
+
+/// Detect and cache the best installed monospace font for the current platform.
+pub fn init_mono_font_from_window(window: &Window) {
+    MONO_FONT_FAMILY.get_or_init(|| {
+        let names = window.text_system().all_font_names();
+        select_mono_font_family(&names, MONO_FONT_CANDIDATES, DEFAULT_MONO_FONT_FAMILY)
+    });
+}
+
+/// Return the resolved platform-native monospace font family.
+pub fn resolved_mono_font_family() -> &'static str {
+    MONO_FONT_FAMILY
+        .get()
+        .copied()
+        .unwrap_or(DEFAULT_MONO_FONT_FAMILY)
+}
+
+/// Format a primary-modifier shortcut label for the current platform (`⌘K` on macOS, `Ctrl+K` elsewhere).
+pub fn primary_shortcut_label(key: &str) -> String {
+    if cfg!(target_os = "macos") {
+        format!("⌘{key}")
+    } else {
+        format!("Ctrl+{key}")
+    }
+}
 
 /// Detect and cache the native Windows icon font family (`Segoe Fluent Icons` or `Segoe MDL2 Assets`).
 pub fn init_icon_font_from_window(window: &Window) {
@@ -517,6 +579,8 @@ actions!(
         Paste,
         Cut,
         Copy,
+        Undo,
+        Redo,
         SubmitInput,
         CommitInput,
         CancelInput,
@@ -543,7 +607,11 @@ pub fn register_input_key_bindings(cx: &mut App) {
         KeyBinding::new("cmd-v", Paste, Some("TextInput")),
         KeyBinding::new("cmd-c", Copy, Some("TextInput")),
         KeyBinding::new("cmd-x", Cut, Some("TextInput")),
+        KeyBinding::new("cmd-z", Undo, Some("TextInput")),
+        KeyBinding::new("cmd-shift-z", Redo, Some("TextInput")),
         KeyBinding::new("cmd-enter", CommitInput, Some("TextInput")),
+        KeyBinding::new("cmd-left", Home, Some("TextInput")),
+        KeyBinding::new("cmd-right", End, Some("TextInput")),
     ];
     #[cfg(not(target_os = "macos"))]
     let platform_bindings = [
@@ -551,6 +619,9 @@ pub fn register_input_key_bindings(cx: &mut App) {
         KeyBinding::new("ctrl-v", Paste, Some("TextInput")),
         KeyBinding::new("ctrl-c", Copy, Some("TextInput")),
         KeyBinding::new("ctrl-x", Cut, Some("TextInput")),
+        KeyBinding::new("ctrl-z", Undo, Some("TextInput")),
+        KeyBinding::new("ctrl-y", Redo, Some("TextInput")),
+        KeyBinding::new("ctrl-shift-z", Redo, Some("TextInput")),
         KeyBinding::new("ctrl-enter", CommitInput, Some("TextInput")),
     ];
 
@@ -597,6 +668,8 @@ pub struct TextInput {
     ensure_cursor_visible: bool,
     leading_icon: Option<UiIcon>,
     theme: ThemePalette,
+    undo_stack: Vec<(SharedString, Range<usize>)>,
+    redo_stack: Vec<(SharedString, Range<usize>)>,
 }
 
 impl TextInput {
@@ -645,6 +718,8 @@ impl TextInput {
             ensure_cursor_visible: false,
             leading_icon: None,
             theme,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
         }
     }
 
@@ -678,6 +753,65 @@ impl TextInput {
         self.last_lines.clear();
         self.scroll_y = 0.0;
         self.ensure_cursor_visible = true;
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+        cx.notify();
+    }
+
+    fn push_undo_snapshot(&mut self) {
+        const MAX_UNDO_HISTORY: usize = 64;
+        if self
+            .undo_stack
+            .last()
+            .is_some_and(|(prev, _)| prev.as_ref() == self.content.as_ref())
+        {
+            return;
+        }
+        if self.undo_stack.len() >= MAX_UNDO_HISTORY {
+            self.undo_stack.remove(0);
+        }
+        self.undo_stack
+            .push((self.content.clone(), self.selected_range.clone()));
+        self.redo_stack.clear();
+    }
+
+    fn undo(&mut self, _: &Undo, _: &mut Window, cx: &mut Context<Self>) {
+        let Some((prev_content, prev_range)) = self.undo_stack.pop() else {
+            return;
+        };
+        self.redo_stack
+            .push((self.content.clone(), self.selected_range.clone()));
+        self.content = prev_content;
+        let len = self.content.len();
+        let start = clamp_char_boundary(&self.content, prev_range.start.min(len));
+        let end = clamp_char_boundary(&self.content, prev_range.end.min(len));
+        self.selected_range = start..end;
+        self.selection_reversed = false;
+        self.marked_range = None;
+        self.last_layout = None;
+        self.last_lines.clear();
+        self.ensure_cursor_visible = true;
+        cx.emit(InputEvent::Changed(self.content.to_string()));
+        cx.notify();
+    }
+
+    fn redo(&mut self, _: &Redo, _: &mut Window, cx: &mut Context<Self>) {
+        let Some((next_content, next_range)) = self.redo_stack.pop() else {
+            return;
+        };
+        self.undo_stack
+            .push((self.content.clone(), self.selected_range.clone()));
+        self.content = next_content;
+        let len = self.content.len();
+        let start = clamp_char_boundary(&self.content, next_range.start.min(len));
+        let end = clamp_char_boundary(&self.content, next_range.end.min(len));
+        self.selected_range = start..end;
+        self.selection_reversed = false;
+        self.marked_range = None;
+        self.last_layout = None;
+        self.last_lines.clear();
+        self.ensure_cursor_visible = true;
+        cx.emit(InputEvent::Changed(self.content.to_string()));
         cx.notify();
     }
 
@@ -1100,6 +1234,9 @@ impl EntityInputHandler for TextInput {
             &self.content[range.end..]
         );
         let changed = updated != self.content.as_ref();
+        if changed {
+            self.push_undo_snapshot();
+        }
         self.content = updated.into();
         let caret = range.start + sanitized.len();
         self.selected_range = caret..caret;
@@ -1244,6 +1381,8 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::copy))
+            .on_action(cx.listener(Self::undo))
+            .on_action(cx.listener(Self::redo))
             .on_action(cx.listener(Self::submit))
             .on_action(cx.listener(Self::commit))
             .on_action(cx.listener(Self::cancel))

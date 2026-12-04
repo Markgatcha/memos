@@ -245,7 +245,17 @@ impl ReadOnlyStore {
         conn.pragma_update(None, "busy_timeout", 5000i64)
             .map_err(|e| DbError::from_sqlite(&e, true))?;
         let _ = conn.pragma_update(None, "temp_store", "MEMORY");
-        let _ = conn.pragma_update(None, "cache_size", -16384i64);
+        // Scale SQLite's page cache to the store size on disk so small stores
+        // stay lean in RAM while 50k+ stores keep a full 16 MB page cache.
+        let file_bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let cache_kib: i64 = if file_bytes < 16 * 1024 * 1024 {
+            -4096
+        } else if file_bytes < 64 * 1024 * 1024 {
+            -8192
+        } else {
+            -16384
+        };
+        let _ = conn.pragma_update(None, "cache_size", cache_kib);
 
         let schema = SchemaInfo::introspect(&conn)?;
         if !schema.has_table("nodes") {
@@ -259,6 +269,19 @@ impl ReadOnlyStore {
         );
 
         Ok(Self { path, conn, schema })
+    }
+
+    /// Current SQLite schema version cookie (`PRAGMA schema_version`).
+    /// Changes only on DDL (CREATE/ALTER/DROP), not on ordinary WAL writes.
+    pub fn schema_version(&self) -> Result<i64, DbError> {
+        self.conn
+            .pragma_query_value(None, "schema_version", |row| row.get(0))
+            .map_err(|e| DbError::from_sqlite(&e, false))
+    }
+
+    /// Ask SQLite to release unused page-cache memory back to the allocator.
+    pub fn shrink_memory(&self) {
+        let _ = self.conn.execute_batch("PRAGMA shrink_memory;");
     }
 
     pub fn path(&self) -> &Path {

@@ -13,8 +13,8 @@ use crate::core::model::{
     format_timestamp_ms,
 };
 use crate::ui::views::{
-    ThemePalette, UiIcon, render_ui_icon, render_vertical_scroll_overlay, status_dot, tabular_nums,
-    tooltip_view,
+    ThemePalette, UiIcon, render_ui_icon, render_vertical_scroll_overlay,
+    resolved_mono_font_family, status_dot, tabular_nums, tooltip_view,
 };
 
 #[derive(Clone, Debug)]
@@ -1049,14 +1049,21 @@ impl Render for DetailView {
                                     .id("detail-content-body")
                                     .w_full()
                                     .min_w(px(0.))
-                                    .text_size(px(15.))
-                                    .line_height(px(22.))
-                                    .text_color(if is_empty_body {
-                                        theme.text_muted
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(8.))
+                                    .children(if is_empty_body {
+                                        vec![
+                                            div()
+                                                .text_size(px(15.))
+                                                .line_height(px(22.))
+                                                .text_color(theme.text_muted)
+                                                .child(SharedString::from(body_raw))
+                                                .into_any_element(),
+                                        ]
                                     } else {
-                                        theme.text_primary
+                                        render_markdown_body(body_raw, theme, cx)
                                     })
-                                    .child(SharedString::from(wrap_unbroken_tokens(body_raw, 40)))
                             })
                             .when_some(tags_line, |el, tags| {
                                 el.child(
@@ -2237,4 +2244,293 @@ mod tests {
             vec!["Flagged by the write gate".to_string()]
         );
     }
+
+    #[test]
+    fn markdown_block_parser_handles_headings_code_lists_quotes_and_paragraphs() {
+        let md = "# Architecture\n\nIntro line\nsecond line\n\n```rust\nfn main() {}\n```\n\n- first\n- second\n\n> quoted note";
+        let blocks = parse_markdown_blocks(md);
+        assert_eq!(
+            blocks,
+            vec![
+                MarkdownBlock::Heading {
+                    level: 1,
+                    text: "Architecture".to_string()
+                },
+                MarkdownBlock::Paragraph("Intro line\nsecond line".to_string()),
+                MarkdownBlock::CodeBlock {
+                    language: Some("rust".to_string()),
+                    code: "fn main() {}".to_string()
+                },
+                MarkdownBlock::ListItem {
+                    marker: "•".to_string(),
+                    text: "first".to_string()
+                },
+                MarkdownBlock::ListItem {
+                    marker: "•".to_string(),
+                    text: "second".to_string()
+                },
+                MarkdownBlock::Blockquote("quoted note".to_string()),
+            ]
+        );
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum MarkdownBlock {
+    Heading {
+        level: u8,
+        text: String,
+    },
+    CodeBlock {
+        language: Option<String>,
+        code: String,
+    },
+    ListItem {
+        marker: String,
+        text: String,
+    },
+    Blockquote(String),
+    Paragraph(String),
+}
+
+fn parse_markdown_blocks(input: &str) -> Vec<MarkdownBlock> {
+    let mut blocks = Vec::new();
+    let mut para_lines: Vec<&str> = Vec::new();
+    let mut lines = input.lines().peekable();
+
+    let flush_para = |para: &mut Vec<&str>, out: &mut Vec<MarkdownBlock>| {
+        if !para.is_empty() {
+            out.push(MarkdownBlock::Paragraph(para.join("\n")));
+            para.clear();
+        }
+    };
+
+    while let Some(line) = lines.next() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            flush_para(&mut para_lines, &mut blocks);
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("```") {
+            flush_para(&mut para_lines, &mut blocks);
+            let lang = rest.trim();
+            let language = (!lang.is_empty()).then(|| lang.to_string());
+            let mut code_lines = Vec::new();
+            for next in lines.by_ref() {
+                if next.trim().starts_with("```") {
+                    break;
+                }
+                code_lines.push(next);
+            }
+            blocks.push(MarkdownBlock::CodeBlock {
+                language,
+                code: code_lines.join("\n"),
+            });
+            continue;
+        }
+        if let Some(h) = trimmed.strip_prefix("### ") {
+            flush_para(&mut para_lines, &mut blocks);
+            blocks.push(MarkdownBlock::Heading {
+                level: 3,
+                text: h.trim().to_string(),
+            });
+            continue;
+        }
+        if let Some(h) = trimmed.strip_prefix("## ") {
+            flush_para(&mut para_lines, &mut blocks);
+            blocks.push(MarkdownBlock::Heading {
+                level: 2,
+                text: h.trim().to_string(),
+            });
+            continue;
+        }
+        if let Some(h) = trimmed.strip_prefix("# ") {
+            flush_para(&mut para_lines, &mut blocks);
+            blocks.push(MarkdownBlock::Heading {
+                level: 1,
+                text: h.trim().to_string(),
+            });
+            continue;
+        }
+        if let Some(item) = trimmed
+            .strip_prefix("- ")
+            .or_else(|| trimmed.strip_prefix("* "))
+        {
+            flush_para(&mut para_lines, &mut blocks);
+            blocks.push(MarkdownBlock::ListItem {
+                marker: "•".to_string(),
+                text: item.trim().to_string(),
+            });
+            continue;
+        }
+        if let Some((num, rest)) = trimmed.split_once(". ")
+            && !num.is_empty()
+            && num.chars().all(|c| c.is_ascii_digit())
+        {
+            flush_para(&mut para_lines, &mut blocks);
+            blocks.push(MarkdownBlock::ListItem {
+                marker: format!("{num}."),
+                text: rest.trim().to_string(),
+            });
+            continue;
+        }
+        if let Some(quote) = trimmed.strip_prefix("> ") {
+            flush_para(&mut para_lines, &mut blocks);
+            let mut quote_lines = vec![quote.trim()];
+            while let Some(peek) = lines.peek() {
+                if let Some(more) = peek.trim().strip_prefix("> ") {
+                    quote_lines.push(more.trim());
+                    lines.next();
+                } else {
+                    break;
+                }
+            }
+            blocks.push(MarkdownBlock::Blockquote(quote_lines.join("\n")));
+            continue;
+        }
+        para_lines.push(line);
+    }
+    flush_para(&mut para_lines, &mut blocks);
+    blocks
+}
+
+fn render_markdown_body(
+    raw: &str,
+    theme: ThemePalette,
+    cx: &mut Context<DetailView>,
+) -> Vec<AnyElement> {
+    let blocks = parse_markdown_blocks(raw);
+    let mono = resolved_mono_font_family();
+    blocks
+        .into_iter()
+        .enumerate()
+        .map(|(ix, block)| match block {
+            MarkdownBlock::Heading { level, text } => {
+                let (size, lh) = match level {
+                    1 => (18., 24.),
+                    2 => (16., 22.),
+                    _ => (15., 20.),
+                };
+                div()
+                    .w_full()
+                    .min_w(px(0.))
+                    .pt(px(if ix == 0 { 0. } else { 4. }))
+                    .text_size(px(size))
+                    .line_height(px(lh))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.text_primary)
+                    .child(SharedString::from(wrap_unbroken_tokens(&text, 36)))
+                    .into_any_element()
+            }
+            MarkdownBlock::CodeBlock { language, code } => {
+                let copy_code = code.clone();
+                let lang_label: SharedString = language
+                    .as_deref()
+                    .map(|l| l.to_string().into())
+                    .unwrap_or_else(|| "code".into());
+                div()
+                    .w_full()
+                    .min_w(px(0.))
+                    .rounded(px(6.))
+                    .bg(theme.bg_elevated)
+                    .border_1()
+                    .border_color(theme.border_subtle)
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px(px(10.))
+                            .py(px(5.))
+                            .border_b_1()
+                            .border_color(theme.border_subtle)
+                            .child(
+                                div()
+                                    .font_family(mono)
+                                    .text_size(px(11.))
+                                    .text_color(theme.text_muted)
+                                    .child(lang_label),
+                            )
+                            .child(
+                                div()
+                                    .id(("detail-code-copy", ix))
+                                    .px(px(7.))
+                                    .py(px(2.))
+                                    .rounded(px(4.))
+                                    .text_size(px(11.))
+                                    .text_color(theme.text_secondary)
+                                    .cursor_pointer()
+                                    .hover(move |s| {
+                                        s.bg(theme.bg_hover).text_color(theme.text_primary)
+                                    })
+                                    .child("Copy")
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(
+                                            copy_code.clone(),
+                                        ));
+                                        this.flash_copied("Copied code", cx);
+                                    })),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .min_w(px(0.))
+                            .p(px(10.))
+                            .font_family(mono)
+                            .text_size(px(12.))
+                            .line_height(px(18.))
+                            .text_color(theme.text_primary)
+                            .child(SharedString::from(wrap_unbroken_tokens(&code, 54))),
+                    )
+                    .into_any_element()
+            }
+            MarkdownBlock::ListItem { marker, text } => div()
+                .w_full()
+                .min_w(px(0.))
+                .flex()
+                .items_start()
+                .gap(px(8.))
+                .pl(px(4.))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(px(14.))
+                        .line_height(px(22.))
+                        .text_color(theme.text_muted)
+                        .child(SharedString::from(marker)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .text_size(px(15.))
+                        .line_height(px(22.))
+                        .text_color(theme.text_primary)
+                        .child(SharedString::from(wrap_unbroken_tokens(&text, 38))),
+                )
+                .into_any_element(),
+            MarkdownBlock::Blockquote(text) => div()
+                .w_full()
+                .min_w(px(0.))
+                .pl(px(12.))
+                .py(px(2.))
+                .border_l_2()
+                .border_color(theme.accent)
+                .text_size(px(14.))
+                .line_height(px(21.))
+                .text_color(theme.text_secondary)
+                .child(SharedString::from(wrap_unbroken_tokens(&text, 38)))
+                .into_any_element(),
+            MarkdownBlock::Paragraph(text) => div()
+                .w_full()
+                .min_w(px(0.))
+                .text_size(px(15.))
+                .line_height(px(22.))
+                .text_color(theme.text_primary)
+                .child(SharedString::from(wrap_unbroken_tokens(&text, 40)))
+                .into_any_element(),
+        })
+        .collect()
 }

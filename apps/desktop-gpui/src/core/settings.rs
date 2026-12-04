@@ -213,6 +213,8 @@ pub struct AppSettings {
     /// Recently submitted search expressions, newest first. Local to this
     /// settings file only (like saved views); never sent anywhere.
     pub recent_searches: Vec<String>,
+    /// Opt-in release update checks against GitHub Releases (strictly off by default).
+    pub check_for_updates: bool,
 }
 
 impl Default for AppSettings {
@@ -234,6 +236,7 @@ impl Default for AppSettings {
             writer_command: default_writer_command_string(),
             row_density: crate::core::model::RowDensity::Comfortable,
             recent_searches: Vec::new(),
+            check_for_updates: false,
         }
     }
 }

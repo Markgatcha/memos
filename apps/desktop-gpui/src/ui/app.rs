@@ -4,11 +4,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
     AccessibleAction, AnyElement, App, AppContext, Bounds, ClipboardItem, Context, Entity,
-    FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyBinding, KeyDownEvent,
-    MouseButton, MouseDownEvent, ParentElement, PathPromptOptions, Render, Role, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowOptions, actions, div, point,
-    prelude::FluentBuilder, px, rgb, rgba, size,
+    ExternalPaths, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyBinding,
+    KeyDownEvent, Menu, MenuItem, MouseButton, MouseDownEvent, ParentElement, PathPromptOptions,
+    Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    Task, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions,
+    actions, div, point, prelude::FluentBuilder, px, rgb, rgba, size,
 };
 
 use crate::core::context_pack::PackSource;
@@ -35,6 +35,7 @@ use crate::core::settings::{
 };
 use crate::core::startup_prefetch::{StartupPrefetch, load_fast_snapshot};
 use crate::core::store_cache::SharedStore;
+use crate::core::update_check::{self, UpdateInfo};
 use crate::core::write_bridge::{
     BridgeError, IngestInput, IngestResult, LinkInput, PingResult, ReviewInput, StoreInput,
     WriteBridge, detect_local_writer, parse_extensions_csv, recommended_writer_command,
@@ -56,9 +57,9 @@ use crate::ui::views::review::{
 };
 use crate::ui::views::sidebar::{SidebarEvent, SidebarSurface, SidebarView};
 use crate::ui::views::{
-    InputEvent, TextInput, ThemePalette, UiIcon, init_icon_font_from_window, keycap,
-    register_input_key_bindings, render_ui_icon, render_vertical_scroll_overlay, status_dot,
-    tabular_nums, tooltip_view,
+    InputEvent, TextInput, ThemePalette, UiIcon, init_icon_font_from_window,
+    init_mono_font_from_window, keycap, register_input_key_bindings, render_ui_icon,
+    render_vertical_scroll_overlay, status_dot, tabular_nums, tooltip_view,
 };
 
 mod capture_ui;
@@ -84,7 +85,9 @@ actions!(
         QuickCapture,
         OpenTodaySurface,
         OpenReviewSurface,
-        ToggleSearchSyntax
+        ToggleSearchSyntax,
+        OpenSettings,
+        QuitApp
     ]
 );
 
@@ -254,6 +257,35 @@ pub fn initial_query_filter(settings: &AppSettings, now_ms: i64) -> (QueryFilter
 
 pub fn register_app_key_bindings(cx: &mut App) {
     register_input_key_bindings(cx);
+    cx.on_action(|_: &QuitApp, cx| cx.quit());
+
+    cx.set_menus(vec![
+        Menu {
+            name: "MemOS".into(),
+            items: vec![
+                MenuItem::action("Command Palette", OpenPalette),
+                MenuItem::action("Quick Capture", QuickCapture),
+                MenuItem::separator(),
+                MenuItem::action("Settings...", OpenSettings),
+                MenuItem::separator(),
+                MenuItem::action("Quit MemOS", QuitApp),
+            ],
+            disabled: false,
+        },
+        Menu {
+            name: "View".into(),
+            items: vec![
+                MenuItem::action("List View", SwitchToList),
+                MenuItem::action("Graph View", SwitchToGraph),
+                MenuItem::action("Today", OpenTodaySurface),
+                MenuItem::action("Review", OpenReviewSurface),
+                MenuItem::separator(),
+                MenuItem::action("Focus Search", FocusSearch),
+                MenuItem::action("Toggle Theme", ToggleTheme),
+            ],
+            disabled: false,
+        },
+    ]);
 
     #[cfg(target_os = "macos")]
     cx.bind_keys([
@@ -265,6 +297,8 @@ pub fn register_app_key_bindings(cx: &mut App) {
         KeyBinding::new("cmd-4", OpenReviewSurface, None),
         KeyBinding::new("cmd-n", QuickCapture, None),
         KeyBinding::new("cmd-/", ToggleSearchSyntax, None),
+        KeyBinding::new("cmd-,", OpenSettings, None),
+        KeyBinding::new("cmd-q", QuitApp, None),
     ]);
 
     #[cfg(not(target_os = "macos"))]
@@ -277,6 +311,7 @@ pub fn register_app_key_bindings(cx: &mut App) {
         KeyBinding::new("ctrl-4", OpenReviewSurface, None),
         KeyBinding::new("ctrl-n", QuickCapture, None),
         KeyBinding::new("ctrl-/", ToggleSearchSyntax, None),
+        KeyBinding::new("ctrl-,", OpenSettings, None),
     ]);
 }
 
@@ -503,6 +538,9 @@ pub struct MemOSApp {
     _notice_task: Option<Task<()>>,
     _celebrate_task: Option<Task<()>>,
     _db_watch_task: Option<Task<()>>,
+    update_check_busy: bool,
+    update_check_result: Option<Result<UpdateInfo, String>>,
+    _update_check_task: Option<Task<()>>,
     _peek_watch_task: Option<Task<()>>,
     _peek_anim_task: Option<Task<()>>,
     _write_task: Option<Task<()>>,
@@ -521,6 +559,7 @@ impl MemOSApp {
         cx: &mut Context<Self>,
     ) -> Self {
         init_icon_font_from_window(window);
+        init_mono_font_from_window(window);
         let theme = ThemePalette::resolve(settings.theme, window.appearance());
         sync_win32_titlebar(window, theme);
         let effective_no_fun = prefers_reduced_motion(options.no_fun);
@@ -1168,6 +1207,9 @@ impl MemOSApp {
             _notice_task: None,
             _celebrate_task: None,
             _db_watch_task: None,
+            update_check_busy: false,
+            update_check_result: None,
+            _update_check_task: None,
             _peek_watch_task: None,
             _peek_anim_task: None,
             _write_task: None,
@@ -1183,6 +1225,9 @@ impl MemOSApp {
             app.start_db_watcher(cx);
             if !effective_no_fun {
                 app.start_peek_watcher(cx);
+            }
+            if app.settings.check_for_updates {
+                app.spawn_update_check(true, cx);
             }
         }
         app
@@ -2547,20 +2592,89 @@ impl MemOSApp {
     fn start_db_watcher(&mut self, cx: &mut Context<Self>) {
         let shared = self.shared_store.clone();
         self._db_watch_task = Some(cx.spawn(async move |this, cx| {
+            let mut watcher: Option<crate::ui::db_watch::DbWatcher> = None;
             loop {
-                // Back off while the window is in the background: a store that
-                // is not being watched does not need a 1.5 s poll.
-                let active = this
-                    .read_with(cx, |app, _| app.window_active)
-                    .unwrap_or(true);
-                cx.background_executor()
-                    .timer(Duration::from_millis(if active { 1500 } else { 8000 }))
+                let state = this.read_with(cx, |app, _| {
+                    (
+                        app.window_active,
+                        app.onboarding.is_some(),
+                        app.resolved_db.path.clone(),
+                    )
+                });
+                let Ok((active, onboarding_open, db_path)) = state else {
+                    break;
+                };
+
+                // Event-driven watching replaces the fixed 1.5 s poll: kernel
+                // notifications wake the task only when the store actually
+                // changes. A slow fallback poll covers missed events; when no
+                // watcher can be installed (onboarding, missing directory,
+                // unsupported backend) the legacy cadence keeps the old
+                // behavior.
+                let legacy = onboarding_open || {
+                    if watcher.as_ref().is_some_and(|w| w.db_path() != db_path) {
+                        watcher = None;
+                    }
+                    if watcher.is_none() {
+                        watcher = crate::ui::db_watch::DbWatcher::watch(&db_path);
+                    }
+                    watcher.is_none()
+                };
+                let fallback = if legacy {
+                    Duration::from_millis(if active { 1500 } else { 8000 })
+                } else {
+                    Duration::from_secs(if active { 15 } else { 60 })
+                };
+
+                match watcher.as_mut() {
+                    Some(w) if !legacy => {
+                        let fired = {
+                            let event = futures::StreamExt::next(w.receiver());
+                            let tick = cx.background_executor().timer(fallback);
+                            futures::pin_mut!(event, tick);
+                            matches!(
+                                futures::future::select(event, tick).await,
+                                futures::future::Either::Left(_)
+                            )
+                        };
+                        if fired {
+                            // Coalesce the burst of events a single SQLite
+                            // write produces, then drain any extras.
+                            cx.background_executor()
+                                .timer(Duration::from_millis(250))
+                                .await;
+                            while w.receiver().try_recv().is_ok() {}
+                        } else {
+                            // Fallback-poll wake: refresh the watch so a
+                            // deleted-then-recreated store directory regains
+                            // live watching (kernel watches die with the
+                            // directory). Recreated on the next iteration.
+                            // Teardown joins the backend thread (FSEvents on
+                            // macOS), so drop it off the foreground task.
+                            if let Some(w) = watcher.take() {
+                                cx.background_executor()
+                                    .spawn(async move {
+                                        drop(w);
+                                    })
+                                    .detach();
+                            }
+                        }
+                    }
+                    _ => {
+                        cx.background_executor().timer(fallback).await;
+                    }
+                }
+                // Run the metadata stat off the UI thread so the foreground
+                // thread never blocks on filesystem I/O.
+                let db_path_for_stat = db_path.clone();
+                let current = cx
+                    .background_executor()
+                    .spawn(async move { db_file_stamp(&db_path_for_stat) })
                     .await;
                 let info = this.read_with(cx, |app, _| {
                     if app.onboarding.is_some() {
                         return None;
                     }
-                    let current = db_file_stamp(&app.resolved_db.path);
                     if current.is_some() && current != app.last_db_stamp {
                         Some((app.resolved_db.path.clone(), app.filter.clone(), current))
                     } else {
@@ -3647,6 +3761,79 @@ impl MemOSApp {
                 } else {
                     app.refresh_review_view(cx);
                 }
+            });
+        }));
+    }
+
+    fn open_ingest_modal_with_path(
+        &mut self,
+        dropped: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !is_ingest_button_visible(self.settings.write_mode) {
+            self.set_notice("Enable write mode in Settings to ingest dropped files", cx);
+            return;
+        }
+        self.open_ingest_modal(window, cx);
+        let path_str = dropped.display().to_string();
+        self.ingest_path_input
+            .update(cx, |input, cx| input.set_text(path_str, cx));
+    }
+
+    fn toggle_check_for_updates(&mut self, cx: &mut Context<Self>) {
+        self.settings.check_for_updates = !self.settings.check_for_updates;
+        let enabled = self.settings.check_for_updates;
+        self.settings.save_async();
+        self.set_notice(
+            if enabled {
+                "Automatic update checks enabled"
+            } else {
+                "Automatic update checks disabled (offline mode)"
+            },
+            cx,
+        );
+        if enabled {
+            self.spawn_update_check(false, cx);
+        }
+        cx.notify();
+    }
+
+    fn spawn_update_check(&mut self, silent_when_current: bool, cx: &mut Context<Self>) {
+        if self.update_check_busy {
+            return;
+        }
+        self.update_check_busy = true;
+        cx.notify();
+        self._update_check_task = Some(cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(
+                    async move { update_check::check_for_updates_blocking(telemetry::APP_VERSION) },
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.update_check_busy = false;
+                if let Ok(info) = &res {
+                    if info.is_newer {
+                        app.set_notice(
+                            format!(
+                                "Update available: {} (open Settings to download)",
+                                info.latest_version
+                            ),
+                            cx,
+                        );
+                    } else if !silent_when_current {
+                        app.set_notice(
+                            format!("MemOS Desktop v{} is up to date", telemetry::APP_VERSION),
+                            cx,
+                        );
+                    }
+                } else if !silent_when_current && let Err(err) = &res {
+                    app.set_notice(err.clone(), cx);
+                }
+                app.update_check_result = Some(res);
+                cx.notify();
             });
         }));
     }
@@ -5606,6 +5793,10 @@ impl MemOSApp {
         self.toggle_theme(window, cx);
     }
 
+    fn on_open_settings(&mut self, _: &OpenSettings, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_settings_modal(window, cx);
+    }
+
     fn render_consent_modal(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = self.theme;
         let has_dsn = telemetry::resolve_dsn().is_some();
@@ -7209,6 +7400,161 @@ impl MemOSApp {
                                             ),
                                     ),
                             )
+                            .child({
+                                let updates_on = self.settings.check_for_updates;
+                                let checking = self.update_check_busy;
+                                let update_res = self.update_check_result.clone();
+                                div()
+                                    .border_t_1()
+                                    .border_color(theme.border_subtle)
+                                    .pt(px(16.))
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(8.))
+                                    .child(
+                                        div()
+                                            .id("settings-updates-toggle")
+                                            .focusable()
+                                            .role(Role::Switch)
+                                            .aria_label("Check for updates")
+                                            .aria_selected(updates_on)
+                                            .cursor_pointer()
+                                            .flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap(px(12.))
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.toggle_check_for_updates(cx);
+                                            }))
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .min_w(px(0.))
+                                                    .flex()
+                                                    .flex_col()
+                                                    .gap(px(3.))
+                                                    .child(
+                                                        div()
+                                                            .text_size(px(13.))
+                                                            .font_weight(FontWeight::MEDIUM)
+                                                            .text_color(theme.text_primary)
+                                                            .child("Release update checker"),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .text_size(px(12.))
+                                                            .text_color(theme.text_muted)
+                                                            .child("Opt-in check against GitHub Releases (off by default)."),
+                                                    ),
+                                            )
+                                            .child(
+                                                div()
+                                                    .w(px(36.))
+                                                    .h(px(20.))
+                                                    .p(px(2.))
+                                                    .rounded_full()
+                                                    .flex_shrink_0()
+                                                    .bg(if updates_on {
+                                                        theme.success
+                                                    } else {
+                                                        theme.bg_elevated
+                                                    })
+                                                    .border_1()
+                                                    .border_color(theme.border)
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_end()
+                                                    .when(!updates_on, |t| t.justify_start())
+                                                    .child(
+                                                        div()
+                                                            .w(px(14.))
+                                                            .h(px(14.))
+                                                            .rounded_full()
+                                                            .bg(theme.text_primary),
+                                                    ),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .flex_wrap()
+                                            .gap(px(8.))
+                                            .child(
+                                                div()
+                                                    .id("settings-check-updates-now")
+                                                    .focusable()
+                                                    .role(Role::Button)
+                                                    .aria_label("Check for updates now")
+                                                    .h(px(28.))
+                                                    .px(px(10.))
+                                                    .rounded(px(6.))
+                                                    .cursor_pointer()
+                                                    .bg(theme.bg_elevated)
+                                                    .border_1()
+                                                    .border_color(theme.border_subtle)
+                                                    .hover(move |s| s.bg(theme.bg_hover))
+                                                    .flex()
+                                                    .items_center()
+                                                    .text_size(px(12.))
+                                                    .text_color(theme.text_primary)
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.spawn_update_check(false, cx);
+                                                    }))
+                                                    .child(if checking {
+                                                        "Checking…"
+                                                    } else {
+                                                        "Check now"
+                                                    }),
+                                            )
+                                            .when_some(update_res, |row, res| match res {
+                                                Ok(info) if info.is_newer => {
+                                                    let url = info.release_url.clone();
+                                                    row.child(
+                                                        div()
+                                                            .id("settings-download-update")
+                                                            .cursor_pointer()
+                                                            .text_size(px(12.))
+                                                            .font_weight(FontWeight::MEDIUM)
+                                                            .text_color(theme.accent)
+                                                            .on_click(cx.listener(
+                                                                move |this, _, _, cx| {
+                                                                    if let Err(err) =
+                                                                        open::that(&url)
+                                                                    {
+                                                                        this.set_notice(
+                                                                            format!(
+                                                                                "Could not open browser: {err}"
+                                                                            ),
+                                                                            cx,
+                                                                        );
+                                                                    }
+                                                                },
+                                                            ))
+                                                            .child(SharedString::from(format!(
+                                                                "Download {}",
+                                                                info.latest_version
+                                                            ))),
+                                                    )
+                                                }
+                                                Ok(info) => row.child(
+                                                    div()
+                                                        .text_size(px(12.))
+                                                        .text_color(theme.success)
+                                                        .child(SharedString::from(format!(
+                                                            "Up to date ({})",
+                                                            info.latest_version
+                                                        ))),
+                                                ),
+                                                Err(err) => row.child(
+                                                    div()
+                                                        .text_size(px(12.))
+                                                        .text_color(theme.danger)
+                                                        .child(SharedString::from(err)),
+                                                ),
+                                            }),
+                                    )
+                            })
                             .child(
                                 div()
                                     .border_t_1()
@@ -8129,6 +8475,14 @@ impl Render for MemOSApp {
             self.window_active = active;
             self.graph_view
                 .update(cx, |graph, cx| graph.set_window_active(active, cx));
+            if !active {
+                let shared = self.shared_store.clone();
+                cx.background_executor()
+                    .spawn(async move {
+                        shared.shrink_memory();
+                    })
+                    .detach();
+            }
         }
         if self.bench_frames_left > 0 && self.first_frame_done && self.initial_load_done {
             self.bench_frames_left -= 1;
@@ -8233,6 +8587,12 @@ impl Render for MemOSApp {
                 .on_action(cx.listener(Self::on_switch_list))
                 .on_action(cx.listener(Self::on_switch_graph))
                 .on_action(cx.listener(Self::on_toggle_theme))
+                .on_action(cx.listener(Self::on_open_settings))
+                .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                    if let Some(first) = paths.paths().first() {
+                        this.open_ingest_modal_with_path(first.clone(), window, cx);
+                    }
+                }))
                 .on_action(cx.listener(|this, _: &QuickCapture, window, cx| {
                     if !this.has_overlay_open(cx) || this.capture.open {
                         this.open_quick_capture(window, cx);
@@ -9112,18 +9472,19 @@ fn sync_win32_titlebar(window: &Window, theme: ThemePalette) {
     };
 
     let dark_mode: i32 = if theme.is_dark { 1 } else { 0 };
+    // Match the warm obsidian dark surface (#12100E / #2E2823) and warm paper light surface (#FAF8F5).
     let caption_color: u32 = if theme.is_dark {
-        win32_colorref(0x15, 0x18, 0x1D)
+        win32_colorref(0x12, 0x10, 0x0E)
     } else {
-        win32_colorref(0xFF, 0xFF, 0xFF)
+        win32_colorref(0xFA, 0xF8, 0xF5)
     };
     let text_color: u32 = if theme.is_dark {
-        win32_colorref(0xE7, 0xE9, 0xEC)
+        win32_colorref(0xF2, 0xEC, 0xE4)
     } else {
-        win32_colorref(0x1B, 0x1D, 0x21)
+        win32_colorref(0x1F, 0x1A, 0x16)
     };
     let border_color: u32 = if theme.is_dark {
-        win32_colorref(0x25, 0x2B, 0x35)
+        win32_colorref(0x2E, 0x28, 0x23)
     } else {
         win32_colorref(0xE2, 0xDD, 0xD5)
     };

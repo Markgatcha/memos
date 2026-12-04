@@ -152,6 +152,23 @@ jobs:
         working-directory: ${{ env.APP_DIR }}
         run: cargo build --release --locked --bin memos-desktop
 
+      - name: Sign Windows binary (optional)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 }}
+          WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_SIGN_CERT_BASE64) {
+            Write-Host "WINDOWS_SIGN_CERT_BASE64 not set; skipping Authenticode signing."
+            exit 0
+          }
+          $certPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_SIGN_CERT_BASE64))
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1 -ExpandProperty FullName
+          & $signtool sign /f $certPath /p $env:WINDOWS_SIGN_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "$env:APP_DIR\target\release\memos-desktop.exe"
+          Remove-Item -Force $certPath
+
       - name: Package archive
         run: |
           set -euo pipefail
@@ -176,6 +193,46 @@ jobs:
           rm -rf "$NAME"
           ls -l
 
+      - name: Package Windows .msi
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 }}
+          WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
+        run: |
+          cargo install cargo-wix --locked
+          Push-Location $env:APP_DIR
+          try {
+            cargo wix --no-build --nocapture
+            $msi = Get-ChildItem "target\wix\*.msi" | Select-Object -First 1
+            if ($msi) {
+              $dest = Join-Path (Resolve-Path "..\..\dist").Path "$env:NAME.msi"
+              Copy-Item $msi.FullName $dest
+              if ($env:WINDOWS_SIGN_CERT_BASE64) {
+                $certPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+                [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_SIGN_CERT_BASE64))
+                $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1 -ExpandProperty FullName
+                & $signtool sign /f $certPath /p $env:WINDOWS_SIGN_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $dest
+                Remove-Item -Force $certPath
+              }
+            }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Package macOS .dmg
+        if: runner.os == 'macOS'
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          bash "$APP_DIR/packaging/macos/build-dmg.sh"
+          mkdir -p dist
+          cp "$APP_DIR/target/release/MemOS-Desktop.dmg" "dist/$NAME.dmg"
+
       - name: Package .deb
         if: runner.os == 'Linux'
         run: |
@@ -186,6 +243,14 @@ jobs:
           install -Dm755 "$APP_DIR/target/release/memos-desktop" "$root/usr/bin/memos-desktop"
           install -Dm644 packaging/flatpak/io.github.markgatcha.memos.desktop \
             "$root/usr/share/applications/io.github.markgatcha.memos.desktop"
+          install -Dm644 packaging/flatpak/io.github.markgatcha.memos.metainfo.xml \
+            "$root/usr/share/metainfo/io.github.markgatcha.memos.metainfo.xml"
+          install -Dm644 "$APP_DIR/packaging/linux/icons/memos-desktop-128.png" \
+            "$root/usr/share/icons/hicolor/128x128/apps/io.github.markgatcha.memos.png"
+          install -Dm644 "$APP_DIR/packaging/linux/icons/memos-desktop-256.png" \
+            "$root/usr/share/icons/hicolor/256x256/apps/io.github.markgatcha.memos.png"
+          install -Dm644 "$APP_DIR/packaging/linux/icons/memos-desktop-512.png" \
+            "$root/usr/share/icons/hicolor/512x512/apps/io.github.markgatcha.memos.png"
           install -Dm644 LICENSE "$root/usr/share/doc/memos-desktop/copyright"
 
           # dpkg-shlibdeps needs a debian/control to run; a stub is enough.
@@ -215,14 +280,25 @@ jobs:
           dpkg-deb --build --root-owner-group "$root" "dist/memos-desktop_${deb_version}_amd64.deb"
           dpkg-deb --info "dist/memos-desktop_${deb_version}_amd64.deb" | sed -n '/Package:/,/Recommends:/p'
 
+      - name: Package .rpm
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          cargo install cargo-generate-rpm --locked
+          (cd "$APP_DIR" && cargo generate-rpm)
+          cp "$APP_DIR"/target/generate-rpm/*.rpm dist/
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.target }}
           path: |
             dist/*.zip
+            dist/*.msi
             dist/*.tar.gz
+            dist/*.dmg
             dist/*.deb
+            dist/*.rpm
           if-no-files-found: error
           retention-days: 14
 
@@ -259,8 +335,8 @@ jobs:
           else
             notes="MemOS Desktop $VERSION. See apps/desktop-gpui/CHANGELOG.md for changes.
 
-          Downloads: Windows portable zip, macOS (Apple silicon) tar.gz, Linux tar.gz and .deb. Verify with SHA256SUMS.txt.
-          The binaries are not code-signed yet; see docs/releasing.md."
+          Downloads: Windows installer (.msi) and portable .zip, macOS (.dmg) and .tar.gz, Linux (.deb, .rpm, .tar.gz). Verify with SHA256SUMS.txt.
+          Code-signing and notarization run automatically when repository signing secrets are configured; see docs/releasing.md."
             gh release create "$TAG" * -R "$GITHUB_REPOSITORY" \
               --draft --latest=false --verify-tag \
               --title "MemOS Desktop $VERSION" \
