@@ -10,6 +10,7 @@ use gpui::{
 
 use crate::ui::motion::{DURATION_NORMAL_MS, ease_out_cubic};
 
+use crate::core::export::ExportFormat;
 use crate::core::model::{GraphMode, MemoryListItem, SortOrder, ViewMode, format_relative_age};
 use crate::core::settings::SavedView;
 use crate::ui::views::{InputEvent, TextInput, ThemePalette, keycap, status_dot};
@@ -25,6 +26,7 @@ pub enum PaletteAction {
     OpenReview,
     SwitchGraphMode(GraphMode),
     FitGraphView,
+    CopyGraphMermaid,
     SetSort(SortOrder),
     ToggleTheme,
     ToggleRowDensity,
@@ -48,6 +50,8 @@ pub enum PaletteAction {
     OpenHarnesses,
     OpenSettings,
     OptimizeStore,
+    BackupStore,
+    ExportStore(ExportFormat),
     OpenLogs,
     CopyDiagnostics,
     ClearFilters,
@@ -358,13 +362,21 @@ type StaticCommand = (
 
 fn static_palette_commands() -> Vec<PaletteEntry> {
     use PaletteGroup::{Actions, Views};
+    // The bindings are Cmd on macOS and Ctrl elsewhere; keycaps say which.
+    let mac = cfg!(target_os = "macos");
+    let (k1, k2, k3, k4, k_slash) = if mac {
+        ("⌘ 1", "⌘ 2", "⌘ 3", "⌘ 4", "⌘ /")
+    } else {
+        ("Ctrl 1", "Ctrl 2", "Ctrl 3", "Ctrl 4", "Ctrl /")
+    };
     #[rustfmt::skip]
     let entries: Vec<StaticCommand> = vec![
-        ("Show list", "Browse memories as a list", "View", Some("Ctrl 1"), Views, PaletteAction::SwitchView(ViewMode::List), "switch view rows"),
-        ("Show graph", "See how memories connect", "View", Some("Ctrl 2"), Views, PaletteAction::SwitchView(ViewMode::Graph), "switch view network map"),
-        ("Open Today", "What changed in the last day, and standing issues", "Today", Some("Ctrl 3"), Views, PaletteAction::OpenToday, "brief daily digest"),
-        ("Open Review queue", "Memories agents proposed that are waiting for a decision", "Review", Some("Ctrl 4"), Views, PaletteAction::OpenReview, "approve reject pending candidates"),
+        ("Show list", "Browse memories as a list", "View", Some(k1), Views, PaletteAction::SwitchView(ViewMode::List), "switch view rows"),
+        ("Show graph", "See how memories connect", "View", Some(k2), Views, PaletteAction::SwitchView(ViewMode::Graph), "switch view network map"),
+        ("Open Today", "What changed in the last day, and standing issues", "Today", Some(k3), Views, PaletteAction::OpenToday, "brief daily digest"),
+        ("Open Review queue", "Memories agents proposed that are waiting for a decision", "Review", Some(k4), Views, PaletteAction::OpenReview, "approve reject pending candidates"),
         ("Fit graph view", "Center and fit every visible node", "Graph", Some("0"), Views, PaletteAction::FitGraphView, "zoom reset"),
+        ("Copy graph as Mermaid", "The current graph mode and filters as a Mermaid flowchart", "Graph", None, Actions, PaletteAction::CopyGraphMermaid, "export diagram flowchart markdown github mermaid clipboard"),
         ("Focus on selected node", "Dim everything but the selection and its direct links", "Graph", Some("F"), Views, PaletteAction::ToggleGraphFocus, "neighborhood isolate"),
         ("Graph by namespace", "Cluster memories by namespace", "Graph", None, Views, PaletteAction::SwitchGraphMode(GraphMode::Namespace), "mode ns"),
         ("Graph by tag", "Cluster memories by their first tag", "Graph", None, Views, PaletteAction::SwitchGraphMode(GraphMode::Tag), "mode"),
@@ -373,7 +385,7 @@ fn static_palette_commands() -> Vec<PaletteEntry> {
         ("Graph contradictions", "Show only memories that conflict, and their links", "Graph", None, Views, PaletteAction::SwitchGraphMode(GraphMode::Contradictions), "mode conflicts"),
         ("Clear filters", "Reset search, scopes and facets", "Filter", None, Views, PaletteAction::ClearFilters, "reset all"),
         ("Save current view…", "Keep this search, filter and sort in the sidebar", "View", None, Views, PaletteAction::SaveCurrentView, "bookmark"),
-        ("Search syntax", "Scopes like type:, tag:, ns:, is:stale and after:", "Search", Some("Ctrl /"), Views, PaletteAction::OpenSearchSyntax, "help tokens query builder filter"),
+        ("Search syntax", "Scopes like type:, tag:, ns:, is:stale and after:", "Search", Some(k_slash), Views, PaletteAction::OpenSearchSyntax, "help tokens query builder filter"),
         ("Build context pack", "Collect memories for an agent within a token budget", "Context", Some("C"), Actions, PaletteAction::OpenContextPack, "ai prompt copy export what the ai sees"),
         ("Preview context for current view", "Context pack from the memories in this view", "Context", None, Actions, PaletteAction::PreviewContext, "ai sees prompt"),
         ("Pin selected memory", "Add or remove the selection from the context pack", "Context", Some("P"), Actions, PaletteAction::TogglePinSelected, "unpin collect basket"),
@@ -389,6 +401,9 @@ fn static_palette_commands() -> Vec<PaletteEntry> {
         ("Sort by trust", "Most trusted first", "Sort", None, Actions, PaletteAction::SetSort(SortOrder::Trust), "order"),
         ("Open tools", "Connect Claude Code, Codex, Cursor and other harnesses", "Tools", None, Actions, PaletteAction::OpenHarnesses, "harness integrations mcp"),
         ("Optimize store", "Add missing read-path indexes. Safe to repeat", "Store", None, Actions, PaletteAction::OptimizeStore, "index speed database"),
+        ("Back up store…", "Consistent snapshot plus manifest, like memos backup", "Store", None, Actions, PaletteAction::BackupStore, "backup snapshot copy save restore database"),
+        ("Export memories as JSON…", "Every memory in the shape memos export writes", "Export", None, Actions, PaletteAction::ExportStore(ExportFormat::Json), "export download save file json import"),
+        ("Export memories as Markdown…", "One Markdown file per memory, like memos export", "Export", None, Actions, PaletteAction::ExportStore(ExportFormat::Markdown), "export download save files markdown md notes obsidian"),
         ("Open settings", "Appearance, store, writing and privacy", "Settings", None, Actions, PaletteAction::OpenSettings, "preferences config write mode"),
         ("Keyboard shortcuts", "Every key the workbench understands", "Help", Some("?"), Actions, PaletteAction::OpenShortcuts, "keys hotkeys"),
         ("Open logs folder", "Rotating logs and local crash reports", "Diagnostics", None, Actions, PaletteAction::OpenLogs, "debug"),
@@ -812,7 +827,11 @@ impl Render for CommandPalette {
             let action = entry.action.clone();
             let title_for_recent = entry.clone();
             let subtitle: SharedString = entry.subtitle.clone().into();
-            let segments = split_highlight_segments(&entry.title, &entry.title_matches);
+            let segments = if entry.title_matches.is_empty() {
+                Vec::new()
+            } else {
+                split_highlight_segments(&entry.title, &entry.title_matches)
+            };
 
             list_elements.push(
                 div()
@@ -868,6 +887,19 @@ impl Render for CommandPalette {
                                     } else {
                                         theme.text_secondary
                                     })
+                                    .when(entry.title_matches.is_empty(), |el| {
+                                        el.child(
+                                            div()
+                                                .min_w(px(0.))
+                                                .truncate()
+                                                .font_weight(if selected {
+                                                    FontWeight::MEDIUM
+                                                } else {
+                                                    FontWeight::NORMAL
+                                                })
+                                                .child(SharedString::from(entry.title.clone())),
+                                        )
+                                    })
                                     .children(segments.into_iter().map(|(seg, is_match)| {
                                         div()
                                             .flex_shrink_0()
@@ -920,6 +952,7 @@ impl Render for CommandPalette {
                 }
                 _ => None,
             };
+            let is_memory = matched_mem.is_some();
 
             div()
                 .w(px(260.))
@@ -959,13 +992,15 @@ impl Render for CommandPalette {
                         .text_color(theme.text_primary)
                         .child(SharedString::from(entry.title)),
                 )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .line_height(px(17.))
-                        .text_color(theme.text_secondary)
-                        .child(SharedString::from(entry.subtitle)),
-                )
+                .when(!is_memory, |col| {
+                    col.child(
+                        div()
+                            .text_size(px(12.))
+                            .line_height(px(17.))
+                            .text_color(theme.text_secondary)
+                            .child(SharedString::from(entry.subtitle)),
+                    )
+                })
                 .when_some(matched_mem, |col, item| {
                     let now_ms = crate::core::health::now_unix_ms();
                     let age = format_relative_age(item.updated_at, now_ms);
@@ -995,13 +1030,6 @@ impl Render for CommandPalette {
                                                 item.node_type, item.namespace
                                             ))),
                                     ),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(12.))
-                                    .line_height(px(17.))
-                                    .text_color(theme.text_primary)
-                                    .child(SharedString::from(item.preview.to_string())),
                             )
                             .child(div().text_size(px(11.)).text_color(theme.text_muted).child(
                                 SharedString::from(format!(
@@ -1037,7 +1065,10 @@ impl Render for CommandPalette {
                     .w(modal_w)
                     .max_h(px(520.))
                     .rounded(px(16.))
-                    .bg(theme.glass_floating)
+                    .bg(gpui::Hsla {
+                        a: 1.0,
+                        ..theme.glass_floating
+                    })
                     .border_1()
                     .border_color(theme.glass_border)
                     .shadow_lg()
@@ -1159,6 +1190,9 @@ mod tests {
                     updated_at: 1_700_000_000_000 + i as i64,
                     has_contradiction: false,
                     quarantined: false,
+                    review_pending: false,
+                    valid_to_ms: None,
+                    expires_at_ms: None,
                 }
             })
             .collect()

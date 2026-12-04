@@ -20,6 +20,8 @@ gui = [
     "dep:open",
 ]
 cli = []
+# Perf tooling: GPUI draw-time histograms for `--bench-frames` (docs/desktop-perf.md).
+frame-bench = ["gui", "gpui/profiler"]
 
 [[bin]]
 name = "memos-desktop"
@@ -39,6 +41,15 @@ required-features = ["gui"]
 name = "smoke_bench"
 required-features = ["gui"]
 
+# TLS for opt-in crash uploads: the OS stack (SChannel) on Windows keeps
+# rustls, ring and the bundled webpki roots out of the binary; rustls elsewhere
+# so Linux builds do not pick up a system OpenSSL dependency.
+[target.'cfg(windows)'.dependencies]
+sentry = { version = "0.49", default-features = false, features = ["native-tls"], optional = true }
+
+[target.'cfg(not(windows))'.dependencies]
+sentry = { version = "0.49", default-features = false, features = ["rustls"], optional = true }
+
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3.0"
 
@@ -47,8 +58,8 @@ gpui = { package = "gpui-unofficial", version = "=1.29.2", optional = true }
 gpui_platform = { package = "gpui-platform-gpui-unofficial", version = "=1.29.2", optional = true }
 lyon = { version = "1.0", optional = true }
 raw-window-handle = { version = "0.6", optional = true }
-rusqlite = { version = "0.43", default-features = false, features = ["bundled", "cache"] }
-sentry = { version = "0.49", default-features = false, features = ["panic", "backtrace", "contexts", "ureq", "rustls"], optional = true }
+rusqlite = { version = "0.43", default-features = false, features = ["bundled", "cache", "backup"] }
+sentry = { version = "0.49", default-features = false, features = ["panic", "backtrace", "contexts", "ureq"], optional = true }
 tracing = { version = "0.1", optional = true }
 tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"], optional = true }
 tracing-appender = { version = "0.2", optional = true }
@@ -65,7 +76,22 @@ uuid = { version = "1.1", features = ["v4"] }
 debug = 0
 incremental = false
 
+# Release profile choices are measured in docs/desktop-perf.md.
 [profile.release]
 lto = "thin"
 strip = true
 codegen-units = 1
+# Neither this crate nor GPUI catches unwinds outside tests, and GPUI's
+# Win32 callbacks already abort on a panic. The crash hook still writes the
+# local report, spawns the crash dialog and flushes Sentry before the abort.
+# Dropping unwind tables and landing pads cuts the exe by ~32%. Test builds
+# ignore this setting and keep unwinding.
+panic = "abort"
+
+# The app crate is mostly GPUI element-building code. Optimizing it for size
+# saves ~2.2 MB. Search, overview, startup and list drawing are unchanged;
+# the graph view pays for it: layout ~6% and per-frame draw ~7% slower
+# (20.6 vs 19.4 ms per layout, 6.4 vs 5.9 ms per frame). Trade-off and
+# numbers: docs/desktop-perf.md.
+[profile.release.package.memos-desktop]
+opt-level = "s"

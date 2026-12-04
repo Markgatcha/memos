@@ -11,6 +11,15 @@ def test_api_key_guard(monkeypatch) -> None:
     assert _is_authorized("/api/mem/count", "Bearer s3cret") is True
 
 
+def test_api_key_guard_rejects_non_ascii_header(monkeypatch) -> None:
+    """A non-ASCII Authorization header is a 401, not a TypeError (500)."""
+    from memos.server.main import _is_authorized
+
+    monkeypatch.setenv("MEMOS_API_KEY", "s3cret")
+    assert _is_authorized("/api/mem/count", "Bearer s3crét") is False
+    assert _is_authorized("/api/mem/count", "Bearer ÿþ") is False
+
+
 def test_api_key_guard_disabled(monkeypatch) -> None:
     from memos.server.main import _is_authorized
 

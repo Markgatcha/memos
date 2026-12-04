@@ -7,6 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed - `memos encrypt` / `memos decrypt` with the store open elsewhere
+
+Conversion swapped the database file without checking whether another
+process (MCP server, desktop write mode, an agent) still had it open. On
+Windows it failed halfway with a raw `EBUSY` and left a `.tmp` file behind.
+On Linux and macOS it swapped the file under the running process, and that
+process's `-wal`/`-shm` stayed next to the converted file; when encrypting,
+that WAL is plaintext. Conversion now folds the WAL into the main file and
+leaves WAL mode first, which SQLite only allows with exclusive access. It
+refuses with a clear message while the store is in use, and moves any
+leftover sidecar next to the kept `.bak` file.
+
+### Fixed - Markdown export/import round trip
+
+`memos export --format markdown` wrote frontmatter values in bare quotes,
+and the importer split tags on commas and stripped every `"`. Untagged
+memories came back with one empty tag (`tags: []` parsed as `[""]`), and
+tags containing quotes, commas or backslashes were mangled. Export now
+writes JSON-quoted scalars (valid YAML, the same output for plain tags),
+and the importer parses them exactly, keeping the lenient form for
+hand-written files. The desktop Markdown export uses the same quoting.
+
+### Fixed - HTTP server auth with a non-ASCII `Authorization` header
+
+With `MEMOS_API_KEY` set, a header containing non-ASCII bytes made
+`hmac.compare_digest` raise, so the server answered 500 instead of 401. The
+check now compares bytes.
+
+### Security - memfs mount paths stay inside the mount
+
+`memos mount` / `memos sync` trusted the `path` of every entry in
+`.memfs-manifest.json`. A hand-edited or malicious manifest (for example one
+committed to a shared repository) could point a sync write outside the mount
+directory, including through `..` segments or Windows backslashes. Manifest
+entries whose path is absolute, uses backslashes, or has empty, `.` or `..`
+segments are now dropped, and `memfsAbsolutePath` refuses such paths.
+
+### Fixed - `memos backup` and `memos restore` on a live store
+
+- `memos backup` copied only `memos.db`. With the MCP server, the desktop app
+  or an agent holding the store open, recent commits were still in
+  `memos.db-wal` and were left out of the backup. Backups now checkpoint the
+  WAL and copy under SQLite's write lock, so every committed write is
+  included. Encrypted stores produce an encrypted backup under the same key.
+  The manifest counts no longer reopen the store without its key.
+- `memos restore` copied the backup over `memos.db` and left the old
+  `-wal`/`-shm` files in place, which SQLite could replay onto the restored
+  data. Restore now checks the backup with `PRAGMA quick_check` first and
+  refuses while another process has the store open. It replaces the file
+  without stale sidecars and keeps the previous store as
+  `memos.db.pre-restore-<timestamp>`. `--json` prints a single document.
+
 ### Added - Harness connectivity: DeepSeek Harness and OpenCode 2.x
 
 `memos connect` now knows three new targets:

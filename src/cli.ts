@@ -36,6 +36,7 @@ import { parseRevertCliArgs } from "./revert.js";
 import { listReminders, splitRemindText } from "./event-memory.js";
 import { parseTemporal } from "./temporal.js";
 import { cipherKeyEnvName, loadProjectConfig } from "./project-config.js";
+import { restoreStore, snapshotStore } from "./backup.js";
 import type { MemoryPool } from "./types.js";
 import type { CreateMemoryInput, ExportFormat } from "./types.js";
 import type { ImageKind } from "./types.js";
@@ -75,7 +76,6 @@ import { resolve, dirname, join } from "path";
 import * as os from "os";
 import {
   existsSync,
-  copyFileSync,
   mkdirSync,
   statSync,
   writeFileSync,
@@ -3690,25 +3690,20 @@ async function main(): Promise<void> {
           process.exit(1);
         }
 
-        // Close before copying
+        // Close our own connection (flushing pending writes), then snapshot
+        // through SQLite so commits still in another process's WAL are kept.
         await memos.close();
 
-        copyFileSync(resolvedDb, resolvedOut);
-
-        // Get stats for manifest
-        const dbStat = statSync(resolvedDb);
-        // Re-open to get counts
-        const tmpMemos = new MemOS({ dbPath: resolvedDb });
-        await tmpMemos.init();
-        const graph = await tmpMemos.getGraph();
-        await tmpMemos.close();
+        const snapshot = snapshotStore(resolvedDb, resolvedOut, {
+          ...(cipherKey ? { cipherKey } : {}),
+        });
 
         const manifest = {
           timestamp: new Date().toISOString(),
           version: getSdkVersion(),
-          nodeCount: graph.nodes.length,
-          edgeCount: graph.edges.length,
-          dbSizeBytes: dbStat.size,
+          nodeCount: snapshot.nodeCount,
+          edgeCount: snapshot.edgeCount,
+          dbSizeBytes: snapshot.bytes,
         };
 
         const manifestPath = `${resolvedOut}.manifest.json`;
@@ -3749,11 +3744,10 @@ async function main(): Promise<void> {
         }
 
         // Validate manifest
+        let manifest: Record<string, unknown> | null = null;
         if (existsSync(manifestPath)) {
-          const manifest = JSON.parse(readFileSync(manifestPath, "utf-8"));
-          if (jsonFlag) {
-            console.log(JSON.stringify({ manifest }, null, 2));
-          } else {
+          manifest = JSON.parse(readFileSync(manifestPath, "utf-8"));
+          if (!jsonFlag && manifest) {
             console.log(`Backup manifest:`);
             console.log(`  Timestamp: ${manifest.timestamp}`);
             console.log(`  Version: ${manifest.version}`);
@@ -3779,19 +3773,33 @@ async function main(): Promise<void> {
           fs.mkdirSync(dbDir, { recursive: true });
         }
 
-        copyFileSync(resolvedBackup, resolvedDb);
+        const restored = restoreStore(resolvedBackup, resolvedDb, {
+          ...(cipherKey ? { cipherKey } : {}),
+        });
 
-        // Re-open and report
-        const restored = new MemOS({ dbPath: resolvedDb });
-        await restored.init();
-        const graph = await restored.getGraph();
-        await restored.close();
-
-        if (!jsonFlag) {
+        if (jsonFlag) {
+          console.log(
+            JSON.stringify(
+              {
+                manifest,
+                restored: resolvedDb,
+                from: resolvedBackup,
+                previous: restored.previousPath ?? null,
+                nodeCount: restored.nodeCount,
+                edgeCount: restored.edgeCount,
+              },
+              null,
+              2,
+            ),
+          );
+        } else {
           console.log(`\nRestored from: ${resolvedBackup}`);
           console.log(
-            `  Nodes: ${graph.nodes.length}, Edges: ${graph.edges.length}`,
+            `  Nodes: ${restored.nodeCount}, Edges: ${restored.edgeCount}`,
           );
+          if (restored.previousPath) {
+            console.log(`  Previous store kept at: ${restored.previousPath}`);
+          }
         }
         break;
       }

@@ -207,6 +207,131 @@ pub struct MemoryListItem {
     pub updated_at: i64,
     pub has_contradiction: bool,
     pub quarantined: bool,
+    /// Held for human approval (`review:pending`), not flagged as unsafe.
+    /// Implies `quarantined`, which is how the store keeps it out of recall.
+    pub review_pending: bool,
+    /// End of the memory's validity (ms). Set when a newer version
+    /// superseded it or a fact was closed.
+    pub valid_to_ms: Option<i64>,
+    /// When the memory's TTL runs out (ms).
+    pub expires_at_ms: Option<i64>,
+}
+
+impl MemoryListItem {
+    /// Quarantined by the write gate (looks unsafe), as opposed to waiting
+    /// in the approval queue.
+    pub fn is_held_unsafe(&self) -> bool {
+        self.quarantined && !self.review_pending
+    }
+
+    /// No longer current: superseded by a newer version or closed.
+    pub fn is_outdated(&self, now_ms: i64) -> bool {
+        self.valid_to_ms.is_some_and(|v| v <= now_ms)
+    }
+
+    /// TTL runs out within `window_ms` from now (and has not run out yet).
+    pub fn expires_within(&self, now_ms: i64, window_ms: i64) -> bool {
+        self.expires_at_ms
+            .is_some_and(|e| e > now_ms && e <= now_ms.saturating_add(window_ms))
+    }
+}
+
+/// Plain-language reasons for a quarantine code list such as
+/// `injection:ignore-previous-instructions;exfil:secret-token`.
+///
+/// The write gate stores rule codes; people need to know what the memory
+/// tried to do. Codes in the same family collapse into one phrase, order of
+/// first appearance is kept, and an unknown code is shown as readable words
+/// rather than hidden.
+pub fn humanize_quarantine_reason(raw: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |phrase: String| {
+        if !out.contains(&phrase) {
+            out.push(phrase);
+        }
+    };
+    for code in raw.split(';').map(str::trim).filter(|c| !c.is_empty()) {
+        // `semantic:intent-match (sim=0.81)` carries a score after the code.
+        let code = code.split_whitespace().next().unwrap_or(code);
+        let (family, rule) = code.split_once(':').unwrap_or(("", code));
+        let phrase = match (family, rule) {
+            ("review", "pending") => "Waiting for your approval",
+            ("injection", _) => "Tries to override the agent's instructions",
+            ("exfil", "secret-token" | "private-key" | "credential-assignment") => {
+                "Contains a secret or credential"
+            }
+            ("exfil", _) => "Asks the agent to send data somewhere",
+            ("suspicious", "role-marker" | "template-role-marker" | "system-prompt") => {
+                "Imitates a system or role message"
+            }
+            ("suspicious", _) => "Contains suspicious instructions",
+            ("semantic", _) => "Resembles known prompt-injection attacks",
+            _ => {
+                let words = rule.replace(['-', '_'], " ");
+                let words = words.trim();
+                if words.is_empty() {
+                    continue;
+                }
+                let mut chars = words.chars();
+                let first = chars.next().map(|c| c.to_uppercase().collect::<String>());
+                push(format!("{}{}", first.unwrap_or_default(), chars.as_str()));
+                continue;
+            }
+        };
+        push(phrase.to_string());
+    }
+    out
+}
+
+/// Where a memory came from, as `memos_forget_source` matches it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceSelector {
+    /// Metadata key, e.g. `sourcePath`.
+    pub field: String,
+    pub value: String,
+    /// Short form for titles: a file name, or a URL without its scheme.
+    pub label: String,
+}
+
+/// Pick the field `memos_forget_source` should match to erase everything
+/// that came from the same place as this memory. Same precedence as the
+/// SDK (`sourcePath`, `sourceId`, `url`, `source`). The harness is left out
+/// on purpose: "everything Claude Code ever stored" is rarely what someone
+/// means when looking at one memory, and the SDK would match it by default.
+pub fn memory_source_selector(metadata_json: &str) -> Option<SourceSelector> {
+    let meta: serde_json::Value = serde_json::from_str(metadata_json).ok()?;
+    for field in ["sourcePath", "sourceId", "url", "source"] {
+        let Some(value) = meta.get(field).and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let value = value.trim();
+        if value.is_empty() {
+            continue;
+        }
+        let label = if field == "url" || value.contains("://") {
+            value.split_once("://").map_or(value, |(_, rest)| rest)
+        } else if field == "sourcePath" {
+            value
+                .trim_end_matches(['/', '\\'])
+                .rsplit(['/', '\\'])
+                .next()
+                .unwrap_or(value)
+        } else {
+            value
+        };
+        let label: String = if label.chars().count() > 48 {
+            let head: String = label.chars().take(47).collect();
+            format!("{head}…")
+        } else {
+            label.to_string()
+        };
+        return Some(SourceSelector {
+            field: field.to_string(),
+            value: value.to_string(),
+            label,
+        });
+    }
+    None
 }
 
 /// Linked graph edge shown in the detail pane.
@@ -256,6 +381,38 @@ pub struct BriefContradictionPair {
     pub detected_at: i64,
 }
 
+/// A scheduled event reminder (`memos reminders` parity): a current,
+/// unquarantined memory whose `metadata.event.status` is `scheduled`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReminderItem {
+    pub id: String,
+    pub short_id: String,
+    /// `metadata.event.label`, else the memory's first line.
+    pub label: String,
+    pub kind: String,
+    pub preview: String,
+    pub reminder_at_ms: i64,
+    pub due: bool,
+}
+
+/// Format when a reminder fires relative to `now_ms`: `due now`,
+/// `due 2h ago`, or `in 3d`.
+pub fn format_reminder_when(reminder_at_ms: i64, now_ms: i64) -> String {
+    if reminder_at_ms > now_ms {
+        format!(
+            "in {}",
+            format_duration_units((reminder_at_ms - now_ms) / 1000)
+        )
+    } else if now_ms - reminder_at_ms < 60_000 {
+        "due now".to_string()
+    } else {
+        format!(
+            "due {} ago",
+            format_duration_units((now_ms - reminder_at_ms) / 1000)
+        )
+    }
+}
+
 /// Pure SQLite read-only snapshot for the Today / Brief view (last 24h & upcoming expirations).
 #[derive(Clone, Debug, Default)]
 pub struct BriefSnapshot {
@@ -270,9 +427,21 @@ pub struct BriefSnapshot {
     pub contradiction_count: usize,
     pub needs_review_items: Vec<MemoryListItem>,
     pub needs_review_count: usize,
+    /// Due reminders plus those firing in the next 7 days, soonest first.
+    pub reminders: Vec<ReminderItem>,
+    /// Size of that window (may exceed `reminders.len()`).
+    pub reminder_count: usize,
+    /// How many of them are already due.
+    pub reminders_due: usize,
     /// Distinct nodes across the four node sections plus unresolved
     /// contradiction pairs. Sections can overlap; this does not.
     pub unique_count: usize,
+    /// Newest memories the write gate quarantined as possibly unsafe
+    /// (approval holds excluded). `reason` holds the raw rule codes.
+    pub quarantined_items: Vec<crate::core::write_bridge::ReviewQueueItem>,
+    pub quarantined_count: usize,
+    /// Memories waiting in the approval queue.
+    pub pending_review_count: usize,
 }
 
 impl BriefSnapshot {
@@ -286,6 +455,62 @@ impl BriefSnapshot {
             && self.expiring_items.is_empty()
             && self.contradiction_pairs.is_empty()
             && self.needs_review_items.is_empty()
+            && self.reminders.is_empty()
+            && self.quarantined_items.is_empty()
+            && self.pending_review_count == 0
+    }
+
+    /// The decisions waiting on the user, most urgent first, for the line
+    /// at the top of Today. Empty when nothing needs a decision.
+    pub fn action_items(&self) -> Vec<BriefAction> {
+        let mut out = Vec::new();
+        if self.reminders_due > 0 {
+            out.push(BriefAction::RemindersDue(self.reminders_due));
+        }
+        if self.quarantined_count > 0 {
+            out.push(BriefAction::Quarantined(self.quarantined_count));
+        }
+        if self.pending_review_count > 0 {
+            out.push(BriefAction::Approvals(self.pending_review_count));
+        }
+        if self.contradiction_count > 0 {
+            out.push(BriefAction::Conflicts(self.contradiction_count));
+        }
+        if self.expiring_count > 0 {
+            out.push(BriefAction::Expiring(self.expiring_count));
+        }
+        out
+    }
+}
+
+/// One count in the Today action line, each a link to where it is handled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BriefAction {
+    RemindersDue(usize),
+    Quarantined(usize),
+    Approvals(usize),
+    Conflicts(usize),
+    Expiring(usize),
+}
+
+impl BriefAction {
+    pub fn label(self) -> String {
+        let (n, one, many) = match self {
+            BriefAction::RemindersDue(n) => (n, "reminder due", "reminders due"),
+            BriefAction::Quarantined(n) => (n, "quarantined", "quarantined"),
+            BriefAction::Approvals(n) => (n, "to approve", "to approve"),
+            BriefAction::Conflicts(n) => (n, "conflict", "conflicts"),
+            BriefAction::Expiring(n) => (n, "expiring this week", "expiring this week"),
+        };
+        format!("{n} {}", if n == 1 { one } else { many })
+    }
+
+    /// Safety and data-loss items read as urgent; the rest are routine.
+    pub fn is_urgent(self) -> bool {
+        matches!(
+            self,
+            BriefAction::RemindersDue(_) | BriefAction::Quarantined(_) | BriefAction::Conflicts(_)
+        )
     }
 }
 
@@ -466,6 +691,103 @@ pub struct GraphSnapshot {
     pub edges: Vec<GraphEdgeData>,
     pub total_matching_nodes: usize,
     pub clustered_nodes: usize,
+}
+
+/// Chains the graph builder adds so every mode has structure (same
+/// namespace, tag, entity or timeline neighbours). They are layout aids,
+/// not stored links, so exports leave them out.
+pub fn is_layout_relation(relation: &str) -> bool {
+    relation == "same_namespace"
+        || relation == "timeline"
+        || relation.starts_with("tag:")
+        || relation.starts_with("entity:")
+}
+
+/// Render a graph snapshot as a Mermaid flowchart (`memos graph --mermaid`).
+///
+/// Follows the SDK's `graphToMermaid` rules: ids become `m<index>_<first 8
+/// alphanumerics>`, labels are `type: text` cut to 60 characters with `"`
+/// turned into `'` and `[]{}()<>` removed, and relations keep only word
+/// characters and `-`. `texts` maps memory ids to their content. Cluster hubs read `group · N memories`; conflict
+/// links are dotted. Layout-only chains ([`is_layout_relation`]) are
+/// skipped.
+pub fn graph_to_mermaid(
+    snapshot: &GraphSnapshot,
+    texts: &std::collections::HashMap<String, String>,
+) -> String {
+    fn clean_label(raw: &str) -> String {
+        raw.chars()
+            .map(|c| match c {
+                '"' => '\'',
+                '\n' | '\r' | '\t' => ' ',
+                c => c,
+            })
+            .filter(|c| !matches!(c, '[' | ']' | '{' | '}' | '(' | ')' | '<' | '>'))
+            .collect()
+    }
+
+    let mut lines = vec!["graph TD".to_string()];
+    let ids: Vec<String> = snapshot
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(i, node)| {
+            let source = node.memory_id.as_deref().unwrap_or(&node.key);
+            let short: String = source
+                .chars()
+                .filter(char::is_ascii_alphanumeric)
+                .take(8)
+                .collect();
+            format!("m{i}_{short}")
+        })
+        .collect();
+    for (node, id) in snapshot.nodes.iter().zip(&ids) {
+        let text = if let Some(memory_id) = node.memory_id.as_deref() {
+            // The memory's own text (as the SDK uses), else the canvas label.
+            let source = texts
+                .get(memory_id)
+                .map_or(node.label.as_str(), String::as_str);
+            let body: String = source.trim().chars().take(60).collect();
+            format!("{}: {body}", node.node_type)
+        } else {
+            let noun = if node.cluster_count == 1 {
+                "memory"
+            } else {
+                "memories"
+            };
+            format!("{} · {} {noun}", node.label, node.cluster_count)
+        };
+        lines.push(format!("  {id}[\"{}\"]", clean_label(&text)));
+    }
+    for edge in snapshot
+        .edges
+        .iter()
+        .filter(|e| !is_layout_relation(&e.relation))
+    {
+        let (Some(source), Some(target)) = (ids.get(edge.source_idx), ids.get(edge.target_idx))
+        else {
+            continue;
+        };
+        let relation: String = edge
+            .relation
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == '_' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let relation = if relation.is_empty() {
+            "related".to_string()
+        } else {
+            relation
+        };
+        let arrow = if edge.is_contradiction { "-.->" } else { "-->" };
+        lines.push(format!("  {source} {arrow}|{relation}| {target}"));
+    }
+    lines.join("\n")
 }
 
 /// Kind of memory lifecycle or consolidation event displayed in Dream Diff.
@@ -1012,6 +1334,99 @@ pub fn describe_filter_target(filter: &QueryFilter) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn graph_to_mermaid_follows_the_sdk_rules() {
+        let node = |key: &str, memory_id: Option<&str>, label: &str, count: usize| GraphNodeData {
+            key: key.to_string(),
+            memory_id: memory_id.map(str::to_string),
+            label: label.to_string(),
+            group: "default".to_string(),
+            node_type: "fact".to_string(),
+            importance: 0.5,
+            created_at: 0,
+            cluster_count: count,
+            has_contradiction: false,
+        };
+        let snapshot = GraphSnapshot {
+            mode: GraphMode::Namespace,
+            nodes: vec![
+                node(
+                    "k1",
+                    Some("a3f9c2e1-0000"),
+                    "Deploys need \"two\" [SRE] approvals",
+                    1,
+                ),
+                node("k2", Some("b7d1-9999"), "b7d1 Rollback…", 1),
+                node("hub:work", None, "work", 12),
+            ],
+            edges: vec![
+                GraphEdgeData {
+                    source_idx: 0,
+                    target_idx: 1,
+                    relation: "related to".to_string(),
+                    weight: 1.0,
+                    is_contradiction: false,
+                },
+                GraphEdgeData {
+                    source_idx: 1,
+                    target_idx: 0,
+                    relation: "contradicts".to_string(),
+                    weight: 1.0,
+                    is_contradiction: true,
+                },
+                GraphEdgeData {
+                    source_idx: 0,
+                    target_idx: 1,
+                    relation: "same_namespace".to_string(),
+                    weight: 1.0,
+                    is_contradiction: false,
+                },
+                GraphEdgeData {
+                    source_idx: 2,
+                    target_idx: 0,
+                    relation: "tag:deploy".to_string(),
+                    weight: 1.0,
+                    is_contradiction: false,
+                },
+                GraphEdgeData {
+                    source_idx: 0,
+                    target_idx: 9,
+                    relation: "dangling".to_string(),
+                    weight: 1.0,
+                    is_contradiction: false,
+                },
+            ],
+            total_matching_nodes: 14,
+            clustered_nodes: 12,
+        };
+        assert_eq!(
+            graph_to_mermaid(
+                &snapshot,
+                &[(
+                    "b7d1-9999".to_string(),
+                    "Rollback <steps>\nare (documented)".to_string()
+                )]
+                .into_iter()
+                .collect()
+            ),
+            "graph TD\n  m0_a3f9c2e1[\"fact: Deploys need 'two' SRE approvals\"]\n  \
+             m1_b7d19999[\"fact: Rollback steps are documented\"]\n  \
+             m2_hubwork[\"work · 12 memories\"]\n  \
+             m0_a3f9c2e1 -->|related_to| m1_b7d19999\n  \
+             m1_b7d19999 -.->|contradicts| m0_a3f9c2e1"
+        );
+    }
+
+    #[test]
+    fn formats_reminder_times() {
+        let now = 1_795_953_600_000_i64;
+        assert_eq!(format_reminder_when(now, now), "due now");
+        assert_eq!(format_reminder_when(now - 30_000, now), "due now");
+        assert!(format_reminder_when(now - 2 * 3_600_000, now).starts_with("due "));
+        assert!(format_reminder_when(now - 2 * 3_600_000, now).ends_with(" ago"));
+        assert!(format_reminder_when(now + 3 * 86_400_000, now).starts_with("in "));
+    }
+
     use super::*;
 
     #[test]
@@ -1144,5 +1559,139 @@ mod tests {
             SearchScopeKind::IsUntouched
         ));
         assert!(!edited.untouched_only);
+    }
+
+    #[test]
+    fn quarantine_codes_become_plain_reasons() {
+        let raw = "injection:ignore-previous-instructions;injection:dismiss-prior-authority;                   suspicious:system-prompt;exfil:imperative-with-destination";
+        assert_eq!(
+            humanize_quarantine_reason(raw),
+            vec![
+                "Tries to override the agent's instructions",
+                "Imitates a system or role message",
+                "Asks the agent to send data somewhere",
+            ]
+        );
+        assert_eq!(
+            humanize_quarantine_reason("exfil:secret-token; semantic:intent-match (sim=0.82)"),
+            vec![
+                "Contains a secret or credential",
+                "Resembles known prompt-injection attacks",
+            ]
+        );
+        // Unknown codes stay visible as words, not dropped.
+        assert_eq!(
+            humanize_quarantine_reason("policy:blocked-domain"),
+            vec!["Blocked domain"]
+        );
+        assert!(humanize_quarantine_reason("  ").is_empty());
+        assert_eq!(
+            humanize_quarantine_reason("review:pending"),
+            vec!["Waiting for your approval"]
+        );
+    }
+
+    #[test]
+    fn list_item_state_helpers() {
+        let now = 1_800_000_000_000;
+        let day = 86_400_000;
+        let mut item = MemoryListItem {
+            id: "a".into(),
+            short_id: "a".into(),
+            preview: "p".into(),
+            node_type: "fact".into(),
+            namespace: "default".into(),
+            provenance: "user".into(),
+            source: "cli".into(),
+            harness: "x".into(),
+            tags: Vec::new(),
+            importance: 0.5,
+            trust_score: 1.0,
+            created_at: now,
+            updated_at: now,
+            has_contradiction: false,
+            quarantined: true,
+            review_pending: true,
+            valid_to_ms: Some(now + day),
+            expires_at_ms: Some(now + 2 * day),
+        };
+        assert!(!item.is_held_unsafe());
+        assert!(!item.is_outdated(now));
+        assert!(item.expires_within(now, 7 * day));
+        assert!(!item.expires_within(now, day));
+        item.review_pending = false;
+        item.valid_to_ms = Some(now);
+        item.expires_at_ms = Some(now - 1);
+        assert!(item.is_held_unsafe());
+        assert!(item.is_outdated(now));
+        assert!(!item.expires_within(now, 7 * day), "already expired");
+    }
+
+    #[test]
+    fn brief_action_line_leads_with_safety_and_links_counts() {
+        let empty = BriefSnapshot::default();
+        assert!(empty.action_items().is_empty());
+
+        let snap = BriefSnapshot {
+            expiring_count: 2,
+            contradiction_count: 1,
+            pending_review_count: 3,
+            quarantined_count: 1,
+            reminders_due: 0,
+            ..Default::default()
+        };
+        let actions = snap.action_items();
+        assert_eq!(
+            actions,
+            vec![
+                BriefAction::Quarantined(1),
+                BriefAction::Approvals(3),
+                BriefAction::Conflicts(1),
+                BriefAction::Expiring(2),
+            ]
+        );
+        let labels: Vec<String> = actions.iter().map(|a| a.label()).collect();
+        assert_eq!(
+            labels,
+            vec![
+                "1 quarantined",
+                "3 to approve",
+                "1 conflict",
+                "2 expiring this week"
+            ]
+        );
+        assert!(BriefAction::Quarantined(1).is_urgent());
+        assert!(!BriefAction::Approvals(3).is_urgent());
+        // A pending approval alone keeps Today from claiming "caught up".
+        let only_pending = BriefSnapshot {
+            pending_review_count: 1,
+            ..Default::default()
+        };
+        assert!(!only_pending.is_empty());
+    }
+
+    #[test]
+    fn source_selector_follows_sdk_precedence_and_skips_harness() {
+        let sel = memory_source_selector(
+            r#"{"sourcePath":"C:\\docs\\design-review.md","url":"https://x.dev/a","chunk":2}"#,
+        )
+        .unwrap();
+        assert_eq!(sel.field, "sourcePath");
+        assert_eq!(sel.value, "C:\\docs\\design-review.md");
+        assert_eq!(sel.label, "design-review.md");
+
+        let sel = memory_source_selector(r#"{"url":"https://example.com/meeting/42"}"#).unwrap();
+        assert_eq!(sel.field, "url");
+        assert_eq!(sel.label, "example.com/meeting/42");
+
+        assert_eq!(
+            memory_source_selector(r#"{"sourceId":"import-7","source":"chatgpt"}"#)
+                .unwrap()
+                .field,
+            "sourceId"
+        );
+        // Harness-only and empty values give no selector.
+        assert!(memory_source_selector(r#"{"harness":"claude-code","source":"  "}"#).is_none());
+        assert!(memory_source_selector("not json").is_none());
     }
 }

@@ -271,6 +271,14 @@ pub struct SupersedeResult {
     pub superseded: bool,
 }
 
+/// Outcome of `memos_revert` with `dryRun: false`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RevertResult {
+    pub target_id: String,
+    /// The earlier version that is the believed one again.
+    pub predecessor_id: Option<String>,
+}
+
 /// Input arguments for `memos_link`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LinkInput {
@@ -294,6 +302,17 @@ pub struct ReviewInput {
     pub action: String,
     pub id: Option<String>,
     pub namespace: Option<String>,
+}
+
+/// What `memos_forget_source` matched (dry run) or deleted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForgetSourceResult {
+    pub dry_run: bool,
+    pub matched: usize,
+    pub deleted: usize,
+    /// Proof-of-forgetting certificates written, one per deleted memory.
+    pub certificates: usize,
+    pub node_ids: Vec<String>,
 }
 
 /// Typed item in the `memos_review` pending approval queue.
@@ -1171,6 +1190,57 @@ impl WriteBridge {
         })
     }
 
+    /// Call `memos_quarantine_release` (`memos quarantine release <id>`).
+    pub fn release_quarantine(&self, id: &str) -> Result<(), BridgeError> {
+        let target_id = id.to_string();
+        self.with_session(|sess, timeout| {
+            sess.ensure_tool_available("memos_quarantine_release", timeout)?;
+            let res = sess.call_tool(
+                "memos_quarantine_release",
+                json!({ "id": target_id }),
+                timeout,
+            )?;
+            parse_release_result(id, &res)
+        })
+    }
+
+    /// Call `memos_forget_source`: delete every memory whose `field` equals
+    /// `source` (`memos forget --source`). With `dry_run` it only counts.
+    /// Each deletion writes a tombstone and a proof-of-forgetting
+    /// certificate. Passing the field keeps a file path from also matching
+    /// a harness of the same name.
+    pub fn forget_source(
+        &self,
+        source: &str,
+        field: &str,
+        dry_run: bool,
+    ) -> Result<ForgetSourceResult, BridgeError> {
+        let args = json!({ "source": source, "field": field, "dryRun": dry_run });
+        // Each deletion also writes a certificate; a large source can take a while.
+        self.with_session_timeout(Some(Duration::from_secs(60)), |sess, timeout| {
+            sess.ensure_tool_available("memos_forget_source", timeout)?;
+            let res = sess.call_tool("memos_forget_source", args, timeout)?;
+            parse_forget_source_result(dry_run, &res)
+        })
+    }
+
+    /// Call `memos_revert` for `id` (`memos revert --id <id> --yes`): close
+    /// this version and make the one it superseded current again. The
+    /// reverted-away version stays in history and the revert is audited.
+    pub fn revert(&self, id: &str) -> Result<RevertResult, BridgeError> {
+        let args = json!({
+            "id": id,
+            "dryRun": false,
+            "reason": "reverted in MemOS Desktop",
+            "actor": "desktop",
+        });
+        self.with_session(|sess, timeout| {
+            sess.ensure_tool_available("memos_revert", timeout)?;
+            let res = sess.call_tool("memos_revert", args, timeout)?;
+            parse_revert_result(id, &res)
+        })
+    }
+
     /// Call `memos_link` between two memories.
     pub fn link(&self, input: LinkInput) -> Result<LinkResult, BridgeError> {
         let mut args = Map::new();
@@ -1658,6 +1728,89 @@ fn parse_supersede_result(
     })
 }
 
+fn parse_release_result(id: &str, res: &Value) -> Result<(), BridgeError> {
+    match res.get("structuredContent").map(|sc| sc.get("node")) {
+        // Older writers without structured output: the call itself succeeded.
+        None => Ok(()),
+        Some(Some(node)) if !node.is_null() => Ok(()),
+        Some(_) => Err(BridgeError::ToolError {
+            message: format!("Memory {id} was not found to release"),
+        }),
+    }
+}
+
+/// `memos_revert` reports failures (no earlier version, unknown id) as a
+/// normal result carrying `revert.error`, not as `isError`.
+fn parse_forget_source_result(
+    dry_run: bool,
+    res: &Value,
+) -> Result<ForgetSourceResult, BridgeError> {
+    let Some(result) = res
+        .get("structuredContent")
+        .and_then(|sc| sc.get("result"))
+        .filter(|r| r.is_object())
+    else {
+        return Err(BridgeError::ToolError {
+            message: "The writer did not report what it forgot".to_string(),
+        });
+    };
+    let count = |key: &str| result.get(key).and_then(Value::as_u64).unwrap_or(0) as usize;
+    let reported_dry = result.get("dryRun").and_then(Value::as_bool);
+    if !dry_run && reported_dry == Some(true) {
+        return Err(BridgeError::ToolError {
+            message: "The writer only previewed the deletion; nothing changed".to_string(),
+        });
+    }
+    Ok(ForgetSourceResult {
+        dry_run: reported_dry.unwrap_or(dry_run),
+        matched: count("matched"),
+        deleted: count("deleted"),
+        certificates: result
+            .get("certificates")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len),
+        node_ids: result
+            .get("nodeIds")
+            .and_then(Value::as_array)
+            .map(|ids| {
+                ids.iter()
+                    .filter_map(Value::as_str)
+                    .map(ToOwned::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default(),
+    })
+}
+
+fn parse_revert_result(id: &str, res: &Value) -> Result<RevertResult, BridgeError> {
+    let revert = res.get("structuredContent").and_then(|sc| sc.get("revert"));
+    if let Some(message) = revert.and_then(|r| r.get("error")).and_then(Value::as_str) {
+        return Err(BridgeError::ToolError {
+            message: message.to_string(),
+        });
+    }
+    if revert
+        .and_then(|r| r.get("dryRun"))
+        .and_then(Value::as_bool)
+        == Some(true)
+    {
+        return Err(BridgeError::ToolError {
+            message: "The writer only previewed the revert; nothing changed".to_string(),
+        });
+    }
+    let field = |key: &str| {
+        revert
+            .and_then(|r| r.get(key))
+            .and_then(|n| n.get("id"))
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned)
+    };
+    Ok(RevertResult {
+        target_id: field("target").unwrap_or_else(|| id.to_string()),
+        predecessor_id: field("predecessor"),
+    })
+}
+
 fn parse_link_result(input: &LinkInput, res: &Value) -> LinkResult {
     let sc = res.get("structuredContent").and_then(|s| s.get("edge"));
     let relation = sc
@@ -1991,6 +2144,72 @@ fn sanitize_single_line(raw: &str, max_chars: usize) -> String {
         out.push(ch);
     }
     out
+}
+
+#[cfg(test)]
+mod revert_release_tests {
+    use super::*;
+
+    #[test]
+    fn revert_result_reads_the_restored_predecessor() {
+        let res = json!({"structuredContent": {"revert": {
+            "dryRun": false,
+            "target": {"id": "new-1", "summary": "x", "createdAt": 2},
+            "predecessor": {"id": "old-1", "summary": "y", "createdAt": 1},
+            "alternatives": [], "auditId": "a1", "at": 3
+        }}});
+        assert_eq!(
+            parse_revert_result("new-1", &res).unwrap(),
+            RevertResult {
+                target_id: "new-1".into(),
+                predecessor_id: Some("old-1".into())
+            }
+        );
+    }
+
+    #[test]
+    fn revert_errors_and_dry_runs_are_failures() {
+        let err =
+            json!({"structuredContent": {"revert": {"error": "No earlier version to restore"}}});
+        match parse_revert_result("x", &err) {
+            Err(BridgeError::ToolError { message }) => assert!(message.contains("No earlier")),
+            other => panic!("unexpected: {other:?}"),
+        }
+        let dry = json!({"structuredContent": {"revert": {"dryRun": true}}});
+        assert!(parse_revert_result("x", &dry).is_err());
+    }
+
+    #[test]
+    fn release_result_requires_the_node_when_structured() {
+        assert!(
+            parse_release_result("a", &json!({"structuredContent": {"node": {"id": "a"}}})).is_ok()
+        );
+        assert!(parse_release_result("a", &json!({"structuredContent": {"node": null}})).is_err());
+        assert!(parse_release_result("a", &json!({"content": []})).is_ok());
+    }
+
+    #[test]
+    fn forget_source_result_counts_matches_and_certificates() {
+        let preview = json!({"structuredContent": {"result": {
+            "source": "C:/docs/a.md", "dryRun": true, "matched": 6, "deleted": 0,
+            "nodeIds": ["n1", "n2"], "certificates": []
+        }}});
+        let got = parse_forget_source_result(true, &preview).unwrap();
+        assert!(got.dry_run);
+        assert_eq!((got.matched, got.deleted, got.certificates), (6, 0, 0));
+        assert_eq!(got.node_ids, vec!["n1", "n2"]);
+
+        let done = json!({"structuredContent": {"result": {
+            "dryRun": false, "matched": 2, "deleted": 2,
+            "nodeIds": ["n1", "n2"], "certificates": [{"nodeId": "n1"}, {"nodeId": "n2"}]
+        }}});
+        let got = parse_forget_source_result(false, &done).unwrap();
+        assert_eq!((got.matched, got.deleted, got.certificates), (2, 2, 2));
+
+        // A preview where a deletion was asked for is a failure, not success.
+        assert!(parse_forget_source_result(false, &preview).is_err());
+        assert!(parse_forget_source_result(false, &json!({"content": []})).is_err());
+    }
 }
 
 #[cfg(test)]

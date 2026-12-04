@@ -27,7 +27,90 @@ pub enum DetailEvent {
     Compare(String),
     EditSelected,
     ForgetSelected,
+    /// Forget every memory from the same source (`memos forget --source`).
+    ForgetSource(crate::core::model::SourceSelector),
+    /// Open the picker to link this memory to another one (`memos link`).
+    LinkSelected,
+    /// Release the selected quarantined memory (`memos quarantine release`).
+    ReleaseQuarantine(String),
+    /// Make the version this memory superseded current again (`memos revert`).
+    RevertToEarlier(String),
     Close,
+}
+
+/// Earlier and newer versions of a memory, read from its supersession edges.
+#[derive(Debug, Default)]
+pub struct VersionLinks<'a> {
+    pub older: Vec<&'a LinkedEdge>,
+    pub newer: Vec<&'a LinkedEdge>,
+}
+
+/// What the inspector says about a quarantined memory.
+#[derive(Debug, PartialEq, Eq)]
+pub struct QuarantineCallout {
+    /// Held in the approval queue rather than flagged as unsafe.
+    pub pending: bool,
+    pub title: &'static str,
+    /// Plain-language reasons; never the raw rule codes.
+    pub reasons: Vec<String>,
+    pub consequence: &'static str,
+}
+
+pub fn quarantine_callout(raw_reason: &str) -> QuarantineCallout {
+    if raw_reason.trim() == "review:pending" {
+        return QuarantineCallout {
+            pending: true,
+            title: "Waiting for approval",
+            reasons: Vec::new(),
+            consequence: "Agents won't recall it until you approve it in Review.",
+        };
+    }
+    let mut reasons = crate::core::model::humanize_quarantine_reason(raw_reason);
+    if reasons.is_empty() {
+        reasons.push("Flagged by the write gate".to_string());
+    }
+    QuarantineCallout {
+        pending: false,
+        title: "Quarantined",
+        reasons,
+        consequence: "Agents won't recall it until it is released.",
+    }
+}
+
+/// One line on where this version stands.
+pub fn version_status(closed: bool, links: &VersionLinks<'_>) -> &'static str {
+    if closed {
+        "Not current: a newer version or a revert closed this one"
+    } else if links.newer.is_empty() {
+        "This is the current version"
+    } else if links.newer.iter().all(|e| e.valid_to.is_some()) {
+        "Current again: the newer version was reverted"
+    } else {
+        "A newer version exists"
+    }
+}
+
+/// The SDK's `supersede()` links `old --temporal_precedes--> new`; older
+/// stores may instead carry `new --supersedes--> old`. Newest first.
+pub fn version_links(edges: &[LinkedEdge]) -> VersionLinks<'_> {
+    let mut links = VersionLinks::default();
+    for edge in edges {
+        let peer_is_older = match (edge.relation.to_ascii_lowercase().as_str(), edge.direction) {
+            ("temporal_precedes", EdgeDirection::Incoming) => true,
+            ("temporal_precedes", EdgeDirection::Outgoing) => false,
+            ("supersedes", EdgeDirection::Outgoing) => true,
+            ("supersedes", EdgeDirection::Incoming) => false,
+            _ => continue,
+        };
+        if peer_is_older {
+            links.older.push(edge);
+        } else {
+            links.newer.push(edge);
+        }
+    }
+    links.older.sort_by_key(|e| std::cmp::Reverse(e.created_at));
+    links.newer.sort_by_key(|e| std::cmp::Reverse(e.created_at));
+    links
 }
 
 pub fn is_sticky_header_visible(scroll_y: f32) -> bool {
@@ -44,6 +127,10 @@ pub struct DetailView {
     copied_label: Option<&'static str>,
     details_expanded: bool,
     write_mode: bool,
+    /// First click on Revert arms it; the second click confirms.
+    revert_armed: bool,
+    /// Same two-step confirm for releasing a quarantined memory into recall.
+    release_armed: bool,
     scroll_handle: ScrollHandle,
     pinned_ids: Arc<HashSet<String>>,
     _copy_clear_task: Option<Task<()>>,
@@ -64,6 +151,8 @@ impl DetailView {
             copied_label: None,
             details_expanded: false,
             write_mode: false,
+            revert_armed: false,
+            release_armed: false,
             scroll_handle: ScrollHandle::new(),
             pinned_ids: Arc::new(HashSet::new()),
             _copy_clear_task: None,
@@ -129,6 +218,10 @@ impl DetailView {
         self.error = None;
         self.copied_label = None;
         if id_changed {
+            // Refreshes of the same memory (reloads, the WAL watcher) must
+            // not disarm a Revert the user is about to confirm.
+            self.revert_armed = false;
+            self.release_armed = false;
             self.scroll_handle.set_offset(point(px(0.), px(0.)));
         }
         cx.notify();
@@ -861,38 +954,65 @@ impl Render for DetailView {
                             .flex_col()
                             .gap(px(16.))
                             .when(detail.quarantined, |el| {
-                                let reason = detail
-                                    .quarantine_reason
-                                    .clone()
-                                    .unwrap_or_else(|| "Flagged as quarantined".to_string());
+                                let raw = detail.quarantine_reason.clone().unwrap_or_default();
+                                let callout = quarantine_callout(&raw);
+                                let (fg, bg) = if callout.pending {
+                                    (theme.warning, theme.warning_soft)
+                                } else {
+                                    (theme.danger, theme.danger_soft)
+                                };
                                 el.child(
                                     div()
+                                        .id("detail-quarantine-callout")
                                         .w_full()
                                         .min_w(px(0.))
                                         .p(px(10.))
                                         .rounded(px(6.))
-                                        .bg(theme.warning_soft)
+                                        .bg(bg)
                                         .flex()
                                         .flex_col()
-                                        .gap(px(2.))
+                                        .gap(px(3.))
                                         .child(
                                             div()
                                                 .text_size(px(12.))
                                                 .font_weight(FontWeight::MEDIUM)
-                                                .text_color(theme.warning)
-                                                .child("Quarantined"),
+                                                .text_color(fg)
+                                                .child(callout.title),
                                         )
-                                        .child(
+                                        .children(callout.reasons.into_iter().map(|reason| {
                                             div()
                                                 .w_full()
                                                 .min_w(px(0.))
                                                 .text_size(px(13.))
                                                 .line_height(px(18.))
                                                 .text_color(theme.text_primary)
-                                                .child(SharedString::from(wrap_unbroken_tokens(
-                                                    &reason, 38,
-                                                ))),
-                                        ),
+                                                .child(SharedString::from(reason))
+                                        }))
+                                        .child(
+                                            div()
+                                                .text_size(px(12.))
+                                                .line_height(px(17.))
+                                                .text_color(theme.text_secondary)
+                                                .child(callout.consequence),
+                                        )
+                                        .when(!callout.pending && !raw.trim().is_empty(), |c| {
+                                            c.child(
+                                                div()
+                                                    .w_full()
+                                                    .min_w(px(0.))
+                                                    .pt(px(2.))
+                                                    .text_size(px(11.))
+                                                    .line_height(px(15.))
+                                                    .font_family(super::kit::MONO_FONT)
+                                                    .text_color(theme.text_muted)
+                                                    .child(SharedString::from(
+                                                        wrap_unbroken_tokens(
+                                                            &raw.replace(';', "; "),
+                                                            44,
+                                                        ),
+                                                    )),
+                                            )
+                                        }),
                                 )
                             })
                             .when(
@@ -1008,9 +1128,39 @@ impl Render for DetailView {
                                                     cx.emit(DetailEvent::ForgetSelected);
                                                 }),
                                             ),
-                                        ),
+                                        )
+                                        .when_some(
+                                            crate::core::model::memory_source_selector(
+                                                &detail.metadata_json,
+                                            ),
+                                            |row, selector| {
+                                                let tip: SharedString = format!(
+                                                    "Forget every memory from {}. Shows the count first.",
+                                                    selector.label
+                                                )
+                                                .into();
+                                                row.child(
+                                                    crate::ui::views::kit::button(
+                                                        "btn-forget-source",
+                                                        "Forget source…",
+                                                        crate::ui::views::kit::ButtonKind::Subtle,
+                                                        &theme,
+                                                    )
+                                                    .tooltip(tooltip_view(tip, theme))
+                                                    .on_click(cx.listener(
+                                                        move |_, _, _, cx| {
+                                                            cx.emit(DetailEvent::ForgetSource(
+                                                                selector.clone(),
+                                                            ));
+                                                        },
+                                                    )),
+                                                )
+                                            },
+                                        )
+                                        .children(self.render_version_actions(&detail, cx)),
                                 )
                             })
+                            .children(self.render_versions_section(&detail, cx))
                             .child(self.render_receipts_section(&detail, cx))
                             .when(!contradiction_rows.is_empty(), |el| {
                                 el.child(
@@ -1377,6 +1527,216 @@ impl Render for DetailView {
 }
 
 impl DetailView {
+    /// Write-mode buttons that only apply to some memories: release a
+    /// quarantined one, or revert a version to the one it superseded.
+    fn render_version_actions(
+        &self,
+        detail: &MemoryDetail,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        use crate::ui::views::kit::{ButtonKind, button};
+        let theme = self.theme;
+        let mut out = vec![
+            button("btn-link-memory", "Link…", ButtonKind::Subtle, &theme)
+                .tooltip(tooltip_view(
+                    "Connect this memory to another one, like memos link",
+                    theme,
+                ))
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailEvent::LinkSelected)))
+                .into_any_element(),
+        ];
+        if detail.quarantined {
+            // Releasing puts flagged text back into agent recall, so it takes
+            // a second, deliberate click like Revert.
+            let id = detail.id.clone();
+            let armed = self.release_armed;
+            out.push(
+                button(
+                    "btn-release-quarantine",
+                    if armed { "Confirm release" } else { "Release…" },
+                    if armed { ButtonKind::Danger } else { ButtonKind::Secondary },
+                    &theme,
+                )
+                .tooltip(tooltip_view(
+                    if armed {
+                        "Click again to let agents recall this memory. The quarantine record is kept"
+                    } else {
+                        "Release from quarantine after checking the reasons above"
+                    },
+                    theme,
+                ))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if this.release_armed {
+                        this.release_armed = false;
+                        cx.emit(DetailEvent::ReleaseQuarantine(id.clone()));
+                    } else {
+                        this.release_armed = true;
+                    }
+                    cx.notify();
+                }))
+                .into_any_element(),
+            );
+        }
+        let is_current = detail.valid_to.is_none();
+        if is_current && !version_links(&detail.edges).older.is_empty() {
+            let id = detail.id.clone();
+            let armed = self.revert_armed;
+            out.push(
+                button(
+                    "btn-revert-version",
+                    if armed { "Confirm revert" } else { "Revert…" },
+                    if armed {
+                        ButtonKind::Danger
+                    } else {
+                        ButtonKind::Subtle
+                    },
+                    &theme,
+                )
+                .tooltip(tooltip_view(
+                    if armed {
+                        "Click again to make the earlier version current. This one stays in history"
+                    } else {
+                        "Make the earlier version current again, like memos revert"
+                    },
+                    theme,
+                ))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if this.revert_armed {
+                        this.revert_armed = false;
+                        cx.emit(DetailEvent::RevertToEarlier(id.clone()));
+                    } else {
+                        this.revert_armed = true;
+                    }
+                    cx.notify();
+                }))
+                .into_any_element(),
+            );
+        }
+        out
+    }
+
+    /// "Versions": earlier and newer versions linked by supersession.
+    fn render_versions_section(
+        &self,
+        detail: &MemoryDetail,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let theme = self.theme;
+        let links = version_links(&detail.edges);
+        if links.older.is_empty() && links.newer.is_empty() {
+            return None;
+        }
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        let rows: Vec<(&'static str, &LinkedEdge)> = links
+            .newer
+            .iter()
+            .map(|e| {
+                // `memos revert` closes the reverted version's edges.
+                let label = if e.valid_to.is_some() {
+                    "Reverted"
+                } else {
+                    "Newer"
+                };
+                (label, *e)
+            })
+            .chain(links.older.iter().map(|e| ("Earlier", *e)))
+            .take(8)
+            .collect();
+        let status = version_status(detail.valid_to.is_some(), &links);
+        Some(
+            div()
+                .id("detail-versions")
+                .w_full()
+                .min_w(px(0.))
+                .p(px(12.))
+                .rounded(px(8.))
+                .border_1()
+                .border_color(theme.border_subtle)
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme.text_primary)
+                                .child("Versions"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(theme.text_muted)
+                                .child(status),
+                        ),
+                )
+                .children(rows.into_iter().enumerate().map(|(ix, (label, edge))| {
+                    let peer_id = edge.peer_id.clone();
+                    // Short relative age keeps room for the version's text;
+                    // the absolute time stays in the accessible label.
+                    let when = format!(
+                        "{} ago",
+                        crate::core::model::format_relative_age(edge.created_at, now_ms)
+                    );
+                    let aria: SharedString = format!(
+                        "{label} version: {} ({})",
+                        edge.peer_preview,
+                        format_timestamp_ms(edge.created_at)
+                    )
+                    .into();
+                    div()
+                        .id(("detail-version-link", ix))
+                        .focusable()
+                        .cursor_pointer()
+                        .role(Role::Button)
+                        .aria_label(aria)
+                        .px(px(6.))
+                        .py(px(4.))
+                        .rounded(px(6.))
+                        .hover(move |s| s.bg(theme.bg_hover))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(DetailEvent::SelectMemory(peer_id.clone()));
+                        }))
+                        .child(
+                            div()
+                                .w(px(52.))
+                                .flex_shrink_0()
+                                .text_size(px(11.))
+                                .text_color(theme.text_muted)
+                                .child(label),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .text_size(px(12.))
+                                .text_color(theme.text_secondary)
+                                .truncate()
+                                .child(SharedString::from(edge.peer_preview.clone())),
+                        )
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .text_size(px(11.))
+                                .text_color(theme.text_muted)
+                                .child(SharedString::from(when)),
+                        )
+                }))
+                .into_any_element(),
+        )
+    }
+
     fn render_receipts_section(&self, detail: &MemoryDetail, cx: &mut Context<Self>) -> AnyElement {
         let theme = self.theme;
         let causal = causal_edges(&detail.edges);
@@ -1400,15 +1760,6 @@ impl DetailView {
         } else {
             origin_parts.join(" · ")
         };
-
-        let trust_pct = (detail.trust_score * 100.0).round().clamp(0.0, 100.0) as i32;
-        let mut signal_parts = vec![format!("Trusted {trust_pct}%")];
-        if detail.access_count == 1 {
-            signal_parts.push("read once".to_string());
-        } else if detail.access_count > 1 {
-            signal_parts.push(format!("read {} times", detail.access_count));
-        }
-        let signal_line = signal_parts.join(" · ");
 
         div()
             .id("detail-receipts")
@@ -1455,7 +1806,7 @@ impl DetailView {
                                 format!("{n} receipts")
                             }
                         } else {
-                            "No history yet".to_string()
+                            "No receipts yet".to_string()
                         },
                     )),
             )
@@ -1465,13 +1816,6 @@ impl DetailView {
                     .line_height(px(17.))
                     .text_color(theme.text_secondary)
                     .child(SharedString::from(origin_line)),
-            )
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .line_height(px(17.))
-                    .text_color(theme.text_muted)
-                    .child(SharedString::from(signal_line)),
             )
             .when(!causal.is_empty(), |col| {
                 col.child(
@@ -1590,14 +1934,6 @@ impl DetailView {
                         }),
                 )
             })
-            .when(!has_receipts, |col| {
-                col.child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(theme.text_muted)
-                        .child("No tamper-log receipts recorded for this memory."),
-                )
-            })
             .into_any_element()
     }
 }
@@ -1634,6 +1970,58 @@ fn causal_edges(edges: &[LinkedEdge]) -> Vec<&LinkedEdge> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn edge(relation: &str, direction: EdgeDirection, peer: &str, created_at: i64) -> LinkedEdge {
+        LinkedEdge {
+            id: format!("e-{peer}"),
+            direction,
+            relation: relation.to_string(),
+            weight: 1.0,
+            peer_id: peer.to_string(),
+            peer_short_id: peer.to_string(),
+            peer_preview: peer.to_string(),
+            peer_type: "fact".to_string(),
+            created_at,
+            valid_from: None,
+            valid_to: None,
+        }
+    }
+
+    #[test]
+    fn version_links_follow_sdk_supersession_direction() {
+        let edges = vec![
+            // SDK supersede(): old --temporal_precedes--> new.
+            edge("temporal_precedes", EdgeDirection::Incoming, "v1", 10),
+            edge("temporal_precedes", EdgeDirection::Incoming, "v2", 20),
+            edge("temporal_precedes", EdgeDirection::Outgoing, "v4", 40),
+            // Legacy: new --supersedes--> old.
+            edge("supersedes", EdgeDirection::Outgoing, "legacy-old", 5),
+            edge("related_to", EdgeDirection::Outgoing, "unrelated", 1),
+        ];
+        let links = version_links(&edges);
+        let older: Vec<_> = links.older.iter().map(|e| e.peer_id.as_str()).collect();
+        let newer: Vec<_> = links.newer.iter().map(|e| e.peer_id.as_str()).collect();
+        assert_eq!(older, vec!["v2", "v1", "legacy-old"]);
+        assert_eq!(newer, vec!["v4"]);
+        assert_eq!(version_status(false, &links), "A newer version exists");
+        assert_eq!(
+            version_status(true, &links),
+            "Not current: a newer version or a revert closed this one"
+        );
+
+        // After `memos revert` of v4 its edges are closed: this one is current again.
+        let mut reverted = edge("temporal_precedes", EdgeDirection::Outgoing, "v4", 40);
+        reverted.valid_to = Some(50);
+        let after = [reverted];
+        assert_eq!(
+            version_status(false, &version_links(&after)),
+            "Current again: the newer version was reverted"
+        );
+        assert_eq!(
+            version_status(false, &version_links(&[])),
+            "This is the current version"
+        );
+    }
 
     #[test]
     fn formats_json_metadata_entries_and_wraps_long_tokens() {
@@ -1823,6 +2211,30 @@ mod tests {
             recalled_rows
                 .iter()
                 .any(|(k, v)| *k == "Valid to" && v.starts_with("in 1d · "))
+        );
+    }
+
+    #[test]
+    fn quarantine_callout_separates_approval_from_safety() {
+        let pending = quarantine_callout("review:pending");
+        assert!(pending.pending);
+        assert_eq!(pending.title, "Waiting for approval");
+        assert!(pending.reasons.is_empty());
+
+        let unsafe_one =
+            quarantine_callout("suspicious:role-marker;exfil:imperative-with-destination");
+        assert!(!unsafe_one.pending);
+        assert_eq!(unsafe_one.title, "Quarantined");
+        assert_eq!(
+            unsafe_one.reasons,
+            vec![
+                "Imitates a system or role message".to_string(),
+                "Asks the agent to send data somewhere".to_string(),
+            ]
+        );
+        assert_eq!(
+            quarantine_callout("").reasons,
+            vec!["Flagged by the write gate".to_string()]
         );
     }
 }

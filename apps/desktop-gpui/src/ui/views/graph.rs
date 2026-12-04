@@ -2730,6 +2730,14 @@ fn paint_graph_canvas(
             border_color,
             Default::default(),
         ));
+        // Labels steer around node circles as well as other labels, so a long
+        // label never runs under a neighbouring node.
+        occupied.push((
+            sp.x.as_f32() - r,
+            sp.y.as_f32() - r,
+            sp.x.as_f32() + r,
+            sp.y.as_f32() + r,
+        ));
 
         let node_in_canvas = sp.x.as_f32() >= l + 4.0
             && sp.x.as_f32() <= r_edge - 4.0

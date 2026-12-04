@@ -715,6 +715,7 @@ pub fn run_self_test(
                         tl_clone,
                         LaunchOptions {
                             smoke_exit_after_first_frame: true,
+                            bench_frames: 0,
                             no_fun: false,
                         },
                         window,

@@ -7,6 +7,7 @@ use serde::Serialize;
 use crate::core::db::{
     DEFAULT_GRAPH_NODE_CAP, LIST_PAGE_SIZE, NodeLookup, ReadOnlyStore, sqlite_version,
 };
+use crate::core::export::{self, ExportFormat};
 use crate::core::harness::{self, Detection};
 use crate::core::health::{StoreHealthReport, assess_store_health, now_unix_ms};
 use crate::core::model::{
@@ -37,10 +38,25 @@ pub enum Command {
         limit: usize,
         namespace: Option<String>,
         tag: Option<String>,
+        /// `--mermaid`: print a Mermaid flowchart instead of text/JSON.
+        mermaid: bool,
     },
     Health,
     Harness,
     Doctor,
+    /// `memos reminders [--due]`: scheduled event reminders, soonest first.
+    Reminders {
+        due_only: bool,
+    },
+    /// `memos backup [--output <path>]`: consistent snapshot plus manifest.
+    Backup {
+        output: Option<PathBuf>,
+    },
+    /// `memos export [--format json|markdown] [--output <path>]`.
+    Export {
+        format: ExportFormat,
+        output: Option<PathBuf>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -393,10 +409,15 @@ pub fn help_text() -> String {
          \x20 search <query>               Full-text / citation search ([mem:xxxx] or keywords)\n\
          \x20 show <id>                    Show full details for an ID, prefix, or [mem:xxxx]\n\
          \x20 graph [--mode <mode>]        Build a graph snapshot (namespace|tag|entity|temporal|contradictions)\n\
+         \x20                              --mermaid prints it as a Mermaid flowchart\n\
          \x20 health                       Assess store health and schema state\n\
          \x20 harness                      Detect installed AI coding harnesses & MemOS MCP config\n\
          \x20 doctor                       Run read-only environment & database checks\n\
-         \x20 version                      Print CLI and SQLite versions\n\
+         \x20 reminders [--due]            Scheduled event reminders, soonest first (only due ones with --due)\n\
+         \x20 backup [--output <path>]     Snapshot the store (WAL included) + manifest for `memos restore`\n\
+         \x20 export [--format json|markdown] [--output <path>]\n\
+         \x20                              Export every memory in the shape `memos export` writes\n\
+         \x20 version                     Print CLI and SQLite versions\n\
          \n\
          GLOBAL FLAGS:\n\
          \x20 --db <path>                  Override database path (else MEMOS_DB, saved setting, ~/.memos/memos.db)\n\
@@ -414,6 +435,66 @@ pub fn help_text() -> String {
          \x20 --contradictions             Only memories with contradictions\n\
          \x20 --quarantined                Only quarantined memories"
     )
+}
+
+/// `--output <path>` (both commands) and `--format json|markdown` (export).
+fn parse_output_args(
+    cmd: &str,
+    tail: &[String],
+    allow_format: bool,
+) -> Result<(Option<ExportFormat>, Option<PathBuf>), String> {
+    let mut format = None;
+    let mut output = None;
+    let mut i = 0usize;
+    while i < tail.len() {
+        let arg = tail[i].as_str();
+        let (flag, inline) = match arg.split_once('=') {
+            Some((f, v)) if f.starts_with("--") => (f, Some(v.to_string())),
+            _ => (arg, None),
+        };
+        let value = match inline {
+            Some(v) => Some(v),
+            None if matches!(flag, "--output" | "-o" | "--format") => {
+                i += 1;
+                tail.get(i).filter(|v| !v.is_empty()).cloned()
+            }
+            None => None,
+        };
+        match flag {
+            "--output" | "-o" => {
+                let v = value.ok_or_else(|| format!("{flag} requires a path"))?;
+                output = Some(PathBuf::from(v));
+            }
+            "--format" if allow_format => {
+                let v = value.ok_or_else(|| "--format requires json or markdown".to_string())?;
+                format = Some(match v.as_str() {
+                    "json" => ExportFormat::Json,
+                    "markdown" | "md" => ExportFormat::Markdown,
+                    other => {
+                        return Err(format!(
+                            "invalid format `{other}` for `export` (use json or markdown)"
+                        ));
+                    }
+                });
+            }
+            _ => return Err(format!("unknown argument for `{cmd}`: {arg}")),
+        }
+        i += 1;
+    }
+    Ok((format, output))
+}
+
+/// `2026-11-29T08:00:00.000Z`, the shape `memos reminders --json` uses.
+fn format_timestamp_iso(ms: i64) -> String {
+    time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
+        .ok()
+        .and_then(|dt| {
+            dt.format(time::macros::format_description!(
+                "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
+            ))
+            .ok()
+        })
+        .unwrap_or_default()
 }
 
 fn graph_mode_key(mode: GraphMode) -> &'static str {
@@ -592,6 +673,29 @@ where
             }
         }
         "graph" => parse_graph_args(tail)?,
+        "reminders" => {
+            let mut due_only = false;
+            for arg in tail {
+                match arg.as_str() {
+                    "--due" => due_only = true,
+                    other => {
+                        return Err(format!("unknown argument for `reminders`: {other}"));
+                    }
+                }
+            }
+            Command::Reminders { due_only }
+        }
+        "backup" => {
+            let (_, output) = parse_output_args("backup", tail, false)?;
+            Command::Backup { output }
+        }
+        "export" => {
+            let (format, output) = parse_output_args("export", tail, true)?;
+            Command::Export {
+                format: format.unwrap_or(ExportFormat::Json),
+                output,
+            }
+        }
         other => {
             return Err(format!(
                 "unknown command `{other}` (run `memos --help` for available commands)"
@@ -719,10 +823,12 @@ fn parse_graph_args(tail: &[String]) -> Result<Command, String> {
     let mut limit = DEFAULT_GRAPH_NODE_CAP;
     let mut namespace = None;
     let mut tag = None;
+    let mut mermaid = false;
 
     let mut iter = tail.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
+            "--mermaid" => mermaid = true,
             "--mode" => {
                 mode = parse_graph_mode(next_flag_value("--mode", &mut iter)?)?;
             }
@@ -776,6 +882,7 @@ fn parse_graph_args(tail: &[String]) -> Result<Command, String> {
     Ok(Command::Graph {
         mode,
         limit,
+        mermaid,
         namespace,
         tag,
     })
@@ -914,6 +1021,7 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
             limit,
             namespace,
             tag,
+            mermaid,
         } => {
             let resolved = resolve_cli_db(parsed.db_path.as_deref());
             let store = open_read_only_store(&resolved.path)?;
@@ -927,7 +1035,15 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
             let snap = store
                 .load_graph_snapshot(mode, &filter, &contradiction_ids, limit)
                 .map_err(|e| e.to_string())?;
-            if parsed.json {
+            if mermaid {
+                println!(
+                    "{}",
+                    store
+                        .graph_snapshot_mermaid(&snap)
+                        .map_err(|e| e.to_string())?
+                );
+                Ok(())
+            } else if parsed.json {
                 print_json(&GraphOutput::from_snapshot(resolved.path, snap))
             } else {
                 render_graph_text(&resolved.path, &snap);
@@ -963,6 +1079,101 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
             }
         }
         Command::Doctor => run_doctor(parsed.db_path.as_deref(), parsed.json),
+        Command::Reminders { due_only } => {
+            let resolved = resolve_cli_db(parsed.db_path.as_deref());
+            let store = open_read_only_store(&resolved.path)?;
+            let now = now_unix_ms();
+            let reminders = store
+                .load_reminders(now, due_only.then_some(now))
+                .map_err(|e| e.to_string())?;
+            if parsed.json {
+                let rows: Vec<serde_json::Value> = reminders
+                    .iter()
+                    .map(|r| {
+                        serde_json::json!({
+                            "id": r.id,
+                            "kind": r.kind,
+                            "label": r.label,
+                            "reminderAt": format_timestamp_iso(r.reminder_at_ms),
+                            "reminderAtMs": r.reminder_at_ms,
+                            "due": r.due,
+                            "preview": r.preview,
+                        })
+                    })
+                    .collect();
+                print_json(&rows)
+            } else if reminders.is_empty() {
+                println!(
+                    "{}",
+                    if due_only {
+                        "No reminders due."
+                    } else {
+                        "No scheduled reminders."
+                    }
+                );
+                Ok(())
+            } else {
+                for r in &reminders {
+                    let due = if r.due && !due_only { " (due)" } else { "" };
+                    println!(
+                        "• {} — {}{due}",
+                        format_timestamp_ms(r.reminder_at_ms),
+                        r.label
+                    );
+                    println!("  {}", r.preview);
+                }
+                Ok(())
+            }
+        }
+        Command::Backup { output } => {
+            let resolved = resolve_cli_db(parsed.db_path.as_deref());
+            let target = output.unwrap_or_else(|| PathBuf::from(export::default_backup_name()));
+            let report =
+                export::backup_store(&resolved.path, &target).map_err(|e| e.to_string())?;
+            if parsed.json {
+                print_json(&serde_json::json!({
+                    "backup": report.path,
+                    "manifest": report.manifest_path,
+                    "nodeCount": report.node_count,
+                    "edgeCount": report.edge_count,
+                    "dbSizeBytes": report.bytes,
+                }))
+            } else {
+                println!("Backup created: {}", report.path.display());
+                println!("  {}", report.summary());
+                println!("  Manifest: {}", report.manifest_path.display());
+                Ok(())
+            }
+        }
+        Command::Export { format, output } => {
+            let resolved = resolve_cli_db(parsed.db_path.as_deref());
+            let target = output.unwrap_or_else(|| match format {
+                // Same defaults as the Node CLI's `memos export`.
+                ExportFormat::Json => PathBuf::from("./memos-export/memories.json"),
+                ExportFormat::Markdown => PathBuf::from("./memos-export"),
+            });
+            if format == ExportFormat::Json
+                && let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty())
+            {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            let report =
+                export::export_store(&resolved.path, format, &target).map_err(|e| e.to_string())?;
+            if parsed.json {
+                print_json(&serde_json::json!({
+                    "format": format.label().to_lowercase(),
+                    "count": report.count,
+                    "path": report.path,
+                }))
+            } else {
+                println!(
+                    "Exported {} memories to {}",
+                    report.count,
+                    report.path.display()
+                );
+                Ok(())
+            }
+        }
     }
 }
 
@@ -1288,8 +1499,13 @@ mod tests {
                 limit: DEFAULT_GRAPH_NODE_CAP,
                 namespace: None,
                 tag: None,
+                mermaid: false,
             }
         );
+        match parse_args_from(["graph", "--mermaid"]).unwrap().command {
+            Command::Graph { mermaid, .. } => assert!(mermaid),
+            other => panic!("unexpected: {other:?}"),
+        }
 
         let s = parse_args_from(["search", "rust", "ownership", "--sort=importance"]).unwrap();
         match s.command {
@@ -1305,5 +1521,53 @@ mod tests {
         assert!(parse_args_from(["show"]).is_err());
         assert!(parse_args_from(["unknown-cmd"]).is_err());
         assert!(parse_args_from(Vec::<String>::new()).is_err());
+    }
+
+    #[test]
+    fn parses_reminders() {
+        assert_eq!(
+            parse_args_from(["reminders"]).unwrap().command,
+            Command::Reminders { due_only: false }
+        );
+        assert_eq!(
+            parse_args_from(["reminders", "--due"]).unwrap().command,
+            Command::Reminders { due_only: true }
+        );
+        assert!(parse_args_from(["reminders", "--soon"]).is_err());
+    }
+
+    #[test]
+    fn parses_backup_and_export() {
+        assert_eq!(
+            parse_args_from(["backup"]).unwrap().command,
+            Command::Backup { output: None }
+        );
+        assert_eq!(
+            parse_args_from(["backup", "--output", "b.db"])
+                .unwrap()
+                .command,
+            Command::Backup {
+                output: Some(PathBuf::from("b.db"))
+            }
+        );
+        assert_eq!(
+            parse_args_from(["export", "--format=markdown", "-o", "out"])
+                .unwrap()
+                .command,
+            Command::Export {
+                format: ExportFormat::Markdown,
+                output: Some(PathBuf::from("out"))
+            }
+        );
+        assert_eq!(
+            parse_args_from(["export"]).unwrap().command,
+            Command::Export {
+                format: ExportFormat::Json,
+                output: None
+            }
+        );
+        assert!(parse_args_from(["export", "--format", "obsidian"]).is_err());
+        assert!(parse_args_from(["backup", "--format", "json"]).is_err());
+        assert!(parse_args_from(["backup", "--output"]).is_err());
     }
 }

@@ -294,7 +294,12 @@ def _is_authorized(path: str, authorization: str) -> bool:
     expected = os.environ.get("MEMOS_API_KEY", "").strip()
     if not expected or path in PUBLIC_PATHS:
         return True
-    return hmac.compare_digest(authorization, f"Bearer {expected}")
+    # Compare bytes: compare_digest on str raises TypeError for non-ASCII
+    # input, which would turn a junk Authorization header into a 500.
+    return hmac.compare_digest(
+        authorization.encode("utf-8", "surrogateescape"),
+        f"Bearer {expected}".encode("utf-8", "surrogateescape"),
+    )
 
 
 @app.middleware("http")

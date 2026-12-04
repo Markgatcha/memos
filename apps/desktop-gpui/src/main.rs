@@ -4,9 +4,13 @@ use std::time::Instant;
 
 use memos_desktop::core::db::ReadOnlyStore;
 use memos_desktop::core::harness;
+use memos_desktop::core::health::now_unix_ms;
 use memos_desktop::core::settings::{AppSettings, resolve_db_path_with_settings};
+use memos_desktop::core::startup_prefetch::StartupPrefetch;
 use memos_desktop::telemetry::{self, StartupTimeline, TelemetryHandle};
-use memos_desktop::ui::app::{LaunchOptions, launch_crash_dialog, launch_main_app, run_self_test};
+use memos_desktop::ui::app::{
+    LaunchOptions, initial_query_filter, launch_crash_dialog, launch_main_app, run_self_test,
+};
 
 #[derive(Default)]
 struct CliArgs {
@@ -16,6 +20,7 @@ struct CliArgs {
     crash_test: bool,
     crash_dialog: Option<PathBuf>,
     smoke_exit_after_first_frame: bool,
+    bench_frames: u32,
     self_test: bool,
     no_fun: bool,
     help: bool,
@@ -48,6 +53,10 @@ fn parse_args() -> CliArgs {
             }
         } else if s == "--smoke-exit-after-first-frame" {
             parsed.smoke_exit_after_first_frame = true;
+        } else if s == "--bench-frames" {
+            if let Some(val) = args.next() {
+                parsed.bench_frames = val.to_string_lossy().parse().unwrap_or(0);
+            }
         } else if s == "--self-test" {
             parsed.self_test = true;
         } else if s == "--no-fun" {
@@ -67,7 +76,7 @@ fn main() {
     if cli.help {
         println!(
             "MemOS Desktop v{} (read-only GPUI viewer)\n\
-             Usage: memos-desktop [--db <path>] [--startup-report <path>] [--diagnostics] [--self-test] [--no-fun] [--help]\n\
+             Usage: memos-desktop [--db <path>] [--startup-report <path>] [--bench-frames <n>] [--diagnostics] [--self-test] [--no-fun] [--help]\n\
              Env:   MEMOS_DB, MEMOS_DESKTOP_HOME, MEMOS_DESKTOP_SENTRY_DSN",
             telemetry::APP_VERSION
         );
@@ -125,13 +134,26 @@ fn main() {
         return;
     }
 
+    // Overlap the store's first open and page query with GPUI platform init.
+    // Skipped when onboarding will show instead of the list.
+    let smoke = cli.smoke_exit_after_first_frame || cli.bench_frames > 0;
+    if smoke || settings.onboarding_completed {
+        let (filter, _) = initial_query_filter(&settings, now_unix_ms());
+        let tl = timeline.clone();
+        StartupPrefetch::start(resolved_db.path.clone(), filter, move |start, end| {
+            tl.record_span("db_open", start, end);
+        });
+    }
+
     launch_main_app(
         resolved_db,
         settings,
         telemetry,
         timeline,
         LaunchOptions {
-            smoke_exit_after_first_frame: cli.smoke_exit_after_first_frame,
+            // A frame bench is a smoke run that redraws N more frames before exiting.
+            smoke_exit_after_first_frame: smoke,
+            bench_frames: cli.bench_frames,
             no_fun: cli.no_fun,
         },
     );
