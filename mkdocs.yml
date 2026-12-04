@@ -98,5 +98,6 @@ nav:
       - Accuracy roadmap: accuracy-roadmap.md
       - AI Trio contracts: ai-trio-contracts.md
       - MemOS vs Supermemory: memos-vs-supermemory.md
+      - Memory layers compared: memory-layer-comparison.md
   - Contributing: https://github.com/Markgatcha/memos/blob/main/CONTRIBUTING.md
   - Roadmap: https://github.com/Markgatcha/memos/blob/main/ROADMAP.md
