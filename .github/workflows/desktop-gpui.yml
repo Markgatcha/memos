@@ -12,6 +12,9 @@ on:
       - ".github/workflows/desktop-gpui.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: desktop-gpui-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -31,11 +34,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install Linux system libraries for GPUI
         if: runner.os == 'Linux'
@@ -124,3 +129,21 @@ jobs:
             ${{ runner.temp }}/memos-desktop-home/logs
           retention-days: 7
           if-no-files-found: ignore
+
+  # Supply-chain gate: RustSec advisories, license allow-list, and banned
+  # crates, configured by apps/desktop-gpui/deny.toml. Needs no build.
+  cargo-deny:
+    name: cargo-deny
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check advisories, licenses, and bans
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: apps/desktop-gpui/Cargo.toml
+          command: check advisories licenses bans

@@ -60,7 +60,10 @@ describe("drift helpers", () => {
 
   test("resolveSourcePath joins relative paths and passes absolutes through", () => {
     expect(resolveSourcePath("docs/a.md", "/root")).toContain("a.md");
-    expect(resolveSourcePath("C:/docs/a.md", "/root")).toBe("C:/docs/a.md");
+    // Windows drive paths are only absolute on Windows; use a posix
+    // absolute elsewhere so the passthrough assertion holds everywhere.
+    const absolute = process.platform === "win32" ? "C:/docs/a.md" : "/docs/a.md";
+    expect(resolveSourcePath(absolute, "/root")).toBe(absolute);
   });
 
   test("expectedSourceHash reads only non-empty strings", () => {

@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   # Re-run CI by hand without pushing a commit — useful for re-warming the
   # Docker layer cache after it has been evicted.
   workflow_dispatch:
@@ -105,6 +105,9 @@ jobs:
     name: TypeScript (${{ matrix.os }}, Node ${{ matrix.node-version }})
     runs-on: ${{ matrix.os }}
     needs: [verify-lockfile]
+    permissions:
+      contents: read
+      id-token: write # codecov OIDC tokenless upload
     strategy:
       fail-fast: false
       matrix:
@@ -176,6 +179,19 @@ jobs:
           path: coverage/lcov.info
           retention-days: 14
           if-no-files-found: error
+      # Public repo: OIDC-authenticated tokenless upload. Never fails the
+      # job — the lcov artifact above stays the source of truth if Codecov
+      # is down or the repo isn't activated there yet.
+      - name: Upload coverage to Codecov
+        if: ${{ matrix.os == 'ubuntu-26.04' && matrix.node-version == 26 }}
+        uses: codecov/codecov-action@v7
+        continue-on-error: true
+        with:
+          files: coverage/lcov.info
+          disable_search: true
+          disable_telem: true
+          use_oidc: true
+          fail_ci_if_error: false
 
   # ──────────────────────────────────────────────
   # Format check: `bun fmt` replaces Prettier. It

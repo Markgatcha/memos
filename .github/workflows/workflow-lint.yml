@@ -1,0 +1,59 @@
+name: Workflow lint
+
+# actionlint: workflow syntax, expression types, unknown inputs, and
+# shellcheck on every run: block. zizmor: Actions security footguns
+# (template injection, credential persistence, excessive permissions).
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - ".github/workflows/**"
+      - ".github/dependabot.yml"
+      - ".github/zizmor.yml"
+      - ".github/actionlint.yaml"
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - ".github/dependabot.yml"
+      - ".github/zizmor.yml"
+      - ".github/actionlint.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # The image bundles shellcheck, so run: blocks are linted too.
+      - uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
+
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Low-severity findings (e.g. artipacked on jobs that upload nothing)
+      # are reported but do not fail the job.
+      # advanced-security: false prints findings and fails the job instead
+      # of uploading SARIF, so no security-events permission is needed.
+      - uses: zizmorcore/zizmor-action@v0.9.2
+        with:
+          advanced-security: false
+          version: 1.33.1
+          min-severity: medium
