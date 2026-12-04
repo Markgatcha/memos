@@ -236,6 +236,12 @@ export interface CreateMemoryInput {
    * by the storage layer.
    */
   id?: string;
+  /**
+   * Original creation time (Unix ms) for identity-preserving imports
+   * (e.g. re-importing `memos export --format json`). Clamped to "now";
+   * ignored unless finite and positive. Default: the write time.
+   */
+  createdAt?: number;
   type?: MemoryType;
   metadata?: Record<string, unknown>;
   summary?: string;

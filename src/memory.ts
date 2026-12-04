@@ -14,6 +14,9 @@ import { defaultDbPath } from "./storage/sqlite.js";
 import { readFile } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 import {
+  MAX_IMPORT_FILE_BYTES,
+  decodeExportText,
+  isSafeNodeId,
   parseExternalMemoryExport,
   parseExportDirectory,
   synthesizeImportInsights,
@@ -1725,7 +1728,12 @@ export class MemOS {
       type,
       metadata,
       importance: opts.importance ?? 0.5,
-      createdAt: now,
+      createdAt:
+        typeof opts.createdAt === "number" &&
+        Number.isFinite(opts.createdAt) &&
+        opts.createdAt > 0
+          ? Math.min(opts.createdAt, now)
+          : now,
       updatedAt: now,
       accessCount: 0,
       lastAccessed: now,
@@ -4348,13 +4356,28 @@ export class MemOS {
     }
 
     // markdown or obsidian
-    const { mkdirSync, writeSync, openSync, closeSync } = await import("fs");
+    const { mkdirSync, writeSync, openSync, closeSync, existsSync } =
+      await import("fs");
     const { join } = await import("path");
     const outputDir = opts.output ?? "./memos-export";
     mkdirSync(outputDir, { recursive: true });
 
+    const usedFilenames = new Set<string>();
     for (const node of nodes) {
-      const filename = `${node.id}.md`;
+      // Ids become filenames: never let one carry a path separator. Two ids
+      // can sanitize to the same filename — suffix instead of overwriting.
+      // Existing files in the output dir count as used too: an export must
+      // never clobber an unrelated note from an earlier export.
+      const base = node.id.replace(/[^A-Za-z0-9._-]/g, "_");
+      let filename = `${base}.md`;
+      let suffix = 2;
+      while (
+        usedFilenames.has(filename) ||
+        existsSync(join(outputDir, filename))
+      ) {
+        filename = `${base}-${suffix++}.md`;
+      }
+      usedFilenames.add(filename);
       const filepath = join(outputDir, filename);
       const content = this.nodeToMarkdown(node, format);
       const fd = openSync(filepath, "w");
@@ -4728,9 +4751,27 @@ export class MemOS {
    * (`conversations.json`), Claude (export directory or file), or Slack
    * (export directory). The parser sniffs each entry, maps messages to
    * timestamped memories, dedupes by content hash, and every item is
-   * stored with `source: "external_data"` (lower trust by default) plus
-   * provenance tags (`imported`, `<source>`), so imported memories are
-   * rankable but never outrank first-party facts.
+   * stored with `source: "external_data"` at the low-trust `imported`
+   * provenance tier (pinned explicitly — a file cannot vouch for
+   * itself) plus provenance tags (`imported`, `<source>`), so imported
+   * memories are rankable but never outrank first-party facts, and the
+   * write gate screens them with its stricter low-trust rules. By
+   * default every item (including synthesized insights) is also held in
+   * quarantine (`review:pending`) until a human approves it; file-supplied
+   * tags never count toward `review.autoApproveTags`. `review: false`
+   * lets items into recall immediately, still at the `imported` tier.
+   * Imports never run event-update resolution: external data cannot
+   * reschedule or cancel existing events.
+   *
+   * Vendor fields map onto the node as: export tags/categories → tags,
+   * vendor metadata → `metadata.importMetadata` (nested so untrusted keys
+   * can never collide with MemOS-internal metadata), vendor id →
+   * `metadata.importId`, creation time → `validFrom`. A MemOS JSON
+   * export (`source: "memos"`) also restores node id, `createdAt`,
+   * type, validity window, namespace, pool, expiry deadline, and the
+   * `metadata.event` schedule; re-importing ids that already exist is a
+   * no-op (counted as skipped), already-expired memories are skipped,
+   * and ids that are not filename-safe are replaced with fresh ones.
    *
    * With `synthesize: true`, a post-import pass extracts structured
    * decisions / preferences / milestones from the imported text using
@@ -4755,6 +4796,12 @@ export class MemOS {
     maxItems?: number;
     /** Extra tags applied to every imported memory. */
     tags?: string[];
+    /**
+     * Hold every imported memory in quarantine (`review:pending`) until
+     * approved via the review queue. Default true; `false` admits items
+     * to recall immediately (still at the low-trust `imported` tier).
+     */
+    review?: boolean;
     /**
      * Post-import synthesis pass: rule-based extraction of decisions,
      * preferences, and milestones into structured memories. Default
@@ -4788,39 +4835,170 @@ export class MemOS {
     } else {
       let payload: unknown = opts.data;
       if (payload === undefined && opts.file) {
+        const { stat } = await import("node:fs/promises");
+        const { size } = await stat(opts.file);
+        if (size > MAX_IMPORT_FILE_BYTES) {
+          throw new Error(
+            `Export file ${opts.file} is ${Math.ceil(size / 1048576)} MiB; ` +
+              `the single-file limit is ${MAX_IMPORT_FILE_BYTES / 1048576} MiB. ` +
+              "Split it into smaller files (JSON Lines works) or import the export directory with `dir`.",
+          );
+        }
         payload = await readFile(opts.file, "utf8");
       }
       if (payload === undefined) {
         throw new Error("importExternal requires `file`, `data`, or `dir`.");
       }
+      let decodeSkipped = 0;
+      if (typeof payload === "string") {
+        const decoded = decodeExportText(payload);
+        if ("error" in decoded) {
+          throw new Error(
+            `${opts.file ?? "Import data"} is not valid JSON or JSON Lines: ${decoded.error}`,
+          );
+        }
+        payload = decoded.value;
+        decodeSkipped = decoded.skipped;
+      }
       parsed = parseExternalMemoryExport(payload, source, maxItems);
+      parsed.skipped += decodeSkipped;
     }
 
     const sampleIds: string[] = [];
     let imported = 0;
+    let rejected = 0;
+    const review = opts.review ?? true;
+    const autoApproveTags = new Set(this.config.review.autoApproveTags ?? []);
     const storedNodes: Array<{ id: string; content: string }> = [];
     if (!dryRun) {
+      // Re-imports must be idempotent even when the first pass remapped an
+      // unsafe id: match on metadata.importId as well as the node id.
+      // Scoped by namespace — importing the same export into a second
+      // namespace must not skip memories stored only in the first.
+      const knownImportIds = new Map<string, Set<string>>();
+      for (const node of this.graph.getAllNodes()) {
+        // A memos backup restore nests the original metadata under
+        // importMetadata, so a remapped copy carries BOTH ids: its own
+        // (generated) importId and the original export's. Index both or
+        // replaying the original export after a restore duplicates the
+        // memory. Vendor imports (mem0 etc.) also nest payload metadata
+        // there, so only trust the nested id on identity-restored copies —
+        // a vendor field named importId is not a memory id. (Restore
+        // copies are stamped below; in a mixed auto-detected file the
+        // shared importSource label can't be trusted.)
+        const nested =
+          node.metadata?.restoredIdentity === true &&
+          isRecord(node.metadata?.importMetadata)
+            ? node.metadata.importMetadata.importId
+            : undefined;
+        for (const importId of [node.metadata?.importId, nested]) {
+          if (typeof importId === "string") {
+            const set = knownImportIds.get(importId) ?? new Set<string>();
+            set.add(node.namespace ?? "default");
+            knownImportIds.set(importId, set);
+          }
+        }
+      }
       for (const item of parsed.items) {
+        const restore = item.restoreIdentity === true;
+        const targetNamespace =
+          opts.namespace ?? (restore ? item.namespace : undefined) ?? "default";
+        // Only filename-safe ids are reused: exports write `<id>.md`.
+        let restoreId =
+          restore && item.id && isSafeNodeId(item.id) ? item.id : undefined;
+        const existing = restoreId ? this.graph.getNode(restoreId) : undefined;
+        if (
+          // Namespace-scoped like the importId check below: restoring the
+          // same export into a second namespace must not skip everything.
+          (existing && (existing.namespace ?? "default") === targetNamespace) ||
+          (item.id &&
+            (knownImportIds.get(item.id)?.has(targetNamespace) ?? false))
+        ) {
+          rejected += 1; // Already present — re-import is idempotent.
+          continue;
+        }
+        // Ids are globally unique: when the id is taken by another
+        // namespace, fall back to a generated id (metadata.importId still
+        // records the original, keeping re-imports idempotent) instead of
+        // failing the store with a duplicate id.
+        if (existing) restoreId = undefined;
+        // Expiring memories keep their deadline; expired ones are dropped
+        // and counted as skipped (dry-run previews count them the same).
+        let ttl: number | undefined;
+        if (restore && item.expiresAt !== undefined) {
+          ttl = item.expiresAt - Math.floor(Date.now() / 1000);
+          if (ttl <= 0) {
+            rejected += 1;
+            continue;
+          }
+        }
+        // File-supplied tags never count toward review auto-approval; the
+        // full original list is kept in metadata.importTags.
+        const sourceTags = item.tags ?? [];
+        const fileTags = review
+          ? sourceTags.filter((tag) => !autoApproveTags.has(tag))
+          : sourceTags;
+        // Restored reminder schedule: event listings read metadata.event.
+        const rawEvent = restore ? item.metadata?.event : undefined;
+        const event =
+          rawEvent &&
+          typeof rawEvent === "object" &&
+          !Array.isArray(rawEvent) &&
+          typeof (rawEvent as Record<string, unknown>).at === "string"
+            ? rawEvent
+            : undefined;
+        const namespace =
+          opts.namespace ?? (restore ? item.namespace : undefined);
+        // MemOS round-trips restore the exported window verbatim (null =
+        // always valid); vendor exports map creation time → validFrom.
+        const validFrom = restore ? item.validFrom : item.createdAt;
         try {
           const stored = await this.store(item.content, {
             source: "external_data",
-            tags: ["imported", parsed.detected, ...(opts.tags ?? [])],
-            ...(opts.namespace ? { namespace: opts.namespace } : {}),
-            ...(item.createdAt ? { validFrom: item.createdAt } : {}),
+            provenance: "imported",
+            tags: [
+              ...new Set([
+                "imported",
+                parsed.detected,
+                ...fileTags,
+                ...(opts.tags ?? []),
+              ]),
+            ],
+            ...(namespace ? { namespace } : {}),
+            ...(validFrom ? { validFrom } : {}),
+            ...(review ? { review: true } : {}),
+            eventUpdate: false,
+            ...(restoreId ? { id: restoreId } : {}),
+            ...(ttl !== undefined ? { ttl } : {}),
+            ...(restore && item.pool ? { pool: item.pool as MemoryPool } : {}),
+            ...(restore && item.createdAt ? { createdAt: item.createdAt } : {}),
+            ...(restore && item.validTo !== undefined
+              ? { validTo: item.validTo }
+              : {}),
+            ...(restore && item.type ? { type: item.type as MemoryType } : {}),
             metadata: {
+              ...(event ? { event } : {}),
               importSource: parsed.detected,
+              ...(restore ? { restoredIdentity: true } : {}),
+              ...(item.id ? { importId: item.id } : {}),
+              ...(fileTags.length !== sourceTags.length
+                ? { importTags: sourceTags }
+                : {}),
+              ...(item.createdAt ? { importCreatedAt: item.createdAt } : {}),
               ...(item.author ? { importAuthor: item.author } : {}),
               ...(item.channel ? { importChannel: item.channel } : {}),
               ...(item.conversation
                 ? { importConversation: item.conversation }
                 : {}),
+              ...(item.metadata ? { importMetadata: item.metadata } : {}),
             },
           });
           imported += 1;
           storedNodes.push({ id: stored.node.id, content: item.content });
           if (sampleIds.length < 5) sampleIds.push(stored.node.id);
         } catch {
-          // Retain-filter or other soft failure — count as skipped.
+          // Retain-filter, duplicate id, or other soft failure.
+          rejected += 1;
         }
       }
     }
@@ -4830,8 +5008,21 @@ export class MemOS {
     // (or the parsed items in dry-run, without storing).
     const synthesized = { decisions: 0, preferences: 0, milestones: 0 };
     if (opts.synthesize) {
+      // Live synthesis reads only stored memories; the dry-run preview must
+      // exclude the ones a live pass would skip (expired restores).
+      const nowS = Math.floor(Date.now() / 1000);
+      const synthesisInput = dryRun
+        ? parsed.items.filter(
+            (item) =>
+              !(
+                item.restoreIdentity === true &&
+                item.expiresAt !== undefined &&
+                item.expiresAt <= nowS
+              ),
+          )
+        : storedNodes;
       const insights = synthesizeImportInsights(
-        (dryRun ? parsed.items : storedNodes).map((item, i) => ({
+        synthesisInput.map((item, i) => ({
           content: item.content,
           index: i,
         })),
@@ -4848,6 +5039,9 @@ export class MemOS {
           try {
             await this.store(insight.text, {
               source: "external_data",
+              provenance: "imported",
+              eventUpdate: false,
+              ...(review ? { review: true } : {}),
               type: insight.kind === "preference" ? "preference" : "fact",
               tags: [
                 "synthesized",
@@ -4870,11 +5064,21 @@ export class MemOS {
       }
     }
 
+    // Expired memories are skipped by a live restore; count them as skipped
+    // in dry-run previews too so both modes report the same numbers.
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const expiredCount = parsed.items.filter(
+      (item) =>
+        item.restoreIdentity === true &&
+        item.expiresAt !== undefined &&
+        item.expiresAt <= nowSeconds,
+    ).length;
+
     return {
       detected: parsed.detected,
       total: parsed.items.length,
       imported: dryRun ? 0 : imported,
-      skipped: parsed.skipped,
+      skipped: parsed.skipped + rejected + (dryRun ? expiredCount : 0),
       dryRun,
       durationMs: Date.now() - start,
       sampleIds,
@@ -5354,13 +5558,20 @@ export class MemOS {
       : await this.storage.getNode(id);
     if (!node) throw new Error(`Node not found: ${id}`);
     if (!node.quarantined) return node;
+    const metadata: Record<string, unknown> = {
+      ...node.metadata,
+      [QUARANTINE_RELEASED_METADATA_KEY]: true,
+      quarantineReleasedAt: Date.now(),
+    };
+    // Releasing IS the approval decision: a pending-review memory must leave
+    // the review queue, otherwise reviewReject could still delete it.
+    if (metadata.reviewStatus === "pending") {
+      metadata.reviewStatus = "approved";
+      metadata.reviewDecidedAt = Date.now();
+    }
     const updated = await this.updateNodeLogged(id, {
       quarantined: false,
-      metadata: {
-        ...node.metadata,
-        [QUARANTINE_RELEASED_METADATA_KEY]: true,
-        quarantineReleasedAt: Date.now(),
-      },
+      metadata,
     });
     if (!updated) throw new Error(`Node not found: ${id}`);
     this.graph.updateNode(updated);

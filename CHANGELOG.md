@@ -94,6 +94,63 @@ segments are now dropped, and `memfsAbsolutePath` refuses such paths.
   refuses while another process has the store open. It replaces the file
   without stale sidecars and keeps the previous store as
   `memos.db.pre-restore-<timestamp>`. `--json` prints a single document.
+### Added - Import bridges: mem0 / OpenMemory and MemOS round-trip
+
+- **`memos import-external --source mem0`** imports mem0 / OpenMemory
+  exports (`{ results: [...] }`, `{ memories: [...] }`, a bare array, or
+  JSON Lines). `text`/`memory`/`content` becomes the memory content,
+  `categories` become tags, `created_at` becomes `validFrom`, vendor
+  `metadata` is kept under `metadata.importMetadata`, and the vendor id
+  under `metadata.importId`. `--source auto` detects the shape.
+- **`--source memos`** re-imports `memos export --format json` output
+  losslessly: node ids, `createdAt`, content (verbatim), type, tags,
+  validity window, namespace, pool, expiry deadline, and the
+  `metadata.event` reminder schedule are restored. Re-importing ids that
+  already exist is a no-op (counted as skipped); already-expired memories
+  are skipped. Auto-detected.
+- Imports are **held for review by default**: every imported memory, and
+  every `--synthesize` insight, is quarantined (`review:pending`) until
+  approved (`memos quarantine release <id>`). `--no-review` on
+  `memos import-external` and `memos import` (API: `review: false`)
+  admits them to recall immediately.
+- `CreateMemoryInput.createdAt` (clamped to the write time) for
+  identity-preserving imports.
+
+### Changed - Imported data is explicitly low-trust
+
+Every imported memory is pinned to the `imported` provenance tier
+(`source: "external_data"`), so the write gate applies its stricter
+low-trust rules. Trust signals in a file (provenance tier, importance,
+quarantine state) are never carried over. Vendor metadata is nested under
+`metadata.importMetadata` and can no longer collide with MemOS-internal
+metadata keys. File-supplied tags never match `review.autoApproveTags`
+(the original list is kept in `metadata.importTags`). Imports never run
+event-update resolution, so external data cannot reschedule or cancel
+existing events. Restored node ids must be filename-safe (others get a
+fresh id), and `memos export --format markdown|obsidian` replaces path
+characters in ids when naming files.
+
+### Fixed - Import robustness
+
+- Files with a UTF-8 BOM (common for exports saved on Windows) parsed as
+  empty; the BOM is now stripped.
+- An unparseable export file reported "0 imported, 0 skipped" instead of
+  failing; it now errors with the parse reason. JSON Lines files are
+  accepted (including a single-record file and files whose first line is
+  malformed), with malformed lines counted as skipped. Per-message lines
+  (Claude Code session history, `{ role, content }`, `{ sender, text }`)
+  import user turns only.
+- Newer Claude exports that carry turns in `content` blocks with an empty
+  `text` field imported nothing; content blocks are now read.
+- Directory imports silently dropped JSON files over 10 MB (ChatGPT's
+  `conversations.json` often is). The limit is now 256 MiB, matching
+  single-file imports, and oversized files are counted as skipped.
+  Single files over the limit fail with an actionable error instead of an
+  opaque V8 string-length crash.
+- `--source` is validated; unknown values are rejected instead of being
+  stored as a tag.
+- Content-hash dedupe applies NFC normalization, so composed and
+  decomposed unicode spellings of the same text import once.
 
 ### Added - Harness connectivity: DeepSeek Harness and OpenCode 2.x
 

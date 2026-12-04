@@ -236,12 +236,32 @@ Restore the database from a backup file.
 ### `memos import-external`
 
 ```text
-memos import-external <file> [--source auto|chatgpt|claude|generic]
+memos import-external <file>
 ```
 
-[--dry-run] [--max-items <n>] [--namespace <ns>]
+[--source auto|chatgpt|claude|generic|mem0|memos]
+  [--dry-run] [--no-review] [--max-items <n>] [--namespace <ns>]
 
-Import a ChatGPT/Claude memory export file.
+Import a memory export file (JSON or JSON Lines, max 256 MiB).
+--source auto (default) sniffs the shape:
+
+- chatgpt: conversations.json (user turns)
+- claude: conversations.json (human turns; text or content blocks)
+- mem0: mem0 / OpenMemory export. text/memory -> content,
+  categories -> tags, created_at -> validFrom, metadata ->
+  metadata.importMetadata, id -> metadata.importId
+- memos: 'memos export --format json' output. Restores ids, createdAt,
+  type, tags, and validity window (lossless round-trip; ids that
+  already exist are skipped)
+- generic: strings or objects with content/text/memory fields
+
+External data is untrusted: every imported memory is stored at the
+low-trust 'imported' provenance tier, screened by the write gate, and
+held in quarantine until approved ('memos quarantine release <id>').
+--no-review admits imports to recall immediately. File tags never
+count toward review auto-approval, imports never reschedule or cancel
+existing events, and trust signals in the file (provenance,
+importance) are never carried over.
 
 ### `memos import`
 
@@ -249,9 +269,11 @@ Import a ChatGPT/Claude memory export file.
 memos import --from chatgpt|claude|slack (--file <path> | --dir <path>)
 ```
 
-[--synthesize] [--dry-run] [--max-items <n>] [--namespace <ns>]
+[--synthesize] [--dry-run] [--no-review] [--max-items <n>] [--namespace <ns>]
 
-Import a chat export. --dry-run previews without writing.
+Import a chat export. --dry-run previews without writing. Imports
+(and --synthesize insights) land at the low-trust 'imported' tier and
+are held for review; --no-review admits them to recall immediately.
 
 ### `memos learn`
 

@@ -33,6 +33,7 @@ import { parseScopeArg } from "./scope.js";
 import { MemorySkippedError } from "./memory.js";
 import { isProvenanceTier } from "./provenance.js";
 import { parseRevertCliArgs } from "./revert.js";
+import { FILE_IMPORT_SOURCES, isFileImportSource } from "./external-import.js";
 import { listReminders, splitRemindText } from "./event-memory.js";
 import { parseTemporal } from "./temporal.js";
 import { cipherKeyEnvName, loadProjectConfig } from "./project-config.js";
@@ -1032,12 +1033,14 @@ Commands:
   export                  Export memories to file
   backup                  Backup the database
   restore <path>          Restore from a backup
-  import-external <file>  Import a ChatGPT/Claude memory export
-                          (--source auto|chatgpt|claude|generic, --dry-run,
-                          --max-items <n>, --namespace <ns>)
+  import-external <file>  Import a ChatGPT/Claude/mem0/MemOS memory export
+                          (--source auto|chatgpt|claude|generic|mem0|memos,
+                          --dry-run, --no-review, --max-items <n>,
+                          --namespace <ns>); held for review by default
   import                  Import a chat export: --from chatgpt|claude|slack
                           (--file <path> | --dir <path>, --synthesize,
-                          --dry-run, --max-items <n>, --namespace <ns>)
+                          --dry-run, --no-review, --max-items <n>,
+                          --namespace <ns>); held for review by default
   learn "<lesson>"        Capture a procedural lesson — behavioral guidance,
                           not a fact (--context <ctx>, --tags a,b)
   lesson <id>             Record lesson outcome: --outcome success|failure
@@ -2462,15 +2465,18 @@ async function main(): Promise<void> {
         const file = args[1];
         if (!file) {
           console.error(
-            "Error: export file is required.\n  Usage: memos import-external <file> [--source auto|chatgpt|claude|generic] [--dry-run]",
+            "Error: export file is required.\n  Usage: memos import-external <file> [--source auto|chatgpt|claude|generic|mem0|memos] [--dry-run] [--no-review]",
           );
           process.exit(1);
         }
         const sourceIdx = args.indexOf("--source");
-        const importSource =
-          sourceIdx !== -1
-            ? (args[sourceIdx + 1] as "auto" | "chatgpt" | "claude" | "generic")
-            : "auto";
+        const importSource = sourceIdx !== -1 ? args[sourceIdx + 1] : "auto";
+        if (!isFileImportSource(importSource)) {
+          console.error(
+            `Error: invalid --source "${importSource ?? ""}". Use one of: ${FILE_IMPORT_SOURCES.join(", ")}.`,
+          );
+          process.exit(1);
+        }
         const maxItemsIdx = args.indexOf("--max-items");
         const maxItems =
           maxItemsIdx !== -1 ? parseInt(args[maxItemsIdx + 1], 10) : undefined;
@@ -2484,6 +2490,7 @@ async function main(): Promise<void> {
             : {}),
           ...(namespace ? { namespace } : {}),
           dryRun: args.includes("--dry-run"),
+          review: !args.includes("--no-review"),
         });
         if (jsonFlag) {
           console.log(JSON.stringify(result, null, 2));
@@ -2491,6 +2498,13 @@ async function main(): Promise<void> {
           console.log(
             `Import from ${result.detected} export ${result.dryRun ? "(dry run)" : "complete"}: ${result.imported} imported, ${result.skipped} skipped of ${result.total} item(s)`,
           );
+          if (result.imported > 0) {
+            console.log(
+              args.includes("--no-review")
+                ? "Imported memories are recallable now at the low-trust 'imported' tier (--no-review)."
+                : "Imported memories are held for review (quarantined): see `memos quarantine list`, approve with `memos quarantine release <id>`.",
+            );
+          }
         }
         break;
       }
@@ -2543,6 +2557,7 @@ async function main(): Promise<void> {
           ...(namespace ? { namespace } : {}),
           ...(importTags ? { tags: importTags } : {}),
           dryRun: args.includes("--dry-run"),
+          review: !args.includes("--no-review"),
           synthesize: args.includes("--synthesize"),
         });
         if (jsonFlag) {
