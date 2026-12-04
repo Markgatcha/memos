@@ -782,7 +782,8 @@ function parseMessageValue(
   const sender = String(record.sender ?? "");
   if (sender === "human" || sender === "user") {
     const text = typeof record.text === "string" ? record.text.trim() : "";
-    if (text.length >= MIN_CONTENT_LENGTH) return { content: text, ...timed, ...tag };
+    if (text.length >= MIN_CONTENT_LENGTH)
+      return { content: text, ...timed, ...tag };
     const blocks = messageText(record.content);
     if (blocks) return { content: blocks, ...timed, ...tag };
   }

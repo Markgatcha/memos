@@ -3701,21 +3701,20 @@ export class MemOS {
       const now = Date.now();
       const weight = importance.rankingWeight ?? DEFAULT_IMPORTANCE_RANK_WEIGHT;
       if (weight > 0) {
-        scored = scored
-          .map((r) => {
-            const factor = importanceRankFactor(
-              computeEffectiveImportance(r.node, now, importance),
-              weight,
-            );
-            if (factor === 1) return r;
-            return {
-              ...r,
-              score: r.score * factor,
-              scores: r.scores
-                ? { ...r.scores, hybrid: r.score * factor }
-                : r.scores,
-            };
-          });
+        scored = scored.map((r) => {
+          const factor = importanceRankFactor(
+            computeEffectiveImportance(r.node, now, importance),
+            weight,
+          );
+          if (factor === 1) return r;
+          return {
+            ...r,
+            score: r.score * factor,
+            scores: r.scores
+              ? { ...r.scores, hybrid: r.score * factor }
+              : r.scores,
+          };
+        });
         if (!preserveOrder) scored = scored.sort(compareScoredMemories);
         modulated = true;
       }
@@ -7280,7 +7279,9 @@ export class MemOS {
     const recoveredCandidateIds: string[] = [];
     if (dryRun) {
       for (const actionId of recoveredMerges) {
-        recoveredCandidateIds.push(...(await this.rollbackMerge(actionId, true)));
+        recoveredCandidateIds.push(
+          ...(await this.rollbackMerge(actionId, true)),
+        );
       }
     }
     const mergeResult =
@@ -7399,11 +7400,7 @@ export class MemOS {
         if (present.has(id)) continue;
         const node =
           (await this.storage.peekNode?.(id)) ?? this.graph.getNode(id);
-        if (
-          node &&
-          node.namespace === opts.namespace &&
-          !node.quarantined
-        ) {
+        if (node && node.namespace === opts.namespace && !node.quarantined) {
           // These ids come from a dry-run rollback: preview them as the
           // live pass would see them after recovery — validTo cleared.
           // A live run counts them within the 10k scan window; mirror that
