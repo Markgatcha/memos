@@ -7,6 +7,8 @@ on:
 jobs:
   publish:
     name: Publish @mem-os/sdk to npm
+    # desktop-v* releases ship only the GPUI app (see desktop-release.yml).
+    if: ${{ !startsWith(github.event.release.tag_name, 'desktop-v') }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read

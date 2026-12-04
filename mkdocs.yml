@@ -88,6 +88,7 @@ nav:
       - Security model: security-model.md
       - Tamper-evident log: tamper-log.md
       - Operations runbook: operations.md
+      - Releasing: releasing.md
       - Troubleshooting: troubleshooting.md
   - Benchmarks:
       - How we benchmark: benchmarking.md

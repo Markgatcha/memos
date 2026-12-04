@@ -1,0 +1,57 @@
+# Flatpak manifest for MemOS Desktop (apps/desktop-gpui).
+# Build and submission steps: packaging/flatpak/README.md.
+#
+# cargo-sources.json is generated from apps/desktop-gpui/Cargo.lock with
+# flatpak-cargo-generator; Flatpak builds run offline, so every crate must be
+# listed there. Regenerate it whenever Cargo.lock changes.
+id: io.github.markgatcha.memos
+runtime: org.freedesktop.Platform
+runtime-version: "24.08"
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: memos-desktop
+
+# Local-first: no --share=network. Opt-in crash uploads need network; users
+# who enable them can grant it with `flatpak override` (see README).
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  # The memory store: ~/.memos/memos.db (cli.rs default path).
+  - --filesystem=~/.memos:create
+  # Write mode: lets the app escape the sandbox with `flatpak-spawn --host`
+  # to start the MCP writer on the host (there is no npx/SDK CLI inside the
+  # sandbox). Read/search flows never use it.
+  - --talk-name=org.freedesktop.Flatpak
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/memos-desktop/cargo
+    CARGO_NET_OFFLINE: "true"
+
+modules:
+  - name: memos-desktop
+    buildsystem: simple
+    subdir: apps/desktop-gpui
+    build-commands:
+      - cargo --offline build --release --locked --bin memos-desktop
+      - install -Dm755 target/release/memos-desktop /app/bin/memos-desktop
+      - install -Dm644 ../../packaging/flatpak/io.github.markgatcha.memos.desktop
+        /app/share/applications/io.github.markgatcha.memos.desktop
+      - install -Dm644 ../../packaging/flatpak/io.github.markgatcha.memos.metainfo.xml
+        /app/share/metainfo/io.github.markgatcha.memos.metainfo.xml
+      # Flathub needs a PNG/SVG icon; the repo has only memos-icon.ico so far.
+      - if [ -f assets/memos-icon-256.png ]; then
+        install -Dm644 assets/memos-icon-256.png
+        /app/share/icons/hicolor/256x256/apps/io.github.markgatcha.memos.png;
+        else echo "warning - no assets/memos-icon-256.png, icon not installed"; fi
+    sources:
+      - type: git
+        url: https://github.com/Markgatcha/memos.git
+        tag: desktop-v0.1.0
+        # Flathub requires the commit pinned next to the tag:
+        # commit: <sha of desktop-v0.1.0>
+      - cargo-sources.json

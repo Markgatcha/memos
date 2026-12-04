@@ -2121,10 +2121,18 @@ pub fn detect_local_writer() -> Option<DetectedLocalWriter> {
 }
 
 /// Preferred writer command: local `memos` on PATH -> repo `dist/cli.js mcp` -> `npx -y @mem-os/sdk mcp`.
+/// Inside a Flatpak sandbox nothing on the host PATH is reachable, so the
+/// fallback escapes through the portal: `flatpak-spawn --host …` (requires
+/// the `--talk-name=org.freedesktop.Flatpak` finish-arg and a host `npx`).
 pub fn recommended_writer_command() -> String {
-    detect_local_writer()
+    let host_command = detect_local_writer()
         .map(|d| d.command)
-        .unwrap_or_else(|| DEFAULT_WRITER_COMMAND.to_string())
+        .unwrap_or_else(|| DEFAULT_WRITER_COMMAND.to_string());
+    if std::env::var_os("FLATPAK_ID").is_some() {
+        format!("flatpak-spawn --host {host_command}")
+    } else {
+        host_command
+    }
 }
 
 fn sanitize_single_line(raw: &str, max_chars: usize) -> String {
