@@ -131,6 +131,9 @@ mod tests {
     fn ignores_unrelated_files_but_sees_wal() {
         let (dir, db) = temp_store();
         let mut watcher = DbWatcher::watch(&db).expect("watcher should be created");
+        // FSEvents (macOS) coalesces and can deliver events for writes that
+        // predate the watch; drain startup noise before asserting silence.
+        while next_event_within(&mut watcher, Duration::from_millis(300)) {}
         std::fs::write(dir.join("unrelated.txt"), b"noise").unwrap();
         assert!(
             !next_event_within(&mut watcher, Duration::from_millis(500)),
