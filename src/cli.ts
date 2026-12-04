@@ -43,6 +43,20 @@ import type { ImageKind } from "./types.js";
 import type { StorageAdapter } from "./types.js";
 import type { ChildProcess } from "node:child_process";
 import type { SQLiteStorage } from "./storage/sqlite.js";
+import { defaultDbPath } from "./storage/sqlite.js";
+import {
+  doctorExitCode,
+  formatDoctorChecks,
+  formatDoctorFixes,
+  runDoctorChecks,
+  type DoctorReport,
+} from "./doctor.js";
+import {
+  buildSupportBundle,
+  readRecentErrors,
+  renderFieldInventory,
+  writeSupportBundle,
+} from "./support-bundle.js";
 import { getSdkVersion } from "./version.js";
 import { renderAuditMarkdown } from "./compliance.js";
 import {
@@ -52,7 +66,6 @@ import {
   formatErrorCard,
   formatErrorExplainer,
   listErrorExplainers,
-  readLatestCrashReport,
   writeCrashReport,
 } from "./errors.js";
 import {
@@ -1120,7 +1133,16 @@ async function main(): Promise<void> {
   // Memory-as-code: nearest .memos.json (walking up) supplies policy
   // defaults — scope, consolidation knobs, embedding routing, and the
   // NAME of the env var holding the encryption key.
-  const projectConfig = loadProjectConfig(process.cwd());
+  // doctor/support-bundle report a malformed .memos.json (MEMOS-E109)
+  // instead of dying on it like every other command.
+  let projectConfigError: string | null = null;
+  let projectConfig: ReturnType<typeof loadProjectConfig> = null;
+  try {
+    projectConfig = loadProjectConfig(process.cwd());
+  } catch (err) {
+    if (command !== "doctor" && command !== "support-bundle") throw err;
+    projectConfigError = err instanceof Error ? err.message : String(err);
+  }
   const projectScope =
     projectConfig?.scope &&
     (projectConfig.scope.user || projectConfig.scope.agent)
@@ -1337,8 +1359,18 @@ async function main(): Promise<void> {
   }
 
   // Beta auto-prompt: at most every 6h, cached, stderr only, never fatal.
-  // Skipped for the commands that manage updates themselves.
-  if (!["beta", "update", "completion", "mcp"].includes(command)) {
+  // Skipped for the commands that manage updates themselves, and for the
+  // diagnostics commands, which promise zero network calls.
+  if (
+    ![
+      "beta",
+      "update",
+      "completion",
+      "mcp",
+      "doctor",
+      "support-bundle",
+    ].includes(command)
+  ) {
     await maybeBetaUpdateNotice().catch(() => {});
   }
 
@@ -1377,6 +1409,127 @@ async function main(): Promise<void> {
       );
     }
     return;
+  }
+
+  // Error-code lookup is a pure data lookup — handle it before the store is
+  // opened, so `memos explain-error MEMOS-E101` against a missing store
+  // reports the explanation instead of creating one.
+  if (command === "explain-error") {
+    // Flags may legally come first; only a bare positional is a code.
+    const code = args[1] && !args[1].startsWith("--") ? args[1] : undefined;
+    if (!code) {
+      const explainers = listErrorExplainers();
+      if (jsonFlag) {
+        console.log(JSON.stringify(explainers, null, 2));
+        return;
+      }
+      console.log(`Known MemOS error codes (${explainers.length}):`);
+      for (const explainer of explainers) {
+        console.log(`  ${explainer.code.padEnd(30)} ${explainer.summary}`);
+      }
+      console.log("");
+      console.log(
+        "Run `memos explain-error <code>` for what probably went wrong, " +
+          "likely causes, and how to fix it.",
+      );
+      return;
+    }
+    const explainer = explainErrorCode(code);
+    if (!explainer) {
+      console.error(
+        `Unknown error code: ${code}` +
+          `\nKnown codes: ${listErrorExplainers()
+            .map((entry) => entry.code)
+            .join(", ")}`,
+      );
+      process.exit(1);
+    }
+    if (jsonFlag) {
+      console.log(JSON.stringify(explainer, null, 2));
+    } else {
+      console.log(formatErrorExplainer(explainer));
+    }
+    return;
+  }
+
+  // Local diagnostics run BEFORE the store is opened: `memos.init()` would
+  // create a missing store, and the doctor must report it instead. No
+  // network calls happen here.
+  let doctorReport: DoctorReport | null = null;
+  if (command === "doctor" || command === "support-bundle") {
+    if (command === "support-bundle") {
+      // Printed before anything is written; stderr under --json so stdout
+      // stays machine-readable.
+      const say = jsonFlag ? console.error : console.log;
+      say("memos support-bundle includes exactly these fields (nothing else):");
+      for (const line of renderFieldInventory()) say(line);
+      say("");
+    }
+    doctorReport = await runDoctorChecks({
+      dbPath: dbPath ?? defaultDbPath(),
+      ...(cipherKey ? { cipherKey } : {}),
+      env: process.env,
+      projectConfig,
+      projectConfigError,
+      fileConfig: loadFileConfig(),
+      cipherKeyEnv: cipherKeyEnvName(projectConfig),
+    });
+    if (command === "support-bundle") {
+      const outIdx = args.indexOf("--output");
+      const output =
+        outIdx !== -1 && args[outIdx + 1]
+          ? args[outIdx + 1]!
+          : `memos-support-bundle-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.md`;
+      const bundle = buildSupportBundle(doctorReport);
+      writeSupportBundle(bundle, output);
+      if (jsonFlag) {
+        console.log(JSON.stringify({ output, bundle }, null, 2));
+      } else {
+        console.log(`Wrote ${output}`);
+        console.log(
+          "Nothing was sent anywhere. Review the file, then attach it to your issue.",
+        );
+      }
+      return;
+    }
+    const storeUsable = !doctorReport.checks.some(
+      (c) => c.status === "fail" && (c.id === "store" || c.id === "integrity"),
+    );
+    if (!storeUsable) {
+      // Stop before opening the store: a missing one would be created and a
+      // corrupt or locked one should not be written to. Crash history is
+      // still useful here — reading it never touches the database. Reduced
+      // to code + catalogue summary + time + command: crash reports retain
+      // raw arguments, which can quote memory text.
+      const lastCrash = readRecentErrors(undefined, 1)[0] ?? null;
+      if (jsonFlag) {
+        console.log(
+          JSON.stringify(
+            {
+              checks: doctorReport.checks,
+              ...(lastCrash ? { lastCrash } : {}),
+            },
+            null,
+            2,
+          ),
+        );
+      } else {
+        console.log("memos doctor — local checks (no network)");
+        for (const line of formatDoctorChecks(doctorReport.checks))
+          console.log(line);
+        for (const line of formatDoctorFixes(doctorReport.checks))
+          console.log(line);
+        if (lastCrash) {
+          console.log(
+            `Last crash: [${lastCrash.code}] ${lastCrash.summary} ` +
+              `(${lastCrash.at ?? "unknown"})`,
+          );
+        }
+        console.log("Doctor: store checks failed; later checks skipped.");
+      }
+      process.exitCode = 1;
+      return;
+    }
   }
 
   // Embedding config via environment (same variables the Python server
@@ -3805,40 +3958,8 @@ async function main(): Promise<void> {
       }
 
       case "explain-error": {
-        // Flags may legally come first; only a bare positional is a code.
-        const code = args[1] && !args[1].startsWith("--") ? args[1] : undefined;
-        if (!code) {
-          const explainers = listErrorExplainers();
-          if (jsonFlag) {
-            console.log(JSON.stringify(explainers, null, 2));
-            break;
-          }
-          console.log(`Known MemOS error codes (${explainers.length}):`);
-          for (const explainer of explainers) {
-            console.log(`  ${explainer.code.padEnd(30)} ${explainer.summary}`);
-          }
-          console.log("");
-          console.log(
-            "Run `memos explain-error <code>` for what probably went wrong, " +
-              "likely causes, and how to fix it.",
-          );
-          break;
-        }
-        const explainer = explainErrorCode(code);
-        if (!explainer) {
-          console.error(
-            `Unknown error code: ${code}` +
-              `\nKnown codes: ${listErrorExplainers()
-                .map((entry) => entry.code)
-                .join(", ")}`,
-          );
-          process.exit(1);
-        }
-        if (jsonFlag) {
-          console.log(JSON.stringify(explainer, null, 2));
-        } else {
-          console.log(formatErrorExplainer(explainer));
-        }
+        // Handled before the store is opened (see the pre-init block above);
+        // reaching here means the argument shape was unexpected.
         break;
       }
 
@@ -3851,6 +3972,18 @@ async function main(): Promise<void> {
         // Symptom → Diagnose → Fix entries live in docs/troubleshooting.md.
         const PLAYBOOK =
           "https://github.com/Markgatcha/memos/blob/main/docs/troubleshooting.md";
+        // Opt-in: probing endpoints or a remote/downloading embedding
+        // provider is a network call. The default doctor makes none.
+        const networkProbes = args.includes("--network");
+
+        // 0. Local checks (computed before the store was opened).
+        const localChecks = doctorReport?.checks ?? [];
+        report.checks = localChecks;
+        if (!jsonOut) {
+          console.log("memos doctor — local checks (no network)");
+          for (const line of formatDoctorChecks(localChecks)) console.log(line);
+          console.log("");
+        }
 
         // 1. Store health.
         const diag = await memos.diagnostics();
@@ -3873,7 +4006,7 @@ async function main(): Promise<void> {
         //    semantic leg.
         if (diag.totalNodes > 0 && diag.nodesWithEmbeddings < diag.totalNodes) {
           problems.push(
-            `Only ${diag.nodesWithEmbeddings}/${diag.totalNodes} memories have embeddings.`,
+            `[MEMOS-E111] Only ${diag.nodesWithEmbeddings}/${diag.totalNodes} memories have embeddings.`,
           );
           suggestions.push(
             `Run \`memos reindex-embeddings\` to backfill missing vectors. ` +
@@ -3891,7 +4024,7 @@ async function main(): Promise<void> {
           report.embeddingModels = counts;
           if (counts.length > 1) {
             problems.push(
-              `Embeddings from ${counts.length} different models: ` +
+              `[MEMOS-E112] Embeddings from ${counts.length} different models: ` +
                 counts
                   .map(
                     (c: { model: string; count: number }) =>
@@ -3917,7 +4050,7 @@ async function main(): Promise<void> {
             );
             if (stale.length > 0) {
               problems.push(
-                `${stale.reduce((sum, c) => sum + c.count, 0)} stored vector(s) ` +
+                `[MEMOS-E112] ${stale.reduce((sum, c) => sum + c.count, 0)} stored vector(s) ` +
                   `use a different model than the active provider ` +
                   `(${activeEmbedding.resolvedModel}). Those vectors are ` +
                   "invisible to the semantic leg until reindexed.",
@@ -3971,7 +4104,13 @@ async function main(): Promise<void> {
         const embeddings = resolveCliEmbeddingsConfig(
           projectConfig?.embeddings,
         );
-        if (embeddings?.provider && embeddings.baseUrl) {
+        if (!networkProbes && embeddings?.provider && embeddings.baseUrl) {
+          if (!jsonOut) {
+            console.log(
+              "Embedding endpoint: configured, not probed (pass --network to probe it).",
+            );
+          }
+        } else if (embeddings?.provider && embeddings.baseUrl) {
           const started = Date.now();
           try {
             const probe = await fetch(
@@ -4004,21 +4143,36 @@ async function main(): Promise<void> {
           // runtime-info report after step 5 shows what actually loaded.
         }
 
-        // 5. Semantic probe — does a search actually come back?
-        const t0 = Date.now();
-        const probeResults = await memos.search({
-          query: "doctor connectivity probe",
-          limit: 1,
-        });
-        report.semanticProbe = {
-          ok: true,
-          ms: Date.now() - t0,
-          hits: probeResults.length,
-        };
-        if (!jsonOut) {
-          console.log(
-            `Semantic search probe: ok (${Date.now() - t0}ms, ${probeResults.length} candidate).`,
-          );
+        // 5. Semantic probe — does a search actually come back? Only the
+        //    bundled offline providers run without --network: any other
+        //    provider may call an API or download a model to embed the query.
+        const offlineProvider =
+          !embeddings?.provider ||
+          embeddings.provider === "model2vec" ||
+          embeddings.provider === "local-hash";
+        if (networkProbes || offlineProvider) {
+          const t0 = Date.now();
+          const probeResults = await memos.search({
+            query: "doctor connectivity probe",
+            limit: 1,
+          });
+          report.semanticProbe = {
+            ok: true,
+            ms: Date.now() - t0,
+            hits: probeResults.length,
+          };
+          if (!jsonOut) {
+            console.log(
+              `Semantic search probe: ok (${Date.now() - t0}ms, ${probeResults.length} candidate).`,
+            );
+          }
+        } else {
+          report.semanticProbe = { ok: null, skipped: "needs --network" };
+          if (!jsonOut) {
+            console.log(
+              "Semantic search probe: skipped — the configured provider may use the network (pass --network).",
+            );
+          }
         }
 
         // 5b. Provider runtime + loud health. The semantic probe above forced
@@ -4048,7 +4202,13 @@ async function main(): Promise<void> {
 
         // 6. Rerank endpoint probe (when configured).
         const rerankUrl = process.env.MEMOS_RERANK_URL;
-        if (rerankUrl) {
+        if (rerankUrl && !networkProbes) {
+          if (!jsonOut) {
+            console.log(
+              "Rerank endpoint: configured, not probed (pass --network to probe it).",
+            );
+          }
+        } else if (rerankUrl) {
           try {
             const started = Date.now();
             await fetch(`${rerankUrl.replace(/\/+$/, "")}/health`, {
@@ -4073,17 +4233,18 @@ async function main(): Promise<void> {
           }
         }
 
-        const lastCrash = readLatestCrashReport();
+        // Same sanitized shape as the store-failure branch: crash reports
+        // retain raw arguments, which can quote memory text, so output is
+        // reduced to code + catalogue summary + time + command.
+        const lastCrash = readRecentErrors(undefined, 1)[0] ?? null;
         if (lastCrash) {
           report.lastCrash = lastCrash;
-          const crashCode = String(lastCrash.code ?? "");
-          const explainer = crashCode ? explainErrorCode(crashCode) : null;
+          const explainer = explainErrorCode(lastCrash.code);
           if (explainer) report.lastCrashExplainer = explainer;
           if (!jsonOut) {
             console.log(
-              `Last crash report: [${String(lastCrash.code ?? "?")}] ` +
-                `${String(lastCrash.message ?? "").slice(0, 160)} ` +
-                `(${String(lastCrash.at ?? "unknown")})`,
+              `Last crash: [${lastCrash.code}] ${lastCrash.summary} ` +
+                `(${lastCrash.at ?? "unknown"})`,
             );
             if (explainer) {
               console.log(
@@ -4098,18 +4259,26 @@ async function main(): Promise<void> {
 
         report.problems = problems;
         report.suggestions = suggestions;
+        const failed = localChecks.filter((c) => c.status === "fail").length;
+        const warned =
+          localChecks.filter((c) => c.status === "warn").length +
+          problems.length;
+        report.summary = { fail: failed, warn: warned };
         if (jsonOut) {
           console.log(JSON.stringify(report, null, 2));
         } else {
-          if (problems.length === 0) {
+          if (failed === 0 && warned === 0) {
             console.log("Doctor: no problems found.");
           } else {
-            console.log(`Doctor: ${problems.length} problem(s):`);
+            console.log(`Doctor: ${failed} fail, ${warned} warn.`);
             for (const problem of problems) console.log(`  - ${problem}`);
+            for (const line of formatDoctorFixes(localChecks))
+              console.log(line);
             for (const suggestion of suggestions)
               console.log(`  → ${suggestion}`);
           }
         }
+        process.exitCode = doctorExitCode(localChecks);
         break;
       }
 

@@ -13,6 +13,7 @@ page states what is protected by default and what the operator must do.
 | HTTP auth | `MEMOS_API_KEY` bearer token, when set |
 | Public HTTP routes | `/health`, `/docs`, `/redoc`, `/openapi.json` |
 | Telemetry | None |
+| Diagnostics | Local only; `memos support-bundle` writes an allowlisted file you choose to share ([privacy](privacy.md)) |
 | Encryption | Off unless `MEMOS_KEY` / `cipherKey` is set |
 
 The stdio server never opens a listener. The HTTP server is opt-in.

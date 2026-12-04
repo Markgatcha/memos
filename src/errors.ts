@@ -12,6 +12,156 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { redactSecrets } from "./redact.js";
 
+/** Doctor diagnostic codes (MEMOS-E101…E112). */
+export type DiagnosticCode =
+  | "MEMOS-E101"
+  | "MEMOS-E102"
+  | "MEMOS-E103"
+  | "MEMOS-E104"
+  | "MEMOS-E105"
+  | "MEMOS-E106"
+  | "MEMOS-E107"
+  | "MEMOS-E108"
+  | "MEMOS-E109"
+  | "MEMOS-E110"
+  | "MEMOS-E111"
+  | "MEMOS-E112";
+
+export interface DiagnosticCodeInfo {
+  title: string;
+  /** What this means and when it happens. */
+  explanation: string;
+  /** Most likely causes first. */
+  likelyCauses: string[];
+  fix: string;
+}
+
+/** Catalogue of doctor codes; docs/troubleshooting.md has one section per code. */
+export const DIAGNOSTIC_CODES: Readonly<
+  Record<DiagnosticCode, DiagnosticCodeInfo>
+> = {
+  "MEMOS-E101": {
+    title: "Memory store not found",
+    explanation: "No store file exists at the configured path, so there is nothing to inspect. Doctor reports this before opening anything, because opening would create an empty store.",
+    likelyCauses: [
+      "--db or config points at a path that was never initialised",
+      "The store lives in a different directory than expected",
+      "The store was deleted or moved",
+    ],
+    fix: "Check --db, ~/.memos/config.json, and .memos.json point at the right file, or run `memos init` to create a store.",
+  },
+  "MEMOS-E102": {
+    title: "Memory store cannot be opened",
+    explanation: "The store file exists but SQLite cannot open it. Doctor stops here rather than risking writes to a file it cannot read.",
+    likelyCauses: [
+      "File permissions deny read access",
+      "Another tool holds an exclusive lock",
+      "The file is not a SQLite database",
+    ],
+    fix: "Check file permissions and that the path is a MemOS SQLite database. Close other tools holding an exclusive lock.",
+  },
+  "MEMOS-E103": {
+    title: "Encrypted store: key missing or rejected",
+    explanation: "The store is encrypted and the supplied key was missing or rejected, or a key was supplied for a plaintext store.",
+    likelyCauses: [
+      "MEMOS_KEY or --key not set for an encrypted store",
+      "Wrong key or wrong cipherKeyEnv variable name",
+      "A key set for a store that is not encrypted",
+    ],
+    fix: "Provide the key with --key, MEMOS_KEY, or the variable named by .memos.json privacy.cipherKeyEnv. If the store is not encrypted, unset the key.",
+  },
+  "MEMOS-E104": {
+    title: "SQLite integrity check failed",
+    explanation: "PRAGMA integrity_check reported corruption. Continuing to write risks compounding the damage.",
+    likelyCauses: [
+      "A copy of a live WAL database missing recent commits",
+      "Unclean shutdown mid-write on a failing disk",
+      "Manual editing of the database file",
+    ],
+    fix: "Stop every MemOS process, copy the store aside, then `memos restore <backup>`. Do not keep writing to a corrupt file.",
+  },
+  "MEMOS-E105": {
+    title: "Store schema is behind this version",
+    explanation: "The store's schema version predates this MemOS version. Migrations are additive and run on open, so most store-opening commands (e.g. `memos stats`) upgrade it. Diagnostics commands like `memos doctor` inspect the schema without migrating.",
+    likelyCauses: [
+      "Store created by an older MemOS release",
+      "Downgrade then upgrade left the schema mid-way",
+    ],
+    fix: "Back up the store, then run any memos command once (e.g. `memos stats`); migrations are additive and run on open.",
+  },
+  "MEMOS-E106": {
+    title: "Write-ahead log is unusually large",
+    explanation: "The write-ahead log has grown far beyond normal because checkpoints are not completing.",
+    likelyCauses: [
+      "A long-lived reader pinning an old snapshot",
+      "An MCP server or dashboard holding the store open for days",
+    ],
+    fix: "A long-lived reader is blocking checkpoints. Restart MCP servers and dashboards that hold the store open.",
+  },
+  "MEMOS-E107": {
+    title: "Low free disk space",
+    explanation: "The volume holding the store is nearly full. SQLite needs headroom for the WAL, backups, and migrations.",
+    likelyCauses: [
+      "Volume above ~95% full",
+      "Large WAL plus backups accumulating in the store directory",
+    ],
+    fix: "Free space on the store's volume. SQLite needs headroom for the WAL, backups, and migrations.",
+  },
+  "MEMOS-E108": {
+    title: "Unknown MEMOS_* environment variable",
+    explanation: "An environment variable starting with MEMOS_ is set but matches no documented variable. MemOS ignores it silently.",
+    likelyCauses: [
+      "Typo in the variable name",
+      "A variable renamed or removed in a newer release",
+    ],
+    fix: "Check the name for typos. MemOS ignores variables it does not recognise.",
+  },
+  "MEMOS-E109": {
+    title: "Invalid MemOS config file",
+    explanation: "A MemOS config file exists but is not valid JSON, or contains keys MemOS does not use.",
+    likelyCauses: [
+      ".memos.json or ~/.memos/config.json malformed",
+      "Hand-edited config with a trailing comma or wrong quoting",
+    ],
+    fix: "Fix .memos.json or ~/.memos/config.json: each must be a JSON object using only documented keys.",
+  },
+  "MEMOS-E110": {
+    title: "MCP handshake failed",
+    explanation: "The in-process MCP handshake (tools/list) failed, so MCP clients would not be able to use this install.",
+    likelyCauses: [
+      "MCP server dependencies not installed or broken",
+      "A partial global install missing @modelcontextprotocol packages",
+    ],
+    fix: "Reinstall (`npm i -g @mem-os/sdk`) so the MCP server dependencies resolve, then retry `memos doctor`.",
+  },
+  "MEMOS-E111": {
+    title: "Memories missing embeddings",
+    explanation: "Some memories have no embedding vectors, so hybrid search cannot rank them semantically.",
+    likelyCauses: [
+      "Memories stored before embeddings were enabled",
+      "A failed or interrupted reindex",
+    ],
+    fix: "Run `memos reindex-embeddings` to backfill vectors.",
+  },
+  "MEMOS-E112": {
+    title: "Embeddings from mixed or stale models",
+    explanation: "Stored vectors come from more than one embedding model or a stale one, so distances are not comparable.",
+    likelyCauses: [
+      "The embedding model changed without reindexing",
+      "Vectors written across different provider configurations",
+    ],
+    fix: "Run `memos reindex-embeddings --purge-stale` after changing the embedding model.",
+  },
+};
+
+const TROUBLESHOOTING_URL =
+  "https://github.com/Markgatcha/memos/blob/main/docs/troubleshooting.md";
+
+/** Link to the troubleshooting docs section for a doctor diagnostic code. */
+export function diagnosticDocsUrl(code: DiagnosticCode): string {
+  return `${TROUBLESHOOTING_URL}#${code.toLowerCase()}`;
+}
+
 export type MemOSErrorCode =
   | "MEMOS_DB_OPEN"
   | "MEMOS_DB_LOCKED"
@@ -325,19 +475,39 @@ const EXPLANATIONS: Record<
 /** Look up an explainer by code; tolerant of case, dashes, and a missing prefix. */
 export function explainErrorCode(code: string): MemOSErrorExplainer | null {
   const normalized = normalizeErrorCode(code);
-  if (!normalized) return null;
-  const entry = EXPLANATIONS[normalized];
+  if (normalized) {
+    const entry = EXPLANATIONS[normalized];
+    return {
+      code: normalized,
+      ...entry,
+      hint: HINTS[normalized],
+      docsUrl: DOCS_URL,
+    };
+  }
+  // Doctor diagnostic codes (MEMOS-E1xx) are catalogued in doctor.ts;
+  // resolve them here too so `memos explain-error MEMOS-E104` works.
+  const dashSpelling = code
+    .trim()
+    .toUpperCase()
+    .replace(/[\s_]+/g, "-");
+  const withPrefix = dashSpelling.startsWith("MEMOS-")
+    ? dashSpelling
+    : `MEMOS-${dashSpelling}`;
+  const diag = DIAGNOSTIC_CODES[withPrefix as DiagnosticCode];
+  if (!diag) return null;
   return {
-    code: normalized,
-    ...entry,
-    hint: HINTS[normalized],
-    docsUrl: DOCS_URL,
+    code: withPrefix as MemOSErrorCode,
+    summary: diag.title,
+    explanation: diag.explanation,
+    likelyCauses: diag.likelyCauses,
+    hint: diag.fix,
+    docsUrl: diagnosticDocsUrl(withPrefix as DiagnosticCode),
   };
 }
 
 /** Every known error code with its explainer, in stable declaration order. */
 export function listErrorExplainers(): MemOSErrorExplainer[] {
-  return (Object.keys(EXPLANATIONS) as MemOSErrorCode[]).map(
+  const core = (Object.keys(EXPLANATIONS) as MemOSErrorCode[]).map(
     (code) =>
       ({
         code,
@@ -346,6 +516,17 @@ export function listErrorExplainers(): MemOSErrorExplainer[] {
         docsUrl: DOCS_URL,
       }) as MemOSErrorExplainer,
   );
+  const doctor = (Object.keys(DIAGNOSTIC_CODES) as DiagnosticCode[]).map(
+    (code) => ({
+      code: code as MemOSErrorCode,
+      summary: DIAGNOSTIC_CODES[code].title,
+      explanation: DIAGNOSTIC_CODES[code].explanation,
+      likelyCauses: DIAGNOSTIC_CODES[code].likelyCauses,
+      hint: DIAGNOSTIC_CODES[code].fix,
+      docsUrl: diagnosticDocsUrl(code),
+    }),
+  );
+  return [...core, ...doctor];
 }
 
 /** Normalize user-supplied code spellings to a MemOSErrorCode, or null. */
