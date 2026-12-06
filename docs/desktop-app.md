@@ -113,12 +113,30 @@ Useful flags:
 | `--self-test` | Exercise onboarding, DB resolution, harness detection, and core views without input. |
 | `MEMOS_DESKTOP_HOME` | Override the settings/log directory for isolated runs. |
 
+## Recall X-Ray & Bitemporal Time-Travel Lab
+
+Press `R` (or open **Recall X-Ray & Time-Travel** from the Command Palette or
+**View** menu) to simulate local hybrid recall against SQLite without touching
+the database or network:
+
+- **4-signal attribution bar:** Lexical (FTS5), Importance, Trust, and
+  Ebbinghaus Recency + read reinforcement, plus normalized Shannon focus/entropy.
+- **Bitemporal "As-Of" time-travel:** Scrub backward (`Now`, `24h`, `7d`, `30d`,
+  `90d`) using `created_at` / `valid_from` / `valid_to` with live `+gained`,
+  `-lost/superseded`, and `~re-ranked` diffs.
+- **Counterfactual What-If & Redundancy Detection:** Mute any memory
+  non-destructively to watch cut memories promote into the token budget, or flag
+  and one-click mute near-duplicate memories wasting context tokens.
+- **Context budget & U-shape export:** Interactive `1k`–`16k` token gauge,
+  U-shape attention ordering, and one-click **Copy Prompt** / **Copy Markdown**.
+- **CLI parity:** `memos recall-lab [query] [--as-of 7d] [--budget 2000] [--exclude id1,id2] [--json]`.
+
 ## Keyboard
 
-`Ctrl/Cmd+K` opens the command palette. `Ctrl/Cmd+F` focuses search,
-`Ctrl/Cmd+1` and `Ctrl/Cmd+2` switch list/graph, `j`/`k` and arrows move the
-selection, `Enter` opens the detail pane, `Home`/`End` jump, and `?` opens the
-shortcut sheet.
+`Ctrl/Cmd+K` opens the command palette, `R` opens Recall X-Ray & Time-Travel,
+`Ctrl/Cmd+F` focuses search, `Ctrl/Cmd+1` and `Ctrl/Cmd+2` switch list/graph,
+`j`/`k` and arrows move the selection, `Enter` opens the detail pane,
+`Home`/`End` jump, and `?` opens the shortcut sheet.
 
 ## Performance
 
@@ -142,17 +160,10 @@ OS/arch, error kind, and a random install id.
 
 ## Related docs
 
-- [0.1.0 feature inventory](desktop-feature-inventory-0.1.0.md) — every new
-  surface, its demo status, and the blockers to fix before recording.
-- [0.1.0 launch video kit](desktop-video-kit-0.1.0.md) — 90-second script,
-  30-second cut, shot list, demo dataset spec, and release checklist.
-- [Desktop UI research (2026-11-17)](desktop-ui-research-2026-11-17.md) — Cap
-  teardown, premium desktop benchmarks, token proposals, and the first
-  three-hour visual pass.
-- [Desktop v0.1 release blockers](desktop-v0.1-release-blockers.md) — the
-  consolidated P0/P1 list from the four 2026-11-18 reviews.
-- [Desktop improvement backlog](desktop-improvement-backlog-2026.md) — 38
-  researched ways to extend the app.
+- [Desktop performance benchmarks](desktop-perf.md) — startup, search, graph,
+  and memory footprint measurements.
+- [Releasing MemOS Desktop](releasing.md) — Windows `.msi`, macOS `.dmg`,
+  Linux `.deb`/`.rpm`/Flatpak packaging and code-signing hooks.
 - [Memory Explorer MCP App](mcp-apps-explorer.md) — the in-chat graph explorer.
 - [Retrieval flight recorder](retrieval-debugging.md) — explain and replay
   retrieval decisions.

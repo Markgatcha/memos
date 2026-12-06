@@ -241,7 +241,7 @@ Caveats, stated up front: one slice (2 of 10 conversations), one
 embedder, no reranker on either side (same-protocol forbids it),
 n=11 for open_domain means that row is noise. The full matrix —
 full 10 conversations, the EmbeddingGemma-300M stack, and the
-reranker ablation — is Kaggle Phase A work (see `KAGGLE_PHASE_A.md`).
+reranker ablation — is tracked as a separate GPU benchmark run.
 Artifact: `~/bv-memos-mem0.json` (gitignored results are not committed).
 
 ### Reproduce
@@ -290,7 +290,6 @@ multimodal, released 2026-10-06) is modular — 270M text/code, 440M
 +vision, 570M +audio, 740M all — and needs either Ollama ≥ 0.40.3
 (`ollama pull embeddinggemma-2:270m`) or a llama.cpp build newer than
 b11433 (arch `gemma-embedding2`; the v0.6.0 release predates it).
-See `docs/KAGGLE_PHASE_A.md` Step 3 for the exact serve commands.
 
 ### Precision knob matrix (EmbeddingGemma-300M-Q8, same protocol as above)
 

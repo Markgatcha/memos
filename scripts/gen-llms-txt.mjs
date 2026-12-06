@@ -119,7 +119,7 @@ lines.push(
   "",
   "- [Benchmark methodology](https://github.com/Markgatcha/memos/blob/main/benchmarks/README.md): retrieval-only results and metric definitions",
   "- [Benchmark results, plain English](https://github.com/Markgatcha/memos/blob/main/docs/benchmark-results.md): the three numbers that matter and what they do not say",
-  "- [Next improvements](https://github.com/Markgatcha/memos/blob/main/ROADMAP-NEXT.md): audited backlog with evidence",
+  "- [Roadmap](https://github.com/Markgatcha/memos/blob/main/ROADMAP.md): public milestone plan",
   "- [Examples](https://github.com/Markgatcha/memos/tree/main/examples): runnable TypeScript usage",
   "",
   "## Optional",
