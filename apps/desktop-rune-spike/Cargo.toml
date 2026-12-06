@@ -1,0 +1,44 @@
+# Throwaway spike: port the GPUI crash-report window to Rune (github.com/anomalyco/rune).
+# Standalone workspace so the GPUI crate (../desktop-gpui) and its Cargo.lock stay untouched.
+# See docs/rune-experiment.md at the repo root for the findings.
+[package]
+name = "memos-desktop-rune-spike"
+version = "0.0.0"
+edition = "2024"
+description = "Spike: MemOS crash-report window rendered with Rune instead of GPUI"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "crash-dialog-rune"
+path = "src/main.rs"
+
+[dependencies]
+# Rune is pre-release and git-only: pin one `dev` rev and use the same rev for every patch below.
+rune = { git = "https://github.com/anomalyco/rune", rev = "596e51e77b307843c018a15f138140d7d60b0740" }
+# The framework-neutral core of the GPUI app (settings, db paths) without GPUI: no default features.
+memos-desktop = { path = "../desktop-gpui", default-features = false }
+directories = "6.0"
+
+# Cargo does not inherit [patch] from a dependency; Rune requires every app to repeat these.
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "596e51e77b307843c018a15f138140d7d60b0740" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "596e51e77b307843c018a15f138140d7d60b0740" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "596e51e77b307843c018a15f138140d7d60b0740" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "596e51e77b307843c018a15f138140d7d60b0740" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "596e51e77b307843c018a15f138140d7d60b0740" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "596e51e77b307843c018a15f138140d7d60b0740" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "596e51e77b307843c018a15f138140d7d60b0740" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "596e51e77b307843c018a15f138140d7d60b0740" }
+
+[profile.dev]
+debug = 0
+incremental = false
+
+# Same as desktop-gpui, so release binary sizes compare.
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1
