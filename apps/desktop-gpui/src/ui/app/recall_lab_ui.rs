@@ -39,6 +39,7 @@ pub(super) struct RecallLabState {
     pub time_preset: TimeTravelPreset,
     pub budget: RecallBudget,
     pub u_shape: bool,
+    pub muted_ids: Vec<String>,
     pub loading: bool,
     pub simulation: Option<RecallSimulation>,
     pub error: Option<String>,
@@ -136,6 +137,45 @@ impl MemOSApp {
         self.run_recall_simulation(cx);
     }
 
+    fn mute_recall_hit(&mut self, id: String, cx: &mut Context<Self>) {
+        if !self.recall_lab.muted_ids.contains(&id) {
+            self.recall_lab.muted_ids.push(id);
+            self.run_recall_simulation(cx);
+        }
+    }
+
+    fn unmute_recall_hit(&mut self, id: &str, cx: &mut Context<Self>) {
+        let before = self.recall_lab.muted_ids.len();
+        self.recall_lab.muted_ids.retain(|x| x != id);
+        if self.recall_lab.muted_ids.len() != before {
+            self.run_recall_simulation(cx);
+        }
+    }
+
+    fn mute_redundant_recall_hits(&mut self, cx: &mut Context<Self>) {
+        let Some(sim) = self.recall_lab.simulation.as_ref() else {
+            return;
+        };
+        let ids = sim.redundant_hit_ids();
+        let mut changed = false;
+        for id in ids {
+            if !self.recall_lab.muted_ids.contains(&id) {
+                self.recall_lab.muted_ids.push(id);
+                changed = true;
+            }
+        }
+        if changed {
+            self.run_recall_simulation(cx);
+        }
+    }
+
+    fn clear_recall_mutes(&mut self, cx: &mut Context<Self>) {
+        if !self.recall_lab.muted_ids.is_empty() {
+            self.recall_lab.muted_ids.clear();
+            self.run_recall_simulation(cx);
+        }
+    }
+
     fn copy_recall_prompt(&mut self, format: RecallExportFormat, cx: &mut Context<Self>) {
         let Some(sim) = self.recall_lab.simulation.as_ref() else {
             return;
@@ -187,6 +227,7 @@ impl MemOSApp {
             budget_tokens: self.recall_lab.budget.max_tokens(),
             u_shape_ordered: self.recall_lab.u_shape,
             include_quarantined: false,
+            excluded_ids: self.recall_lab.muted_ids.clone(),
         };
 
         let db_path = self.resolved_db.path.clone();
@@ -387,6 +428,16 @@ impl MemOSApp {
                 shell = shell.child(render_time_travel_banner(
                     sim,
                     self.recall_lab.time_preset,
+                    entity.clone(),
+                    &theme,
+                ));
+            }
+
+            // Counterfactual What-If & In-Context Redundancy banner.
+            if sim.redundant_count > 0 || !self.recall_lab.muted_ids.is_empty() {
+                shell = shell.child(render_what_if_and_redundancy_bar(
+                    sim,
+                    &self.recall_lab.muted_ids,
                     entity.clone(),
                     &theme,
                 ));
@@ -764,9 +815,23 @@ fn render_recall_hit_row(
         }
         TimeDiffBadge::Unchanged => {}
     }
+    if hit.promoted_by_what_if {
+        badges = badges.child(pill("↑ PROMOTED", theme.accent_soft, theme.accent));
+    }
+    if let Some(pct) = hit.redundant_overlap_pct {
+        badges = badges.child(pill(
+            &format!("≈ DUP {pct}%"),
+            theme.danger_soft,
+            theme.danger,
+        ));
+    }
     if hit.has_contradiction {
         badges = badges.child(pill("CONFLICT", theme.danger_soft, theme.danger));
     }
+
+    let mute_entity = entity.clone();
+    let mute_id = hit.id.clone();
+    let mute_btn_id = SharedString::from(format!("recall-mute-{}", hit.id));
 
     div()
         .id(row_id)
@@ -855,6 +920,31 @@ fn render_recall_hit_row(
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text_primary)
                                 .child(format!("{total_pct}%")),
+                        )
+                        .child(
+                            div()
+                                .id(mute_btn_id)
+                                .px(px(6.))
+                                .py(px(1.))
+                                .rounded(px(4.))
+                                .bg(theme.bg_sunken)
+                                .border_1()
+                                .border_color(theme.border_subtle)
+                                .text_size(px(kit::text::XS))
+                                .text_color(theme.text_muted)
+                                .cursor_pointer()
+                                .hover(|s| {
+                                    s.bg(theme.danger_soft)
+                                        .border_color(theme.danger)
+                                        .text_color(theme.danger)
+                                })
+                                .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    mute_entity.update(cx, |app, cx| {
+                                        app.mute_recall_hit(mute_id.clone(), cx);
+                                    });
+                                })
+                                .child("Mute"),
                         ),
                 ),
         )
@@ -972,6 +1062,152 @@ fn render_signal_legend(theme: &ThemePalette) -> AnyElement {
         .child(item("Trust", col_tru))
         .child(item("Recency + Reads", col_rec))
         .into_any_element()
+}
+
+fn render_what_if_and_redundancy_bar(
+    sim: &RecallSimulation,
+    muted_ids: &[String],
+    entity: Entity<MemOSApp>,
+    theme: &ThemePalette,
+) -> AnyElement {
+    let mono = resolved_mono_font_family();
+    let mut bar = div()
+        .p(px(9.))
+        .rounded(px(8.))
+        .bg(theme.bg_elevated)
+        .border_1()
+        .border_color(if sim.redundant_count > 0 {
+            theme.danger
+        } else {
+            theme.accent
+        })
+        .flex()
+        .flex_col()
+        .gap(px(6.));
+
+    if sim.redundant_count > 0 {
+        let mute_dups_entity = entity.clone();
+        let noun = if sim.redundant_count == 1 {
+            "near-duplicate"
+        } else {
+            "near-duplicates"
+        };
+        bar = bar.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .text_size(px(kit::text::XS))
+                        .text_color(theme.danger)
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(format!(
+                            "Context waste: {} {noun} in budget (~{} tokens)",
+                            sim.redundant_count, sim.redundant_wasted_tokens
+                        )),
+                )
+                .child(
+                    div()
+                        .id("recall-mute-dups")
+                        .px(px(8.))
+                        .py(px(3.))
+                        .rounded(px(5.))
+                        .bg(theme.danger_soft)
+                        .border_1()
+                        .border_color(theme.danger)
+                        .text_size(px(kit::text::XS))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme.danger)
+                        .cursor_pointer()
+                        .hover(|s| s.opacity(0.85))
+                        .on_click(move |_, _, cx| {
+                            mute_dups_entity.update(cx, |app, cx| {
+                                app.mute_redundant_recall_hits(cx);
+                            });
+                        })
+                        .child("Mute duplicates"),
+                ),
+        );
+    }
+
+    if !muted_ids.is_empty() {
+        let reset_entity = entity.clone();
+        let mut chips = div().flex().flex_wrap().items_center().gap(px(5.));
+        for muted in &sim.muted_hits {
+            let unmute_entity = entity.clone();
+            let id_clone = muted.id.clone();
+            let chip_id = SharedString::from(format!("recall-unmute-{}", muted.id));
+            chips = chips.child(
+                div()
+                    .id(chip_id)
+                    .px(px(6.))
+                    .py(px(2.))
+                    .rounded(px(4.))
+                    .bg(theme.bg_panel)
+                    .border_1()
+                    .border_color(theme.border_subtle)
+                    .text_size(px(kit::text::XS))
+                    .font_family(mono)
+                    .text_color(theme.text_secondary)
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(theme.accent).text_color(theme.text_primary))
+                    .on_click(move |_, _, cx| {
+                        unmute_entity.update(cx, |app, cx| {
+                            app.unmute_recall_hit(&id_clone, cx);
+                        });
+                    })
+                    .child(format!("× {}", muted.short_id)),
+            );
+        }
+
+        bar = bar.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .text_size(px(kit::text::XS))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme.accent)
+                                .child(format!(
+                                    "What-If: {} muted · {} promoted",
+                                    muted_ids.len(),
+                                    sim.what_if_promoted_count
+                                )),
+                        )
+                        .child(chips),
+                )
+                .child(
+                    div()
+                        .id("recall-reset-mutes")
+                        .px(px(7.))
+                        .py(px(2.))
+                        .rounded(px(4.))
+                        .bg(theme.bg_sunken)
+                        .border_1()
+                        .border_color(theme.border_subtle)
+                        .text_size(px(kit::text::XS))
+                        .text_color(theme.text_muted)
+                        .cursor_pointer()
+                        .hover(|s| s.border_color(theme.accent).text_color(theme.text_primary))
+                        .on_click(move |_, _, cx| {
+                            reset_entity.update(cx, |app, cx| app.clear_recall_mutes(cx));
+                        })
+                        .child("Reset"),
+                ),
+        );
+    }
+
+    bar.into_any_element()
 }
 
 fn pill(label: &str, bg: gpui::Hsla, fg: gpui::Hsla) -> AnyElement {

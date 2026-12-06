@@ -367,6 +367,7 @@ pub fn launch_main_app(
             window_bounds: Some(window_bounds),
             window_min_size: Some(size(px(900.), px(600.))),
             window_background: preferred_window_background(),
+            app_id: Some("io.github.markgatcha.memos".to_string()),
             focus: true,
             titlebar: Some(TitlebarOptions {
                 title: Some("MemOS".into()),

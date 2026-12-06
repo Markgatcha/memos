@@ -32,6 +32,7 @@ pub fn launch_crash_dialog(
         let bounds = Bounds::centered(None, size(px(680.), px(500.)), cx);
         let window_opts = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
+            app_id: Some("io.github.markgatcha.memos".to_string()),
             focus: true,
             titlebar: Some(TitlebarOptions {
                 title: Some("MemOS — Crash report".into()),

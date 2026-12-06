@@ -57,13 +57,14 @@ pub enum Command {
         format: ExportFormat,
         output: Option<PathBuf>,
     },
-    /// `memos recall-lab [query] [--as-of <now|24h|7d|30d|90d|ms>] [--budget <tokens>] [--namespace <ns>] [--linear]`.
+    /// `memos recall-lab [query] [--as-of <now|24h|7d|30d|90d|ms>] [--budget <tokens>] [--namespace <ns>] [--linear] [--exclude <id>]`.
     RecallLab {
         query: String,
         as_of: Option<String>,
         budget_tokens: usize,
         namespace: Option<String>,
         u_shape: bool,
+        excluded_ids: Vec<String>,
     },
 }
 
@@ -1191,6 +1192,7 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
             budget_tokens,
             namespace,
             u_shape,
+            excluded_ids,
         } => {
             use crate::core::recall_lab::{RecallQueryOptions, TimeDiffBadge, TimeTravelPreset};
 
@@ -1212,6 +1214,7 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
                     budget_tokens,
                     u_shape_ordered: u_shape,
                     include_quarantined: false,
+                    excluded_ids,
                 })
                 .map_err(|e| e.to_string())?;
             if parsed.json {
@@ -1235,6 +1238,15 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
                     println!(
                         "Time-Travel Diff: +{} gained since · -{} lost/superseded · ~{} re-ranked",
                         sim.diff_gained_since, sim.diff_lost_since, sim.diff_shifted
+                    );
+                }
+                if !sim.muted_hits.is_empty() || sim.redundant_count > 0 {
+                    println!(
+                        "What-If / Hygiene: {} muted · {} promoted · {} near-duplicate(s) (~{} tokens)",
+                        sim.muted_hits.len(),
+                        sim.what_if_promoted_count,
+                        sim.redundant_count,
+                        sim.redundant_wasted_tokens
                     );
                 }
                 for hit in &sim.hits {
@@ -1277,6 +1289,7 @@ fn parse_recall_lab_args(tail: &[String]) -> Result<Command, String> {
     let mut budget_tokens: usize = 2_000;
     let mut namespace: Option<String> = None;
     let mut u_shape = true;
+    let mut excluded_ids: Vec<String> = Vec::new();
 
     let mut i = 0usize;
     while i < tail.len() {
@@ -1322,6 +1335,19 @@ fn parse_recall_lab_args(tail: &[String]) -> Result<Command, String> {
         } else if arg == "--linear" {
             u_shape = false;
             i += 1;
+        } else if arg == "--exclude" {
+            let val = tail.get(i + 1).ok_or_else(|| {
+                "--exclude requires one or more comma-separated memory IDs".to_string()
+            })?;
+            for part in val.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                excluded_ids.push(part.to_string());
+            }
+            i += 2;
+        } else if let Some(val) = arg.strip_prefix("--exclude=") {
+            for part in val.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                excluded_ids.push(part.to_string());
+            }
+            i += 1;
         } else if arg.starts_with('-') {
             return Err(format!("unknown option for `recall-lab`: {arg}"));
         } else {
@@ -1336,6 +1362,7 @@ fn parse_recall_lab_args(tail: &[String]) -> Result<Command, String> {
         budget_tokens,
         namespace,
         u_shape,
+        excluded_ids,
     })
 }
 

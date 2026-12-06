@@ -208,6 +208,13 @@ pub struct RecallHit {
     /// 1-based slot in the final prompt (`None` if excluded by token budget).
     pub prompt_slot: Option<usize>,
     pub included_in_budget: bool,
+    /// True when this memory only entered the budget because higher-ranked
+    /// memories were muted in a counterfactual What-If simulation.
+    pub promoted_by_what_if: bool,
+    /// Short ID of a higher-ranked included memory that this hit nearly duplicates.
+    pub redundant_of: Option<String>,
+    /// Token-set Jaccard overlap percentage (0..=100) with `redundant_of`.
+    pub redundant_overlap_pct: Option<u8>,
     pub signals: SignalBreakdown,
     pub diff: TimeDiffBadge,
 }
@@ -242,6 +249,14 @@ pub struct RecallSimulation {
     pub diff_lost_since: usize,
     pub diff_shifted: usize,
     pub gained_since: Vec<GainedMemorySummary>,
+    /// Memories muted in a non-destructive counterfactual What-If run.
+    pub muted_hits: Vec<GainedMemorySummary>,
+    /// Count of included memories promoted into the budget by What-If muting.
+    pub what_if_promoted_count: usize,
+    /// Count of included memories flagged as near-duplicates of a higher-ranked hit.
+    pub redundant_count: usize,
+    /// Estimated prompt tokens consumed by near-duplicate included memories.
+    pub redundant_wasted_tokens: usize,
 }
 
 impl RecallSimulation {
@@ -256,6 +271,15 @@ impl RecallSimulation {
     /// Focus score = `1.0 - cognitive_entropy`, expressed as 0..=100%.
     pub fn focus_pct(&self) -> u8 {
         ((1.0 - self.cognitive_entropy.clamp(0.0, 1.0)) * 100.0).round() as u8
+    }
+
+    /// IDs of included memories flagged as near-duplicates (useful for one-click muting).
+    pub fn redundant_hit_ids(&self) -> Vec<String> {
+        self.hits
+            .iter()
+            .filter(|h| h.included_in_budget && h.redundant_of.is_some())
+            .map(|h| h.id.clone())
+            .collect()
     }
 
     /// Format the budget-included memories into a ready-to-paste prompt block.
@@ -321,6 +345,8 @@ pub struct RecallQueryOptions {
     pub budget_tokens: usize,
     pub u_shape_ordered: bool,
     pub include_quarantined: bool,
+    /// Memory IDs to exclude in a non-destructive counterfactual What-If replay.
+    pub excluded_ids: Vec<String>,
 }
 
 impl Default for RecallQueryOptions {
@@ -332,6 +358,7 @@ impl Default for RecallQueryOptions {
             budget_tokens: RecallBudget::Tokens2k.max_tokens(),
             u_shape_ordered: true,
             include_quarantined: false,
+            excluded_ids: Vec::new(),
         }
     }
 }
@@ -553,6 +580,42 @@ impl ReadOnlyStore {
 
         let raw_rows = self.fetch_recall_candidates(opts, &terms, &fts_terms)?;
 
+        let excluded_set: HashSet<&str> = opts.excluded_ids.iter().map(String::as_str).collect();
+        let baseline_included: HashSet<String> = if excluded_set.is_empty() {
+            HashSet::new()
+        } else {
+            score_and_pack(
+                &raw_rows,
+                &terms,
+                has_query,
+                eval_ms,
+                opts.budget_tokens,
+                false,
+                opts.include_quarantined,
+                None,
+            )
+            .into_iter()
+            .filter(|h| h.included_in_budget)
+            .map(|h| h.id)
+            .collect()
+        };
+
+        let muted_hits: Vec<GainedMemorySummary> = if excluded_set.is_empty() {
+            Vec::new()
+        } else {
+            raw_rows
+                .iter()
+                .filter(|r| excluded_set.contains(r.id.as_str()))
+                .map(|r| GainedMemorySummary {
+                    id: r.id.clone(),
+                    short_id: short_id(&r.id),
+                    preview: make_single_line_preview(&r.content, 120),
+                    namespace: r.namespace.clone(),
+                    created_at: r.created_at,
+                })
+                .collect()
+        };
+
         let mut as_of_hits = score_and_pack(
             &raw_rows,
             &terms,
@@ -561,7 +624,25 @@ impl ReadOnlyStore {
             opts.budget_tokens,
             opts.u_shape_ordered,
             opts.include_quarantined,
+            if excluded_set.is_empty() {
+                None
+            } else {
+                Some(&excluded_set)
+            },
         );
+
+        let mut what_if_promoted_count = 0usize;
+        if !excluded_set.is_empty() {
+            for hit in &mut as_of_hits {
+                if hit.included_in_budget && !baseline_included.contains(&hit.id) {
+                    hit.promoted_by_what_if = true;
+                    what_if_promoted_count += 1;
+                }
+            }
+        }
+
+        let (redundant_count, redundant_wasted_tokens) =
+            detect_in_context_redundancy(&mut as_of_hits);
 
         let mut diff_gained_since = 0usize;
         let mut diff_lost_since = 0usize;
@@ -577,6 +658,11 @@ impl ReadOnlyStore {
                 opts.budget_tokens,
                 false,
                 opts.include_quarantined,
+                if excluded_set.is_empty() {
+                    None
+                } else {
+                    Some(&excluded_set)
+                },
             );
             let now_ranks: HashMap<&str, usize> = now_hits
                 .iter()
@@ -647,6 +733,10 @@ impl ReadOnlyStore {
             diff_lost_since,
             diff_shifted,
             gained_since,
+            muted_hits,
+            what_if_promoted_count,
+            redundant_count,
+            redundant_wasted_tokens,
         })
     }
 
@@ -792,6 +882,7 @@ impl ReadOnlyStore {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn score_and_pack(
     raw_rows: &[RawRecallRow],
     terms: &[String],
@@ -800,10 +891,16 @@ fn score_and_pack(
     budget_tokens: usize,
     u_shape_ordered: bool,
     include_quarantined: bool,
+    excluded_ids: Option<&HashSet<&str>>,
 ) -> Vec<RecallHit> {
     let mut hits: Vec<RecallHit> = raw_rows
         .iter()
         .filter(|row| {
+            if let Some(excluded) = excluded_ids
+                && excluded.contains(row.id.as_str())
+            {
+                return false;
+            }
             if row.quarantined && !include_quarantined {
                 return false;
             }
@@ -844,6 +941,9 @@ fn score_and_pack(
                 relevance_rank: 0,
                 prompt_slot: None,
                 included_in_budget: false,
+                promoted_by_what_if: false,
+                redundant_of: None,
+                redundant_overlap_pct: None,
                 signals,
                 diff: TimeDiffBadge::Unchanged,
             }
@@ -884,6 +984,100 @@ fn score_and_pack(
     }
 
     hits
+}
+
+/// Token-set Jaccard similarity in `0.0..=1.0` over normalized content words.
+///
+/// Used to detect near-duplicate memories competing for tokens in the same
+/// simulated context window without requiring embeddings or network calls.
+pub fn content_jaccard_similarity(a: &str, b: &str) -> f32 {
+    let set_a = content_word_set(a);
+    let set_b = content_word_set(b);
+    if set_a.is_empty() || set_b.is_empty() {
+        return 0.0;
+    }
+    let inter = set_a.intersection(&set_b).count();
+    let union = set_a.len() + set_b.len() - inter;
+    if union == 0 {
+        0.0
+    } else {
+        (inter as f32) / (union as f32)
+    }
+}
+
+fn content_word_set(text: &str) -> HashSet<String> {
+    const STOPWORDS: &[&str] = &[
+        "the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "have", "has",
+        "had", "not", "but", "you", "your", "our", "all", "can", "will", "just", "into", "about",
+        "use", "uses", "using",
+    ];
+    text.to_ascii_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.len() >= 3 && !STOPWORDS.contains(w))
+        .map(str::to_string)
+        .collect()
+}
+
+const REDUNDANCY_JACCARD_THRESHOLD: f32 = 0.55;
+
+/// Flag lower-ranked included hits whose content heavily overlaps an earlier
+/// higher-ranked included hit, returning `(redundant_count, wasted_tokens)`.
+fn detect_in_context_redundancy(hits: &mut [RecallHit]) -> (usize, usize) {
+    let included_indices: Vec<usize> = hits
+        .iter()
+        .enumerate()
+        .filter(|(_, h)| h.included_in_budget)
+        .map(|(i, _)| i)
+        .collect();
+    if included_indices.len() <= 1 {
+        return (0, 0);
+    }
+
+    let word_sets: Vec<HashSet<String>> = included_indices
+        .iter()
+        .map(|&i| content_word_set(&hits[i].content))
+        .collect();
+
+    let mut redundant_count = 0usize;
+    let mut wasted_tokens = 0usize;
+
+    for pos in 1..included_indices.len() {
+        let cur_idx = included_indices[pos];
+        let cur_set = &word_sets[pos];
+        if cur_set.len() < 3 {
+            continue;
+        }
+        let mut best_overlap: Option<(String, f32)> = None;
+        for prev_pos in 0..pos {
+            let prev_set = &word_sets[prev_pos];
+            if prev_set.len() < 3 {
+                continue;
+            }
+            let inter = cur_set.intersection(prev_set).count();
+            let union = cur_set.len() + prev_set.len() - inter;
+            if union == 0 {
+                continue;
+            }
+            let jaccard = (inter as f32) / (union as f32);
+            if jaccard >= REDUNDANCY_JACCARD_THRESHOLD {
+                let replace = best_overlap
+                    .as_ref()
+                    .is_none_or(|(_, prev_best)| jaccard > *prev_best);
+                if replace {
+                    best_overlap =
+                        Some((hits[included_indices[prev_pos]].short_id.clone(), jaccard));
+                }
+            }
+        }
+        if let Some((parent_short, jaccard)) = best_overlap {
+            hits[cur_idx].redundant_of = Some(parent_short);
+            hits[cur_idx].redundant_overlap_pct = Some((jaccard * 100.0).round() as u8);
+            redundant_count += 1;
+            wasted_tokens = wasted_tokens.saturating_add(hits[cur_idx].tokens);
+        }
+    }
+
+    (redundant_count, wasted_tokens)
 }
 
 #[cfg(test)]
@@ -1019,6 +1213,99 @@ mod tests {
         assert_eq!(sim_now.hits.len(), 1);
         assert_eq!(sim_now.hits[0].id, "mem-new-auth");
         assert!(sim_now.hits[0].included_in_budget);
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn what_if_exclusion_promotes_cut_memory_and_flags_near_duplicates() {
+        let dir =
+            std::env::temp_dir().join(format!("memos_recall_whatif_test_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let db_path = dir.join("whatif.db");
+        let _ = std::fs::remove_file(&db_path);
+        let conn = Connection::open(&db_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE nodes (
+                id TEXT PRIMARY KEY,
+                content TEXT NOT NULL,
+                type TEXT DEFAULT 'fact',
+                namespace TEXT DEFAULT 'default',
+                provenance TEXT DEFAULT 'user',
+                importance REAL DEFAULT 0.5,
+                trust_score REAL DEFAULT 1.0,
+                access_count INTEGER DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                last_accessed INTEGER DEFAULT 0,
+                valid_from INTEGER,
+                valid_to INTEGER,
+                quarantined INTEGER DEFAULT 0
+            );",
+        )
+        .unwrap();
+
+        let now = now_epoch_ms();
+        // Two near-duplicate high-importance memories + one distinct lower-importance memory.
+        // Budget fits only 2 of the 3 memories; muting the duplicate should promote mem-3.
+        let text_a = "Deploy pipeline runs cargo clippy warnings check before building windows msi installer";
+        let text_b =
+            "Deploy pipeline runs cargo clippy warnings check before building windows msi package";
+        let text_c =
+            "Database migrations require backup snapshot before altering sqlite schema tables";
+
+        conn.execute(
+            "INSERT INTO nodes (id, content, type, namespace, importance, trust_score, created_at, updated_at)
+             VALUES (?1, ?2, 'fact', 'ops', 0.95, 1.0, ?3, ?3)",
+            rusqlite::params!["mem-1", text_a, now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO nodes (id, content, type, namespace, importance, trust_score, created_at, updated_at)
+             VALUES (?1, ?2, 'fact', 'ops', 0.90, 1.0, ?3, ?3)",
+            rusqlite::params!["mem-2", text_b, now - 1000],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO nodes (id, content, type, namespace, importance, trust_score, created_at, updated_at)
+             VALUES (?1, ?2, 'fact', 'ops', 0.50, 1.0, ?3, ?3)",
+            rusqlite::params!["mem-3", text_c, now - 2000],
+        )
+        .unwrap();
+        drop(conn);
+
+        let store = ReadOnlyStore::open(&db_path).unwrap();
+        let tight_budget = estimate_memory_tokens(text_a) + estimate_memory_tokens(text_b) + 4;
+
+        let baseline = store
+            .simulate_recall(&RecallQueryOptions {
+                budget_tokens: tight_budget,
+                u_shape_ordered: false,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(baseline.included_count, 2);
+        assert_eq!(baseline.dropped_count, 1);
+        assert_eq!(baseline.redundant_count, 1);
+        assert!(baseline.redundant_wasted_tokens > 0);
+        assert_eq!(baseline.redundant_hit_ids(), vec!["mem-2".to_string()]);
+
+        // Counterfactual What-If: mute the near-duplicate mem-2 -> mem-3 promotes into budget!
+        let what_if = store
+            .simulate_recall(&RecallQueryOptions {
+                budget_tokens: tight_budget,
+                u_shape_ordered: false,
+                excluded_ids: vec!["mem-2".to_string()],
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(what_if.muted_hits.len(), 1);
+        assert_eq!(what_if.what_if_promoted_count, 1);
+        assert_eq!(what_if.redundant_count, 0);
+        let mem3 = what_if.hits.iter().find(|h| h.id == "mem-3").unwrap();
+        assert!(mem3.included_in_budget);
+        assert!(mem3.promoted_by_what_if);
+
         drop(store);
         let _ = std::fs::remove_dir_all(&dir);
     }
