@@ -57,6 +57,15 @@ pub enum Command {
         format: ExportFormat,
         output: Option<PathBuf>,
     },
+    /// `memos recall-lab [query] [--as-of <now|24h|7d|30d|90d|ms>] [--budget <tokens>] [--namespace <ns>] [--linear] [--exclude <id>]`.
+    RecallLab {
+        query: String,
+        as_of: Option<String>,
+        budget_tokens: usize,
+        namespace: Option<String>,
+        u_shape: bool,
+        excluded_ids: Vec<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -417,6 +426,8 @@ pub fn help_text() -> String {
          \x20 backup [--output <path>]     Snapshot the store (WAL included) + manifest for `memos restore`\n\
          \x20 export [--format json|markdown] [--output <path>]\n\
          \x20                              Export every memory in the shape `memos export` writes\n\
+         \x20 recall-lab [query] [--as-of <now|24h|7d|30d|90d|ms>] [--budget <tokens>] [--linear]\n\
+         \x20                              Simulate hybrid recall, 4-signal attribution, U-shape order & time-travel diff\n\
          \x20 version                     Print CLI and SQLite versions\n\
          \n\
          GLOBAL FLAGS:\n\
@@ -696,6 +707,7 @@ where
                 output,
             }
         }
+        "recall-lab" | "recall-xray" => parse_recall_lab_args(tail)?,
         other => {
             return Err(format!(
                 "unknown command `{other}` (run `memos --help` for available commands)"
@@ -1174,7 +1186,184 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
                 Ok(())
             }
         }
+        Command::RecallLab {
+            query,
+            as_of,
+            budget_tokens,
+            namespace,
+            u_shape,
+            excluded_ids,
+        } => {
+            use crate::core::recall_lab::{RecallQueryOptions, TimeDiffBadge, TimeTravelPreset};
+
+            let resolved = resolve_cli_db(parsed.db_path.as_deref());
+            let store = open_read_only_store(&resolved.path)?;
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            let as_of_ms = match as_of.as_deref() {
+                Some(raw) => TimeTravelPreset::parse_as_of_arg(raw, now_ms)?,
+                None => None,
+            };
+            let sim = store
+                .simulate_recall(&RecallQueryOptions {
+                    query,
+                    namespace,
+                    as_of_ms,
+                    budget_tokens,
+                    u_shape_ordered: u_shape,
+                    include_quarantined: false,
+                    excluded_ids,
+                })
+                .map_err(|e| e.to_string())?;
+            if parsed.json {
+                print_json(&sim)
+            } else {
+                println!(
+                    "Recall X-Ray · {:.1} ms · Focus {}% · {}/{} tokens ({} in context, {} cut, {})",
+                    sim.elapsed_us as f64 / 1000.0,
+                    sim.focus_pct(),
+                    sim.used_tokens,
+                    sim.budget_tokens,
+                    sim.included_count,
+                    sim.dropped_count,
+                    if sim.u_shape_ordered {
+                        "U-shape"
+                    } else {
+                        "linear"
+                    }
+                );
+                if sim.as_of_ms.is_some() {
+                    println!(
+                        "Time-Travel Diff: +{} gained since · -{} lost/superseded · ~{} re-ranked",
+                        sim.diff_gained_since, sim.diff_lost_since, sim.diff_shifted
+                    );
+                }
+                if !sim.muted_hits.is_empty() || sim.redundant_count > 0 {
+                    println!(
+                        "What-If / Hygiene: {} muted · {} promoted · {} near-duplicate(s) (~{} tokens)",
+                        sim.muted_hits.len(),
+                        sim.what_if_promoted_count,
+                        sim.redundant_count,
+                        sim.redundant_wasted_tokens
+                    );
+                }
+                for hit in &sim.hits {
+                    let status = if hit.included_in_budget {
+                        format!("IN[slot {}]", hit.prompt_slot.unwrap_or(hit.relevance_rank))
+                    } else {
+                        "CUT".to_string()
+                    };
+                    let diff_tag = match hit.diff {
+                        TimeDiffBadge::Unchanged => "",
+                        TimeDiffBadge::LostByNow => " [LOST BY NOW]",
+                        TimeDiffBadge::RankShifted(_) => " [SHIFTED]",
+                    };
+                    println!(
+                        "#{:<2} {:<10} {:>3.0}% ~{:>4}t  {}  ({} · {}){}\n    Lex {:.0}% Imp {:.0}% Tru {:.0}% Rec {:.0}% | {}",
+                        hit.relevance_rank,
+                        status,
+                        hit.signals.total * 100.0,
+                        hit.tokens,
+                        hit.short_id,
+                        hit.namespace,
+                        hit.node_type,
+                        diff_tag,
+                        hit.signals.lexical_raw * 100.0,
+                        hit.signals.importance_raw * 100.0,
+                        hit.signals.trust_raw * 100.0,
+                        hit.signals.recency_raw * 100.0,
+                        hit.preview
+                    );
+                }
+                Ok(())
+            }
+        }
     }
+}
+
+fn parse_recall_lab_args(tail: &[String]) -> Result<Command, String> {
+    let mut query_parts: Vec<String> = Vec::new();
+    let mut as_of: Option<String> = None;
+    let mut budget_tokens: usize = 2_000;
+    let mut namespace: Option<String> = None;
+    let mut u_shape = true;
+    let mut excluded_ids: Vec<String> = Vec::new();
+
+    let mut i = 0usize;
+    while i < tail.len() {
+        let arg = &tail[i];
+        if arg == "--as-of" {
+            let val = tail.get(i + 1).ok_or_else(|| {
+                "--as-of requires a value (now, 24h, 7d, 30d, 90d, or epoch ms)".to_string()
+            })?;
+            as_of = Some(val.clone());
+            i += 2;
+        } else if let Some(val) = arg.strip_prefix("--as-of=") {
+            as_of = Some(val.to_string());
+            i += 1;
+        } else if arg == "--budget" {
+            let val = tail
+                .get(i + 1)
+                .ok_or_else(|| "--budget requires a positive token count".to_string())?;
+            budget_tokens = val
+                .parse::<usize>()
+                .ok()
+                .filter(|&v| v > 0)
+                .ok_or_else(|| format!("invalid --budget value: {val}"))?;
+            i += 2;
+        } else if let Some(val) = arg.strip_prefix("--budget=") {
+            budget_tokens = val
+                .parse::<usize>()
+                .ok()
+                .filter(|&v| v > 0)
+                .ok_or_else(|| format!("invalid --budget value: {val}"))?;
+            i += 1;
+        } else if arg == "--namespace" || arg == "--ns" {
+            let val = tail
+                .get(i + 1)
+                .ok_or_else(|| format!("{arg} requires a namespace name"))?;
+            namespace = Some(val.clone());
+            i += 2;
+        } else if let Some(val) = arg.strip_prefix("--namespace=") {
+            namespace = Some(val.to_string());
+            i += 1;
+        } else if arg == "--u-shape" {
+            u_shape = true;
+            i += 1;
+        } else if arg == "--linear" {
+            u_shape = false;
+            i += 1;
+        } else if arg == "--exclude" {
+            let val = tail.get(i + 1).ok_or_else(|| {
+                "--exclude requires one or more comma-separated memory IDs".to_string()
+            })?;
+            for part in val.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                excluded_ids.push(part.to_string());
+            }
+            i += 2;
+        } else if let Some(val) = arg.strip_prefix("--exclude=") {
+            for part in val.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                excluded_ids.push(part.to_string());
+            }
+            i += 1;
+        } else if arg.starts_with('-') {
+            return Err(format!("unknown option for `recall-lab`: {arg}"));
+        } else {
+            query_parts.push(arg.clone());
+            i += 1;
+        }
+    }
+
+    Ok(Command::RecallLab {
+        query: query_parts.join(" "),
+        as_of,
+        budget_tokens,
+        namespace,
+        u_shape,
+        excluded_ids,
+    })
 }
 
 fn run_doctor(cli_db: Option<&Path>, json: bool) -> Result<(), String> {

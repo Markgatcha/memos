@@ -2,8 +2,6 @@
 
 Public milestone plan. Each phase has a clear scope, success criteria, and a target timeline based on community adoption.
 
-> Looking for the current, evidence-based backlog? See [`ROADMAP-NEXT.md`](ROADMAP-NEXT.md) (36 concrete improvements, audited 2026-10-31) and [`ROADMAP-NEXT-2.md`](ROADMAP-NEXT-2.md) (32 more, 2026-11-01).
-
 ---
 
 ## Phase 1 — Core Engine (v0.1) ✅ Released

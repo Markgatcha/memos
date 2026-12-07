@@ -69,6 +69,7 @@ mod forget_source_ui;
 mod health_ui;
 mod link_ui;
 mod pack_ui;
+mod recall_lab_ui;
 mod search_ui;
 mod shortcuts;
 
@@ -86,6 +87,7 @@ actions!(
         OpenTodaySurface,
         OpenReviewSurface,
         ToggleSearchSyntax,
+        OpenRecallLab,
         OpenSettings,
         QuitApp
     ]
@@ -281,6 +283,7 @@ pub fn register_app_key_bindings(cx: &mut App) {
                 MenuItem::action("Review", OpenReviewSurface),
                 MenuItem::separator(),
                 MenuItem::action("Focus Search", FocusSearch),
+                MenuItem::action("Recall X-Ray & Time-Travel", OpenRecallLab),
                 MenuItem::action("Toggle Theme", ToggleTheme),
             ],
             disabled: false,
@@ -364,6 +367,7 @@ pub fn launch_main_app(
             window_bounds: Some(window_bounds),
             window_min_size: Some(size(px(900.), px(600.))),
             window_background: preferred_window_background(),
+            app_id: Some("io.github.markgatcha.memos".to_string()),
             focus: true,
             titlebar: Some(TitlebarOptions {
                 title: Some("MemOS".into()),
@@ -463,6 +467,7 @@ pub struct MemOSApp {
     show_dream_diff_modal: bool,
     show_shortcuts_modal: bool,
     pack: pack_ui::PackState,
+    recall_lab: recall_lab_ui::RecallLabState,
     compare: compare_ui::CompareState,
     capture: capture_ui::CaptureState,
     link: link_ui::LinkState,
@@ -1137,6 +1142,7 @@ impl MemOSApp {
             show_dream_diff_modal: false,
             show_shortcuts_modal: false,
             pack: pack_ui::PackState::default(),
+            recall_lab: recall_lab_ui::RecallLabState::new(),
             compare: compare_ui::CompareState::default(),
             capture,
             link,
@@ -2332,6 +2338,7 @@ impl MemOSApp {
         self.show_dream_diff_modal = false;
         self.show_shortcuts_modal = false;
         self.pack.open = false;
+        self.recall_lab.open = false;
         self.compare.open = false;
         self.capture.open = false;
         self.link.open = false;
@@ -2573,6 +2580,7 @@ impl MemOSApp {
             || self.show_dream_diff_modal
             || self.show_shortcuts_modal
             || self.pack.open
+            || self.recall_lab.open
             || self.compare.open
             || self.capture.open
             || self.link.open
@@ -5323,6 +5331,11 @@ impl MemOSApp {
                 self.close_context_pack(window, cx);
                 return;
             }
+            if self.recall_lab.open {
+                self.close_recall_lab(cx);
+                window.focus(&self.focus_handle, cx);
+                return;
+            }
             if self.compare.open {
                 self.close_compare(window, cx);
                 return;
@@ -5691,6 +5704,10 @@ impl MemOSApp {
             PaletteAction::CopyActiveMarkdown => self.copy_active_memory_markdown(cx),
             PaletteAction::OpenHarnesses => self.open_harnesses_modal(window, cx),
             PaletteAction::OpenSettings => self.open_settings_modal(window, cx),
+            PaletteAction::OpenRecallLab => {
+                self.open_recall_lab(window, cx);
+                return;
+            }
             PaletteAction::OptimizeStore => self.optimize_store(cx),
             PaletteAction::CopyGraphMermaid => self.copy_graph_mermaid(cx),
             PaletteAction::BackupStore => self.start_export_job(export_ui::ExportJob::Backup, cx),
@@ -5795,6 +5812,15 @@ impl MemOSApp {
 
     fn on_open_settings(&mut self, _: &OpenSettings, window: &mut Window, cx: &mut Context<Self>) {
         self.open_settings_modal(window, cx);
+    }
+
+    fn on_open_recall_lab(
+        &mut self,
+        _: &OpenRecallLab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_recall_lab(window, cx);
     }
 
     fn render_consent_modal(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -8588,6 +8614,7 @@ impl Render for MemOSApp {
                 .on_action(cx.listener(Self::on_switch_graph))
                 .on_action(cx.listener(Self::on_toggle_theme))
                 .on_action(cx.listener(Self::on_open_settings))
+                .on_action(cx.listener(Self::on_open_recall_lab))
                 .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                     if let Some(first) = paths.paths().first() {
                         this.open_ingest_modal_with_path(first.clone(), window, cx);
@@ -9249,6 +9276,9 @@ impl Render for MemOSApp {
                 })
                 .when(self.pack.open, |el| {
                     el.child(self.render_pack_modal(viewport_h, cx))
+                })
+                .when(self.recall_lab.open, |el| {
+                    el.child(self.render_recall_lab_modal(viewport_h, cx))
                 })
                 .when(self.compare.open, |el| {
                     el.child(self.render_compare_modal(viewport_h, cx))

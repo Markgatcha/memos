@@ -162,18 +162,15 @@ notes.
 | Idle RAM | **< 150 MB** | Launch the app with a typical store, leave it idle for 60 s, then read resident memory. Windows: `(Get-Process memos-desktop).WorkingSet64 / 1MB`. macOS and Linux: `ps -o rss= -p $(pgrep -x memos-desktop)` (KiB). On Linux, `smem -P memos-desktop` (PSS) is more accurate |
 
 Report the measured numbers and the machine they were taken on. If a number is
-over budget, record it as a release blocker in
-`docs/desktop-v0.1-release-blockers.md` and don't ship with it.
+over budget, open a blocking issue and do not ship with it.
 
-## Deferred
+## Optional signing secrets
 
-- **macOS:** `.app` bundle, `.dmg`, Developer ID signing, and notarization.
-  #93 includes `Info.plist` and `build-dmg.sh` to start from. Also a universal
-  (x64 + arm64) build.
-- **Windows:** MSI or MSIX installer, and Authenticode signing.
-- **Linux:** AppImage, which is kept out of CI because its tooling is fragile.
-  Also `.rpm`, and a `.deb` icon (the desktop entry references
-  `io.github.markgatcha.memos`, which isn't installed yet).
-- **GPUI `app_id`:** set it to `io.github.markgatcha.memos` so Wayland links
-  windows to the desktop entry.
-- **A release-drafter workflow.**
+- **macOS:** `.app` bundle and `.dmg` build automatically in CI; configure
+  `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID`, and
+  `APPLE_APP_PASSWORD` to enable Developer ID signing and notarization.
+- **Windows:** `.msi` and `.zip` build automatically in CI; configure
+  `WINDOWS_SIGN_CERT_BASE64` and `WINDOWS_SIGN_CERT_PASSWORD` to enable
+  Authenticode signing.
+- **Linux:** `.deb`, `.rpm`, `.tar.gz`, and Flatpak (`io.github.markgatcha.memos`)
+  are supported; AppImage is intentionally omitted.

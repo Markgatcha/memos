@@ -74,7 +74,7 @@ pub enum DbError {
 }
 
 impl DbError {
-    fn from_sqlite(err: &rusqlite::Error, is_open: bool) -> Self {
+    pub(crate) fn from_sqlite(err: &rusqlite::Error, is_open: bool) -> Self {
         let code = match err {
             rusqlite::Error::SqliteFailure(ffi_err, _) => format!("{:?}", ffi_err.code),
             _ => "sqlite_error".to_string(),
@@ -290,6 +290,10 @@ impl ReadOnlyStore {
 
     pub fn schema(&self) -> &SchemaInfo {
         &self.schema
+    }
+
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.conn
     }
 
     pub fn probe_database(path: &Path) -> Result<DbProbeSummary, String> {

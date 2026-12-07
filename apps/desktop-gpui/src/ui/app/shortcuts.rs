@@ -21,6 +21,7 @@ impl MemOSApp {
     ) -> bool {
         match key {
             "c" => self.open_context_pack(None, window, cx),
+            "r" => self.open_recall_lab(window, cx),
             "p" => {
                 let highlighted = match self.active_surface {
                     WorkspaceSurface::Today => self.brief_view.read(cx).highlighted_id(),
@@ -131,6 +132,7 @@ pub(crate) fn shortcut_groups() -> Vec<ShortcutGroup> {
                 ("Capture a memory", vec![m, "N"]),
                 ("Save capture", vec![m, "Enter"]),
                 ("Context pack", vec!["C"]),
+                ("Recall X-Ray & Time-Travel", vec!["R"]),
                 ("Pin to context pack", vec!["P"]),
                 ("Compare with conflict", vec!["X"]),
             ],
