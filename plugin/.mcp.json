@@ -2,7 +2,7 @@
   "mcpServers": {
     "memos": {
       "command": "npx",
-      "args": ["-y", "@mem-os/sdk@1.7.0", "mcp"],
+      "args": ["-y", "@mem-os/sdk@1.6.28", "mcp"],
       "env": { "MEMOS_CONTEXTUAL": "1" }
     }
   }

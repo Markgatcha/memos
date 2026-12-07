@@ -212,7 +212,7 @@ describe("MemOS.importExternal", () => {
     const memos = await makeMemos({
       embeddings: { enabled: true, provider: new VectorProvider() },
     });
-    // review: false — imports are held for review by default since 1.7.0,
+    // review: false — imports are held for review by default since 1.6.28,
     // and quarantined memories are invisible to search. This test covers
     // provenance/tags, not the review flow (import-bridges tests cover it).
     const result = await memos.importExternal({

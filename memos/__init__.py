@@ -12,6 +12,6 @@ Python server drives it through a Node.js subprocess, so Node.js >= 18 is
 required at runtime.
 """
 
-__version__ = "1.7.0"
+__version__ = "1.6.28"
 
 __all__ = ["__version__"]

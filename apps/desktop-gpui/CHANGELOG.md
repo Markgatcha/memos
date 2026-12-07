@@ -6,6 +6,8 @@ versioned independently from the `@mem-os/sdk` package.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-07
+
 ### Added
 
 - **Batch review and a quarantine queue.** Review has two queues: **Needs approval** (memories an agent stored with review on) and **Quarantined** (memories the write gate held as possible prompt injection or data theft, listed read-only from SQLite with the reason in plain words). Rows have checkboxes (`Space` toggles the highlighted one) and a **Select all** box; the toolbar approves, rejects, releases or forgets the selection one writer call at a time and shows `Approving 2 of 5…`. Reject and Forget ask for a second click. Memories that fail stay selected and the status line names the first error. The sidebar Review badge counts both queues.

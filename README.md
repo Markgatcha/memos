@@ -77,7 +77,7 @@ Evidence-ID scored, no LLM judge. Commands, artifacts, and caveats: [`benchmarks
 
 > **Agent Plugins:** the repo root ships `plugin.json`, `mcp.json`, and `skills/` for Hermes Agent and OpenClaw, alongside the Claude, Cursor, and Gemini manifests.
 
-> **Release status:** The GitHub source is the canonical, always-current build (v1.7.0). The npm package (`@mem-os/sdk`) and PyPI package (`mem-os-python`) are updated on each tagged release but may briefly lag the source. For unreleased changes, install from source.
+> **Release status:** The GitHub source is the canonical, always-current build (v1.6.28). The npm package (`@mem-os/sdk`) and PyPI package (`mem-os-python`) are updated on each tagged release but may briefly lag the source. For unreleased changes, install from source.
 
 ---
 

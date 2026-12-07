@@ -1547,7 +1547,7 @@ wheels = [
 
 [[package]]
 name = "mem-os-python"
-version = "1.7.0"
+version = "1.6.28"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

@@ -1,6 +1,6 @@
 # HTTP API reference
 
-Generated from the FastAPI OpenAPI document (MemOS 1.7.0).
+Generated from the FastAPI OpenAPI document (MemOS 1.6.28).
 The server mounts every route under `/api/mem`.
 
 | Route | What it does |

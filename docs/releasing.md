@@ -4,8 +4,8 @@ This runbook covers two release trains:
 
 | Train | Tag | Version source | Ships |
 | --- | --- | --- | --- |
-| SDK | `vX.Y.Z` (next: `v1.7.0`) | `package.json` (+ every surface `check-versions` gates) | npm `@mem-os/sdk`, PyPI `mem-os-python`, native prebuilds |
-| Desktop | `desktop-vX.Y.Z` (next: `desktop-v0.1.0`) | `apps/desktop-gpui/Cargo.toml` | Windows zip, macOS tar.gz, Linux tar.gz + `.deb`, then Flathub |
+| SDK | `vX.Y.Z` (next: `v1.6.28`) | `package.json` (+ every surface `check-versions` gates) | npm `@mem-os/sdk`, PyPI `mem-os-python`, native prebuilds |
+| Desktop | `desktop-vX.Y.Z` (next: `desktop-v0.1.1`) | `apps/desktop-gpui/Cargo.toml` | Windows zip, macOS tar.gz, Linux tar.gz + `.deb`, then Flathub |
 
 The trains are separate: `publish.yml`, `publish-pypi.yml`, and
 `prebuilds.yml` skip `desktop-v*` releases. `desktop-release.yml` runs only
@@ -46,9 +46,9 @@ Open a `dev` → `main` PR and merge it once CI passes. Releases are tagged on
 Run this from a release branch off `main`:
 
 ```sh
-git switch -c release/v1.7.0 origin/main
-node scripts/prepare-release.mjs 1.7.0 --dry-run   # preview the changes
-node scripts/prepare-release.mjs 1.7.0             # or: npm run release:prepare -- 1.7.0
+git switch -c release/v1.6.28 origin/main
+node scripts/prepare-release.mjs 1.6.28 --dry-run   # preview the changes
+node scripts/prepare-release.mjs 1.6.28             # or: npm run release:prepare -- 1.6.28
 git diff --stat
 ```
 
@@ -58,7 +58,7 @@ The script does the following:
   `memos/__init__.py`, `server.json`, all plugin and marketplace manifests,
   the pinned `@mem-os/sdk@X.Y.Z` MCP args, the README release-status line,
   `llms.txt`, and the Dify OpenAPI spec.
-- Moves everything under `## [Unreleased]` into `## [1.7.0] - <today>`. It
+- Moves everything under `## [Unreleased]` into `## [1.6.28] - <today>`. It
   leaves an empty `[Unreleased]` above and updates the compare links in the
   footer. It does not write entries. If `[Unreleased]` is empty, the script
   stops.
@@ -66,7 +66,7 @@ The script does the following:
 
 Then edit the new section by hand. Merge duplicate `### Added` and `### Changed`
 headings, and drop entries for work that was reverted. Commit the result as
-`Release v1.7.0`, open a PR to `main`, and merge it.
+`Release v1.6.28`, open a PR to `main`, and merge it.
 
 The desktop version does not change here. To bump it, edit
 `apps/desktop-gpui/Cargo.toml` and `apps/desktop-gpui/CHANGELOG.md` directly,
@@ -81,15 +81,15 @@ cd apps/desktop-gpui && cargo check   # rewrites Cargo.lock with the new version
 
 ```sh
 git switch main && git pull
-git tag -a v1.7.0 -m "MemOS 1.7.0"
-git push origin v1.7.0
+git tag -a v1.6.28 -m "MemOS 1.6.28"
+git push origin v1.6.28
 ```
 
 Create the GitHub release from the tag and use the new CHANGELOG section as
 the notes:
 
 ```sh
-gh release create v1.7.0 --title "MemOS 1.7.0" --notes-file <(sed -n '/^## \[1.7.0\]/,/^## \[/p' CHANGELOG.md | sed '$d')
+gh release create v1.6.28 --title "MemOS 1.6.28" --notes-file <(sed -n '/^## \[1.6.28\]/,/^## \[/p' CHANGELOG.md | sed '$d')
 ```
 
 These workflows run automatically when the release is **published**:
@@ -108,9 +108,9 @@ that runs `release-drafter/release-drafter@v6` on push to `main`.
 Verify the release:
 
 ```sh
-npm view @mem-os/sdk version          # 1.7.0
-pip index versions mem-os-python      # 1.7.0 listed
-gh release view v1.7.0 --json assets --jq '.assets[].name'
+npm view @mem-os/sdk version          # 1.6.28
+pip index versions mem-os-python      # 1.6.28 listed
+gh release view v1.6.28 --json assets --jq '.assets[].name'
 ```
 
 ## 5. Desktop release: artifacts
@@ -134,7 +134,7 @@ fails. Assets:
 - `SHA256SUMS.txt`
 
 ```sh
-git tag -a desktop-v0.1.0 -m "MemOS Desktop 0.1.0" && git push origin desktop-v0.1.0
+git tag -a desktop-v0.1.1 -m "MemOS Desktop 0.1.1" && git push origin desktop-v0.1.1
 ```
 
 Download each artifact from the draft and smoke-test it, check the footprint
@@ -146,7 +146,7 @@ warning. On macOS, run `xattr -d com.apple.quarantine memos-desktop` first.
 
 ## 6. Flathub, after the first desktop release
 
-Submit to Flathub once `desktop-v0.1.0` is published. Follow
+Submit to Flathub once `desktop-v0.1.1` is published. Follow
 [`packaging/flatpak/README.md`](https://github.com/Markgatcha/memos/blob/main/packaging/flatpak/README.md): add an icon,
 screenshots, and a `<release>` entry, pin the commit, generate
 `cargo-sources.json`, run the linter, and open the PR against `flathub/flathub`.
