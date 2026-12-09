@@ -13,8 +13,8 @@ authors:
 repository-code: "https://github.com/Markgatcha/memos"
 url: "https://github.com/Markgatcha/memos"
 license: MIT
-version: "1.6.27"
-date-released: "2026-10-13"
+version: "1.7.0"
+date-released: "2026-12-04"
 keywords:
   - memory
   - ai-agents

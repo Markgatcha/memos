@@ -2048,9 +2048,7 @@ export class SQLiteStorage implements StorageAdapter {
         // pages whenever AND and OR rank the same row differently, and
         // could return more rows than `limit`.
         const andFull =
-          pageOffset === 0
-            ? andRows
-            : runFts(ftsTerms.join(" AND "), want, 0);
+          pageOffset === 0 ? andRows : runFts(ftsTerms.join(" AND "), want, 0);
         const orRows = runFts(ftsTerms.join(" OR "), want, 0);
         const andIds = new Set(andFull.map((row) => row.id));
         const filler: Record<string, unknown>[] = [];

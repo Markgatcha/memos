@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: MemOS
-  version: 1.6.27
+  version: 1.7.0
   description: Local-first persistent memory over the MemOS HTTP API.
 servers:
   - url: http://127.0.0.1:7400/api/mem

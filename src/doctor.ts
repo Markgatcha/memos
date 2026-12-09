@@ -766,17 +766,13 @@ export async function mcpHandshake(
 ): Promise<{ ok: true; tools: number } | { ok: false; error: string }> {
   let cleanup: (() => Promise<void>) | undefined;
   try {
-    const [
-      { InMemoryTransport },
-      { serveStdio },
-      { MemOS },
-      { createMcpServer },
-    ] = await Promise.all([
-      import("@modelcontextprotocol/server"),
-      import("@modelcontextprotocol/server/stdio"),
-      import("./memory.js"),
-      import("./mcp.js"),
-    ]);
+    // Sequential imports: parallel dynamic import inside jest's VM-modules
+    // context trips a module-linking bug in Node 22 ("module not been
+    // linked"). The CLI never sees this; only the test harness does.
+    const { InMemoryTransport } = await import("@modelcontextprotocol/server");
+    const { serveStdio } = await import("@modelcontextprotocol/server/stdio");
+    const { MemOS } = await import("./memory.js");
+    const { createMcpServer } = await import("./mcp.js");
     const memos = new MemOS({
       dbPath: ":memory:",
       embeddings: { enabled: false },

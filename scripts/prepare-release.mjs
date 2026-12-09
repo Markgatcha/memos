@@ -74,6 +74,8 @@ const TARGETS = [
   ["llms.txt", `(FastAPI OpenAPI document \\(MemOS )${v}(\\))`, 1],
   ["docs/reference/http-api.md", `(FastAPI OpenAPI document \\(MemOS )${v}(\\))`, 1],
   ["integrations/dify/memos-openapi.yaml", `(^  version: )${v}($)`, 1],
+  // check-versions gates CITATION.cff; missing it here fails the release.
+  ["CITATION.cff", `(^version: ")${v}(")`, 1],
 ];
 
 const files = new Map();
