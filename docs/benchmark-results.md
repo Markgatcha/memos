@@ -11,7 +11,7 @@ the same answer.
 
 | Benchmark | What it asks | MemOS |
 | --- | --- | --- |
-| **LongMemEval-S** | "Find the conversation where this fact was mentioned." | **100%** of questions returned the right session in the top 20 |
+| **LongMemEval-S** | "Find the conversation where this fact was mentioned." | **99.4%** of questions returned the right session in the top 20 (full-500 artifact: `docs/artifacts/longmemeval-s-full-500-retrieval.json`) |
 | **ConvoMem** | "Find the exact messages that justify this answer." | **89.4%** hit rate in the top 10 |
 | **LoCoMo** | "Find the right line of dialogue across a long chat history." | **64.1%** hit rate in the top 10 |
 
@@ -32,7 +32,7 @@ Same data, same scoring rules, no LLM in the loop.
 
 **LongMemEval-S** is the benchmark Supermemory puts in its headline (their
 figure: 97%). The catch: this benchmark is now easy at the top-20 cutoff —
-plain keyword search (BM25) scores 99.6% too. Being at 100% is a good sanity
+plain keyword search (BM25) scores 99.6% too. Being at 99.4% is a good sanity
 check, not a knockout.
 
 **LoCoMo** is where the real differences show up. There we are mid-pack: below

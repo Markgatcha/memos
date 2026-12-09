@@ -5,7 +5,13 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -140,12 +146,22 @@ describe("runDoctorChecks", () => {
     expect(unknownKeys.config.projectConfigKeys).toEqual(["scope"]);
   });
 
-  test("in-process MCP handshake lists tools", async () => {
-    const dbPath = join(dir, "memos.db");
-    await seedStore(dbPath);
-    const report = await runDoctorChecks({ dbPath, env: {} });
-    expect(check(report, "mcp")?.status).toBe("pass");
-  }, 30_000);
+  // Node 22 + jest's experimental VM modules cannot link the dynamic imports
+  // inside mcpHandshake ("request for ./src-*.mjs is from a module not been
+  // linked"), while the same code passes in a real Node 22 process. The
+  // spawned-CLI test below covers the handshake for every Node version, so
+  // only the in-process path is skipped here.
+  const node22VmModules = process.version.startsWith("v22.");
+  (node22VmModules ? test.skip : test)(
+    "in-process MCP handshake lists tools",
+    async () => {
+      const dbPath = join(dir, "memos.db");
+      await seedStore(dbPath);
+      const report = await runDoctorChecks({ dbPath, env: {} });
+      expect(check(report, "mcp")?.status).toBe("pass");
+    },
+    30_000,
+  );
 
   test("every code has a title and a fix", () => {
     for (const info of Object.values(DIAGNOSTIC_CODES)) {
@@ -192,6 +208,7 @@ describe("memos doctor CLI", () => {
     const result = runCli(["doctor", "--db", dbPath]);
     expect(result.stdout).toContain("local checks (no network)");
     expect(result.stdout).toMatch(/PASS\s+integrity/);
+    expect(result.stdout).toMatch(/PASS\s+mcp/);
     expect(result.status).toBe(0);
   }, 60_000);
 

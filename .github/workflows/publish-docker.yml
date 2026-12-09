@@ -67,7 +67,7 @@ jobs:
           docker run --rm memos:smoke --help
           docker run -d --name memos-smoke -p 7400:7400 -v memos-smoke-data:/data memos:smoke
           # First start stages the bundled SDK runtime, which can take a while.
-          for i in $(seq 1 90); do
+          for _ in $(seq 1 90); do
             if curl -fsS http://localhost:7400/health; then
               echo
               docker rm -f memos-smoke

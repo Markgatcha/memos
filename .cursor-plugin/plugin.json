@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "memos",
   "displayName": "MemOS Memory",
-  "version": "1.6.27",
+  "version": "1.6.28",
   "description": "Local-first persistent memory for Cursor: hybrid recall, provenance, document ingestion. SQLite on your machine, no cloud and no API key.",
   "keywords": [
     "memory",

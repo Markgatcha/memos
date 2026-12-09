@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.28] - 2026-12-07
+
 ### Changed - Consolidation is reversible and resolves clear contradictions
 
 - `memos consolidate` / `MemOS.consolidate()` no longer hard-deletes merged
@@ -180,10 +182,11 @@ correct V1 and V2 forms; the previous V1 output would never have fired.
 Harness attribution now detects DeepSeek Harness via its runtime-injected
 `DSH_HOME` / `DSH_SHELL` environment variables (slug: `dsh`).
 
-### Added - MemOS Desktop 0.1.0 (Rust/GPUI)
+### Added - MemOS Desktop 0.1.1 (Rust/GPUI)
 
-First public 0.1 release of the native memory explorer for the MemOS store, at
-`apps/desktop-gpui` (`memos-desktop` 0.1.0). It opens the SQLite database
+First public release of the native memory explorer for the MemOS store, at
+`apps/desktop-gpui` (`memos-desktop` 0.1.1; no 0.1.0 build was ever
+published). It opens the SQLite database
 directly through bundled `rusqlite` with no Node sidecar, WebView, or Electron;
 every Rust connection stays read-only (`SQLITE_OPEN_READ_ONLY`,
 `PRAGMA query_only = ON`), and writes route through an opt-in MCP writer so
@@ -216,11 +219,23 @@ embeddings, provenance, contradictions, and tamper receipts remain intact.
   Windows DWM caption that follows the app theme on the visible top-level HWND.
 - **Embedded app icon** (`assets/memos-icon.ico`) and persisted window bounds,
   sort, and last view.
+- **Recall X-Ray & Bitemporal Time-Travel Lab** (`R`, Command Palette, or the
+  **View** menu; CLI parity via `memos recall-lab`): simulate local hybrid
+  recall against SQLite with no database writes or network. A 4-signal
+  attribution bar (FTS5 lexical, importance, trust, Ebbinghaus recency +
+  read reinforcement, plus normalized Shannon focus/entropy), a bitemporal
+  as-of scrubber (`Now`/`24h`/`7d`/`30d`/`90d` over `created_at` /
+  `valid_from` / `valid_to` with gained/lost/re-ranked diffs), counterfactual
+  What-If muting that promotes cut memories into the token budget,
+  near-duplicate (redundancy) flagging with one-click mute, and a 1k-16k
+  context-budget gauge with U-shape ordering and Copy Prompt / Copy Markdown.
+- **Wayland `app_id`** (`io.github.markgatcha.memos`) on the main and crash
+  windows, so Linux compositors show the right icon and name.
 
 Also updated CLI `memos retrieve` text output to print `Updated` and
 `Last accessed` timestamps.
 
-See `apps/desktop-gpui/CHANGELOG.md` for the full 0.1.0 notes and measured
+See `apps/desktop-gpui/CHANGELOG.md` for the full 0.1.1 notes and measured
 startup/search/RSS figures.
 
 ### Added - Retrieval flight recorder
@@ -443,8 +458,10 @@ it no longer a direct dependency pnpm does not install it at all.
 ### Changed — TypeScript 7.1 beta (temporary)
 
 The native TypeScript 7 compiler moves from 7.0.2 to **7.1.0-beta**
-(`@typescript/native` in the SDK, `typescript` in the website). This is a
-trial run of the beta and is expected to be reverted once 7.1 ships.
+for the SDK build (`@typescript/native`, aliased to
+`typescript@7.1.0-beta` and pinned exactly). The website keeps the
+stable `typescript` ^7.0.2. This is a trial run of the beta and is
+expected to be reverted once 7.1 ships.
 
 - The build is ~20% faster on this repo (1.6 s vs 2.0 s for a clean
   `tsc` over `src/`).
@@ -1290,7 +1307,8 @@ All experimental features gated behind `experimental` config object:
 - GitHub Actions CI (lint + test + typecheck)
 - README, LICENSE, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY docs
 
-[Unreleased]: https://github.com/Markgatcha/memos/compare/v1.6.27...HEAD
+[Unreleased]: https://github.com/Markgatcha/memos/compare/v1.6.28...HEAD
+[1.6.28]: https://github.com/Markgatcha/memos/compare/v1.6.27...v1.6.28
 [1.6.27]: https://github.com/Markgatcha/memos/compare/v1.6.26...v1.6.27
 [1.6.26]: https://github.com/Markgatcha/memos/compare/v1.5.0...v1.6.26
 [1.5.0]: https://github.com/Markgatcha/memos/compare/v1.5.0-beta.1...v1.5.0

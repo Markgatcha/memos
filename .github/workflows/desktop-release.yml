@@ -50,6 +50,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          persist-credentials: false
           ref: ${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       - name: Resolve tag and version
@@ -124,6 +125,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          persist-credentials: false
           ref: ${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       # Same list as desktop-gpui.yml; keep the two in sync.
@@ -327,17 +329,17 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          sha256sum -- * > SHA256SUMS.txt
+          sha256sum -- ./* > SHA256SUMS.txt
           cat SHA256SUMS.txt
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$TAG" * --clobber -R "$GITHUB_REPOSITORY"
+            gh release upload "$TAG" ./* --clobber -R "$GITHUB_REPOSITORY"
             echo "::notice::Updated assets on existing release $TAG"
           else
             notes="MemOS Desktop $VERSION. See apps/desktop-gpui/CHANGELOG.md for changes.
 
           Downloads: Windows installer (.msi) and portable .zip, macOS (.dmg) and .tar.gz, Linux (.deb, .rpm, .tar.gz). Verify with SHA256SUMS.txt.
           Code-signing and notarization run automatically when repository signing secrets are configured; see docs/releasing.md."
-            gh release create "$TAG" * -R "$GITHUB_REPOSITORY" \
+            gh release create "$TAG" ./* -R "$GITHUB_REPOSITORY" \
               --draft --latest=false --verify-tag \
               --title "MemOS Desktop $VERSION" \
               --notes "$notes"
