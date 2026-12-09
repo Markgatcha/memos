@@ -74,12 +74,12 @@ runs:
         prefix="$RUNNER_TEMP/memos-verify"
         mkdir -p "$prefix"
         npm install --no-save --no-audit --no-fund --prefix "$prefix" "@mem-os/sdk@${MEMOS_VERSION}"
-        echo "MEMOS_VERIFY_SDK_DIR=$prefix" >> "$GITHUB_ENV"
 
     - name: Run memos eval
       id: verify
       shell: bash
       env:
+        MEMOS_VERIFY_SDK_DIR: ${{ runner.temp }}/memos-verify
         MEMOS_VERIFY_CORPUS: ${{ inputs.corpus }}
         MEMOS_VERIFY_DB: ${{ inputs.db }}
         MEMOS_VERIFY_K: ${{ inputs.k }}
