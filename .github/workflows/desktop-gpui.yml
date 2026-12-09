@@ -27,7 +27,10 @@ jobs:
   verify:
     name: Verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    # 20, not 10: on the 1.6.28 prep branch the job timed out mid
+    # crash-scrubber step after Clippy and the library tests had already
+    # passed (the Recall Lab / What-If desktop commits grew the build).
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: apps/desktop-gpui

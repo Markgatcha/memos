@@ -48,6 +48,7 @@ nav:
       - Installation: installation.md
       - Your first memory: quickstart-ingest.md
       - MemOS Desktop: desktop-app.md
+      - Desktop performance: desktop-perf.md
       - Harness matrix: harness-matrix.md
       - FAQ and comparisons: faq.md
   - Concepts:
@@ -56,8 +57,12 @@ nav:
       - Fidelity levels: fidelity-levels.md
       - Temporal events and reminders: temporal-events.md
       - Recall inspector, feedback, and health: recall-inspector.md
+      - Query planner: query-planner.md
+      - Drift detection: drift-detection.md
   - Guides:
       - Memory operations: memory-guide.md
+      - MemFS mounts: memfs.md
+      - Recall budgets: recall-budget.md
       - Document ingestion: ingestion.md
       - Preferences: preferences.md
       - Session hooks: session-hooks.md
@@ -76,12 +81,16 @@ nav:
       - HTTP API: reference/http-api.md
       - TypeScript API: api-reference.md
       - MCP compatibility: mcp-compatibility.md
+      - Answer audit: answer-audit.md
+      - Retrieval debugging: retrieval-debugging.md
+      - LAFS harness: lafs-harness.md
       - Memory Explorer (MCP App): mcp-apps-explorer.md
       - Open benchmark leaderboard: benchmark-leaderboard.md
       - Documentation coverage: coverage.md
   - Operations:
       - Security model: security-model.md
       - Privacy and diagnostics: privacy.md
+      - Beta channel: beta-updates.md
       - Tamper-evident log: tamper-log.md
       - Operations runbook: operations.md
       - Releasing: releasing.md
