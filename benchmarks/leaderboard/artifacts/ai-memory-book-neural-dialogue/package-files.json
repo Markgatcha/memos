@@ -1,0 +1,372 @@
+{
+  "package": "ai-memory-book-neural-dialogue",
+  "fileCount": 87,
+  "totalBytes": 10644450,
+  "excludes": "This manifest excludes itself. No generated work directories, model weights, tokenizer assets, or raw benchmark dataset are included.",
+  "frozenSourcesVerified": [
+    "baseline.py",
+    "candidate.py",
+    "dialogue.py",
+    "experiment.py",
+    "independent_compare.py",
+    "models/manifest.json",
+    "neural_dialogue.py",
+    "neural_independent_compare.py",
+    "neural_replay.mjs",
+    "neural_search.py",
+    "replay.mjs",
+    "rerank.py",
+    "score_dev.mjs",
+    "search.py"
+  ],
+  "files": {
+    ".gitignore": {
+      "sha256": "a3a598d2d44be78e8c3afeed2b48d4a5223277682c8717e211dd63dfb1ec2b32",
+      "bytes": 104
+    },
+    "LEXICAL_RESULT.md": {
+      "sha256": "c047da8911f694ee5e4f81d81051b99c5263e464ec47f9f082f95a492c2ffd7d",
+      "bytes": 2814
+    },
+    "NOTICE.md": {
+      "sha256": "3653d94a4ecda507d5cbd43b06287ab04c184a79a9f8c080b67c5de4dfd2af9f",
+      "bytes": 2327
+    },
+    "README.md": {
+      "sha256": "669eee14701e1879a9ce7abd2881f20f99902314e39eadc617332e6c4ae1d2ba",
+      "bytes": 6906
+    },
+    "REPORT.md": {
+      "sha256": "77573a0411bb1fb3df33529d9977f8d74d95cbec5c25aa91a0b120980206ca19",
+      "bytes": 10487
+    },
+    "ai-memory-book-retrieval.draft.json": {
+      "sha256": "e78858bf028a7b40624d26e6be4c4e3e025660b2b4c4d3fa80855ed0c990684e",
+      "bytes": 2798
+    },
+    "baseline.py": {
+      "sha256": "eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+      "bytes": 4660
+    },
+    "bootstrap-validation-cached-native.log": {
+      "sha256": "19998fb677e8a00862e48cb0d3df94ad795cd39df81a948f5c5700efad9cb45f",
+      "bytes": 2021
+    },
+    "bootstrap-validation.json": {
+      "sha256": "7fda3edb07f39b75a4dc2c3b7ee7afae2ff986b326adadee9020d0ce935f538b",
+      "bytes": 1675
+    },
+    "bootstrap.py": {
+      "sha256": "19a788e24372916801706454865d8b2858991a9106cc21e2bcbb79d6bf3957df",
+      "bytes": 7297
+    },
+    "candidate.py": {
+      "sha256": "c1eac42033c584e2c49cc198af525a69a573f0f1734051bc8831fe9a8d83f4f4",
+      "bytes": 10909
+    },
+    "ci-repeats/neural-repeat-1/baseline-questions-1.jsonl": {
+      "sha256": "8ca4ddefccafa331bd149eaa897e76836e4088ec56e8f52a2e9cedf2e4fd1f59",
+      "bytes": 512918
+    },
+    "ci-repeats/neural-repeat-1/independent-comparison.json": {
+      "sha256": "608b9f733a2bf423c150dc31cb435caa7461738f5e6dd2ceb6cf14844d8179eb",
+      "bytes": 4873
+    },
+    "ci-repeats/neural-repeat-1/measurement.json": {
+      "sha256": "3ceefca0ce09985b33475225f23d1f2b2f5d0b80824abd390bb8bb4ce2a2f999",
+      "bytes": 18926
+    },
+    "ci-repeats/neural-repeat-1/neural-questions-1.jsonl": {
+      "sha256": "9eb8f805345e6c4fed381f9bb18062a0ebe05e62296213ceadebe7b5b2adbf35",
+      "bytes": 511706
+    },
+    "ci-repeats/neural-repeat-2/baseline-questions-1.jsonl": {
+      "sha256": "4372b26e23a31d5d1508dc52e0677329725f6b291fe4b3ce3f5efd39d2bb97de",
+      "bytes": 513222
+    },
+    "ci-repeats/neural-repeat-2/independent-comparison.json": {
+      "sha256": "b52c91717f88393b0a1faa3e12936a0d8a9cf600802c5955d5ad7f6329599d8c",
+      "bytes": 4908
+    },
+    "ci-repeats/neural-repeat-2/measurement.json": {
+      "sha256": "512af3def3d271decc4e6e9989eeb618c3a34aa2a4793286ef1a609ecfa2cdd5",
+      "bytes": 18956
+    },
+    "ci-repeats/neural-repeat-2/neural-questions-1.jsonl": {
+      "sha256": "88593ce917605b067757e0e17436dda24afd8e852790261915ec9c1560bb3e51",
+      "bytes": 511157
+    },
+    "ci-repeats/neural-repeat-3/baseline-questions-1.jsonl": {
+      "sha256": "ca250028c41a204247a6ebaff462736637f94e101d2f288c3fc2b54df45e98ff",
+      "bytes": 513204
+    },
+    "ci-repeats/neural-repeat-3/independent-comparison.json": {
+      "sha256": "b52c91717f88393b0a1faa3e12936a0d8a9cf600802c5955d5ad7f6329599d8c",
+      "bytes": 4908
+    },
+    "ci-repeats/neural-repeat-3/measurement.json": {
+      "sha256": "93a8ae627a741cad6651fbd35ecfdb9cd7c3ff996259a2440eca93666b7e9ecf",
+      "bytes": 18951
+    },
+    "ci-repeats/neural-repeat-3/neural-questions-1.jsonl": {
+      "sha256": "1ce0279be31bfb1c86f7d328f7cf3fd908a6d5b34e3cc4ca82a85ef2ba8699d0",
+      "bytes": 511253
+    },
+    "compare_repeats.py": {
+      "sha256": "ca1987f62ef1e5a320e17a8dc2fac01da2663eb2c60dc1790432fec7878fd39a",
+      "bytes": 5055
+    },
+    "core-wrapper.sh.in": {
+      "sha256": "a8909b6c259d44bd7572e1c61d683042bebdaf84604dbc175318f08300712865",
+      "bytes": 1350
+    },
+    "development-ledger.json": {
+      "sha256": "e65350c6c7554c9edb4c89e26bd80bb8ea2de1ebe7eedd8241bbac7b383c7ff1",
+      "bytes": 333
+    },
+    "dialogue.py": {
+      "sha256": "8db3378960e205571d9eafba9d18214ecc900887593b37632033d17fe34c43e5",
+      "bytes": 5932
+    },
+    "experiment.py": {
+      "sha256": "e764f061a008b2b796cfc1a18229af7baa8ac40a20ea0f32d84ab64e6fcb2e2f",
+      "bytes": 960
+    },
+    "full-lexical-first/baseline-questions-1.jsonl": {
+      "sha256": "16b7b589f8a58685d0018432e013aac315efbe8a1056eaab7dcb9426f803d751",
+      "bytes": 513360
+    },
+    "full-lexical-first/context-questions-1.jsonl": {
+      "sha256": "59d996213f070f5b341d6fe955cc009e602794fc4d8e7bbb0448fbbec3eace27",
+      "bytes": 513395
+    },
+    "full-lexical-first/independent-comparison.json": {
+      "sha256": "4ed351535ef24350cd2b0e99890dfb199ed438fc634c36d2ff424101ae232bea",
+      "bytes": 4930
+    },
+    "full-lexical-first/measurement.json": {
+      "sha256": "cbc97961c4f40852505942f5bdef9d8c5c17e1750a8c36b5ebece78c462a1be0",
+      "bytes": 18560
+    },
+    "full-lexical-repeat3/baseline-questions-1.jsonl": {
+      "sha256": "77e8aa38c170bc9b7e9b48a18f8823c8d80fe6649fbd5e2cace0776cfa20da5a",
+      "bytes": 513434
+    },
+    "full-lexical-repeat3/baseline-questions-2.jsonl": {
+      "sha256": "9876aa52f6f9413be749e52a751e8bd2f01c96498835fe3d53779220ede09e73",
+      "bytes": 513455
+    },
+    "full-lexical-repeat3/baseline-questions-3.jsonl": {
+      "sha256": "ff6a2feceac335fe9341fe8334262e85ef1604d3b0954d491da0a4d8e26475f0",
+      "bytes": 513427
+    },
+    "full-lexical-repeat3/context-questions-1.jsonl": {
+      "sha256": "ee98a40001fe9e8e6d169f85320d706f2cc8090c5e8b7d6726dc872bbdeed140",
+      "bytes": 513355
+    },
+    "full-lexical-repeat3/context-questions-2.jsonl": {
+      "sha256": "4d93e557dec929456a103c7ff315c81d52a0ac07a3e44ba7d263ee74add4b7bd",
+      "bytes": 513264
+    },
+    "full-lexical-repeat3/context-questions-3.jsonl": {
+      "sha256": "57133fd69c4e436b9545ad0e68319456375286ca8c8862be233bf3543bea635c",
+      "bytes": 513329
+    },
+    "full-lexical-repeat3/independent-comparison.json": {
+      "sha256": "b985789999f4ba25363327583b828ddb0b1d2bb72cdc2dca088244f4deb0bf90",
+      "bytes": 6962
+    },
+    "full-lexical-repeat3/measurement.json": {
+      "sha256": "bfa585bd53b3d5b0c34dda2ab0d935be8b35867f15dd334081612e95763d9ef7",
+      "bytes": 53605
+    },
+    "full-neural-first/baseline-questions-1.jsonl": {
+      "sha256": "a9ba184f7b115f20f96224b39a428775c4d8a82b68cd089b6b99747dd24d5894",
+      "bytes": 513417
+    },
+    "full-neural-first/independent-comparison.json": {
+      "sha256": "b52c91717f88393b0a1faa3e12936a0d8a9cf600802c5955d5ad7f6329599d8c",
+      "bytes": 4908
+    },
+    "full-neural-first/measurement.json": {
+      "sha256": "802f31062a68246e9638c408bffd9230e8a96f201b1f871efdd4920b3f51e929",
+      "bytes": 18963
+    },
+    "full-neural-first/neural-questions-1.jsonl": {
+      "sha256": "1e0a5cd0d548993039fb14891ffa7d44c901356833ff8532e7556e9d9aac4387",
+      "bytes": 511335
+    },
+    "github-artifact-provenance.json": {
+      "sha256": "a5f34ca3f93bf2de968682f98bb58304667950362d2568b004b32c762c94c681",
+      "bytes": 1878
+    },
+    "grid1.json": {
+      "sha256": "19d5047eeb6516a07c3fd952162074faa1fd1ecb5279002fe91b54ea370f746a",
+      "bytes": 3155
+    },
+    "grid2.json": {
+      "sha256": "73de3aff236b359717296e73b1ae42dd149cf1ac1f61ca0b37f6a6b1658982fb",
+      "bytes": 2121
+    },
+    "grid3.json": {
+      "sha256": "092be798d8b993a24f22b8d43707e84ca40b00f9c25fce3f4188fdfd664a4f35",
+      "bytes": 2578
+    },
+    "grid4.json": {
+      "sha256": "aecf2a318ffc322ae1389ca3508d4bb97bf89faeb2b138d1404bb3aff3a8b673",
+      "bytes": 2523
+    },
+    "grid5.json": {
+      "sha256": "ceea7e329e8969695a46dac7cdfecaabe5fe6c2a5d59b03585c17bddb6f22ea9",
+      "bytes": 3787
+    },
+    "heldout-three-ci-verification.json": {
+      "sha256": "ed2fc2a61e73c62b5008fc4cdebf38db72f723b8f454783b27750b6068229edc",
+      "bytes": 3495
+    },
+    "history/preliminary-local-and-two-ci-check.json": {
+      "sha256": "bf6c16f50c8a1547a5ba136dd8b69501b3faedc005243e9b952e3ecc9af0cceb",
+      "bytes": 23133
+    },
+    "independent_compare.py": {
+      "sha256": "5762e189a643cff38f59ad65a501a676910085474b4f3e8fb8fffb62821fdf84",
+      "bytes": 4510
+    },
+    "iteration-scores.jsonl": {
+      "sha256": "2149e0d6349ead70b2fdcb5f949d80fb7142aa0f0ce6bcda8bb957014f278d1d",
+      "bytes": 548311
+    },
+    "lexical-freeze.json": {
+      "sha256": "9cef2bd568fb4797af511d72cf153f150b6fe3502b0f4972ad61286bc3cdf43d",
+      "bytes": 4739
+    },
+    "lexical-repeat-verification.json": {
+      "sha256": "197c224dcc37e20205725458b038f73e142e54950e20f23f3913137cc61cf5fd",
+      "bytes": 25922
+    },
+    "licenses/AI-Memory-Book-MIT.txt": {
+      "sha256": "1ac59ce409c390d94825071ca9805223edb907e993df58a2e8efdb3b4ae7bbac",
+      "bytes": 1065
+    },
+    "licenses/LoCoMo-CC-BY-NC-4.0.txt": {
+      "sha256": "3711f963c05d0be80d53e5923308a6dee31b203da23435c9cfb7c7b6e4dd5e19",
+      "bytes": 19346
+    },
+    "models/manifest.json": {
+      "sha256": "ab45fbbaa1902d50761e45ef3b3a26ec35e9c29f5c6d5f2298bd28cb51336d5b",
+      "bytes": 650
+    },
+    "neural-all-four-verification.json": {
+      "sha256": "83fd8d197ffa7dfa169cf6e171882d2c60830abe60b13963d194d1c424929088",
+      "bytes": 30839
+    },
+    "neural-conv0-screen.json": {
+      "sha256": "ce68d4fe5ad77834aaebeb5a3c70e6bae6452bdab288080214bdac828f5a4e26",
+      "bytes": 21996
+    },
+    "neural-dev-features.json": {
+      "sha256": "91bf9e741ae722a8f4011c2febf8cadddb0bcf9f3accea1bbda92a260c055200",
+      "bytes": 1384426
+    },
+    "neural-execution-proof.json": {
+      "sha256": "8ff4cbc873d6cf3f091ff015530165cff535ca3af6868fa0ea57b61818948588",
+      "bytes": 1530
+    },
+    "neural-freeze.json": {
+      "sha256": "23d7022a5e7e605c1564a805e3404370ee8d9e6cd940b64fac3549358160691b",
+      "bytes": 5114
+    },
+    "neural-model-provenance.json": {
+      "sha256": "f3a0bda6e7367983ee3946d3773a5d64d2ddf82d498e3ce8ab1b0315dd4a87af",
+      "bytes": 1048
+    },
+    "neural-module-check.json": {
+      "sha256": "42dc22b87c588a150181a0ad01d184ec85ada7f1476bc82ba5ceda5907a668c7",
+      "bytes": 249
+    },
+    "neural-rank-differences.json": {
+      "sha256": "c24be8fd3e68fbb3966974fc74c9856b56ec485360c8bc7c1f0f6e6b05f3e13e",
+      "bytes": 2138
+    },
+    "neural-three-ci-verification.json": {
+      "sha256": "7d7fd7b53aeb43ea4694a82905ce164bff8445fba594c667d43929030939878b",
+      "bytes": 26710
+    },
+    "neural_budget_grid.py": {
+      "sha256": "b19a3fc30c65d89fa0bd9531ef71e771e949f400c85ea97d2e153009318e9ccd",
+      "bytes": 958
+    },
+    "neural_dialogue.py": {
+      "sha256": "399f515d60da01aa63e82671a2e0088847ba7fee3860b2f74a52e5b279ef8939",
+      "bytes": 3361
+    },
+    "neural_grid.py": {
+      "sha256": "d1b048f84cb53c21888c2e4b4ff9b056f6a0867f9a83b18a4d13a5f54f477629",
+      "bytes": 1148
+    },
+    "neural_independent_compare.py": {
+      "sha256": "2d67b783ca746b6d44dc0b50c38f6f7a93411238cdbb27127f828809333d3bc6",
+      "bytes": 4507
+    },
+    "neural_replay.mjs": {
+      "sha256": "51b3a28e89f9fd356be975010513a28c4f41d3b5d37470bca8a20ddfc1aa526c",
+      "bytes": 5593
+    },
+    "neural_search.py": {
+      "sha256": "ec2b90203cf923a45f8eb355cd92271643d993516d7873f04adca8f645ba385f",
+      "bytes": 1581
+    },
+    "packaging-guard-checks.json": {
+      "sha256": "98a40c80c99ea5665d9c8e717d9d461de3e63d830ffb49d4623fde4975a5ddc0",
+      "bytes": 5451
+    },
+    "prepare_development.py": {
+      "sha256": "04a132ffff49ba941a0b022f2a3cab32cca651945f7635005234d6423e788bd4",
+      "bytes": 446
+    },
+    "previous-valid-manifest.json": {
+      "sha256": "38842ba0be9145ee3ec5c5651f58ccee31ba95f24444ffca42b45ee0b6c6862b",
+      "bytes": 2067
+    },
+    "protocol.json": {
+      "sha256": "5277a8ac91bb1f22f3ca85b6ba5b64bbab3be2bd73726dd423abe3d06e690dc2",
+      "bytes": 537
+    },
+    "receipt-path-map.json": {
+      "sha256": "588cf889d45e99b184da8566128a8e19bac31436494ff518ea0501d5b08fca41",
+      "bytes": 575
+    },
+    "replay.mjs": {
+      "sha256": "80f482ad37c36d8bab6f52be6e7689fc1a96b8654b324796d356ac9d68f0aa06",
+      "bytes": 5455
+    },
+    "reproduce.py": {
+      "sha256": "7b155cfa6fa577cd58c884203a1fd7dc65fafc43d211c97e2630cb3a92fdbfc1",
+      "bytes": 6740
+    },
+    "reproduce.sh": {
+      "sha256": "3be21f812af9cc0e9c276bc84303c9890bdd575e6b86ff7b5c0efc7a79836b84",
+      "bytes": 307
+    },
+    "rerank.py": {
+      "sha256": "9313d79dfe10fef5f42882874d5ae5d9a2a761c2cc2bec1890bb9abcbf3d1718",
+      "bytes": 1629
+    },
+    "route-comparison.json": {
+      "sha256": "0b0c9659f4f394f023c4a0e778c38c540c00553c8a220f5cf9e0b372a3f98ba8",
+      "bytes": 29383
+    },
+    "score_dev.mjs": {
+      "sha256": "549d934b0568336cd80a92685b5fa1620a341369051432ba51fb6bb2f66fd640",
+      "bytes": 1559
+    },
+    "search.py": {
+      "sha256": "4e96488cd6d6f9b620bb03c2eb74b37fee127dbea5c14fbacd79ceedc11029d5",
+      "bytes": 1350
+    },
+    "synthetic-checks.json": {
+      "sha256": "edde8d3123b68e1eb2fa3d615ad216177f388a8ef96955796d6f55dd25b60d18",
+      "bytes": 231
+    }
+  }
+}

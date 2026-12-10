@@ -1,0 +1,54 @@
+{
+  "classification": "Post-evaluation packaging and audit hardening only; frozen retrieval algorithm, selected weights, official scoring function, data pin, and all historical results are unchanged.",
+  "originalFreezeSha256": "3425e7d3206af46a7bf3e536356a66e9e584b5ecab082ec74a532c268ae36628",
+  "immutableRetrievalSha256": {
+    "session_retrieval.py": "cca3dbea71e7d9ff41d195d65cb04d3221640dbf98b2c73106bfe9714dec2f70",
+    "bench-metrics.ts": "b057679e1e1b1376605f3ee3dd01b4881f134869fc70c4534469680546581dd8"
+  },
+  "historicalHarness": {
+    "run.py": {
+      "path": "historical-harness/run.py.txt",
+      "sha256": "25aec21c2b323589eeeab943c78b7ae48ba7c46b565cef0f81a442f1cb61429a"
+    },
+    "score.mjs": {
+      "path": "historical-harness/score.mjs.txt",
+      "sha256": "510615287b7b27e77bb085f99fb76c6feff3d7b803a458b058b4722d2f5f81de"
+    }
+  },
+  "currentPackagingSha256": {
+    "artifact_io.py": "37b4be9d8251a836c3177ddcb5099a58487fad94ac8ba1dac283deea40d8d155",
+    "artifact_io.mjs": "602cd822744cc052df2031d7172103e4fed278d2a61c088cad9acbe5ce3234a4",
+    "verify.py": "16d200712ce872b54a1baf74b4ecfc671ea62fcf6bde28ce565f46682bd95d05",
+    "download.py": "0a7276f4c6a15957113744800cb834a75828367d7cd23ee02aa27653b14f553b",
+    "run.py": "a6188433ae03d20b475e6d28946ab4360641c0bd7ab581407a9557db812a1399",
+    "score.mjs": "2e00df32e158add1ec2dad6e6c4128b23db4daa0563ef11e036c8a6511c602bb",
+    "summarize.mjs": "c1c52c5dc3ea018309b92c73770545ff280f2dfa29c68098a8521f5df0bc0768",
+    "check_replay.py": "fbf0a5330dccf06ff8a510c073c1da13372c0e6186715a1f0e8a7ff6a1c53eba",
+    "replay.sh": "252540106b3e95aa8871f706f97cf3bf986688cdaf30f4fcf4bc55f59761cc70",
+    "reproduce.sh": "5a9fa8dc37024a006089634f890652b21e736a81d040d32dc36ffd594c9a32a0"
+  },
+  "referenceMetadataSha256": {
+    "source-hashes.json": "f5609b7f04302419a76eee8f8dd6c3726fa8f0eb639eb9a77d66ffdf7810b858",
+    "dev-configs.json": "d5517ea7f2adf8a30d715b30ae0714bb14a144f4c2e2841fc0c236354a7ed280",
+    "dataset.json": "3c360e6482a76248b4f0b1e44bca77efa7b7834b60fbe66fa24826011cb35949"
+  },
+  "changes": [
+    "Fresh external output directories and explicit input filenames replace in-place reference writes and directory globbing.",
+    "Unique staged temporary files and atomic no-clobber publication prevent truncation, aliasing, and shared temporary-file collisions.",
+    "Explicit exceptions retain source, receipt, and metric validation under Python optimization.",
+    "Empty pooled retrieval depth reports precision zero, matching the official evaluator; all historical nonempty-case formulas and metrics are unchanged.",
+    "Documentation describes exact surface-token deduplication followed by Porter matching; no stemming or retrieval implementation changes."
+  ],
+  "historicalResultsSha256": {
+    "measurement.json": "ab30e32a308268825039faafd26d6f1f3fd0da0b9d5b7e1f49ac294fd2213e8e",
+    "full-1.jsonl.gz": "3be99704f20df542efef05896bd3a657fb32af6ef8981701e5fee8f8fcd5d614",
+    "full-2.jsonl.gz": "010664dfcfe6eefb17b9b4f34c0ed42cf1634c88b7f4abf1e929578260930382",
+    "full-3.jsonl.gz": "c7c797515f5bddad5369f734ee19518fe8078c6f25280763407403841ef36b29",
+    "full-1-metrics.json": "74ca662531f61c9387670ef59d67668c136a7f99d0ea991f323d8092165a64c5",
+    "full-2-metrics.json": "74ca662531f61c9387670ef59d67668c136a7f99d0ea991f323d8092165a64c5",
+    "full-3-metrics.json": "74ca662531f61c9387670ef59d67668c136a7f99d0ea991f323d8092165a64c5",
+    "dev-1.jsonl.gz": "21b6b778283f75211ae30822bccaca6a6a394b345c3ed08743095cefb0743ef7",
+    "dev-1-features.jsonl.gz": "e8378e2b051360a55e283768d4891f5b890d58f66af5d6b9b27f31ca19994e87",
+    "dev-1-metrics.json": "712476470c405a03900a62035511a361a4a312003f6f57fa0754c407faef56e7"
+  }
+}

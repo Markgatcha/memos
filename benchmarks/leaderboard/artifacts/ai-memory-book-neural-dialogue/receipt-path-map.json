@@ -1,0 +1,11 @@
+{
+  "note": "Historical summaries preserve their original path labels. This map locates the corresponding immutable receipts in this portable package.",
+  "paths": {
+    "dialogue-r3/full-neural-first": "full-neural-first",
+    "dialogue-r3/full-lexical-first": "full-lexical-first",
+    "dialogue-r3/full-lexical-repeat3": "full-lexical-repeat3",
+    "dialogue-r3/ci-audit/neural-repeat-1": "ci-repeats/neural-repeat-1",
+    "dialogue-r3/ci-audit/neural-repeat-2": "ci-repeats/neural-repeat-2",
+    "dialogue-r3/ci-audit/neural-repeat-3": "ci-repeats/neural-repeat-3"
+  }
+}

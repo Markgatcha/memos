@@ -1,0 +1,6 @@
+{
+  "candidateScoresMatchAllDevelopmentQueries": true,
+  "fusionMatchesSelectedDevelopmentRanks": true,
+  "queries": 304,
+  "inference": "Cached development logits only for this code-equivalence test; full replay always performs fresh inference."
+}

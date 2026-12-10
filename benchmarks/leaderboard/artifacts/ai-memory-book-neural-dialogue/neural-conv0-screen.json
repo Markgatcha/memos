@@ -1,0 +1,704 @@
+[
+  {
+    "contextMix": 0,
+    "lexicalWeight": 0,
+    "at5": {
+      "hitRate": 0.7055837563451777,
+      "evidenceRecall": 0.6628595600676818,
+      "evidenceRecallMicro": 0.588,
+      "allEvidenceRecall": 0.6294416243654822,
+      "precision": 0.14949238578680168,
+      "precisionMicro": 0.14939024390243902,
+      "mrr": 0.5615905245346868,
+      "ndcg": 0.5693800196762681,
+      "questionCount": 197
+    },
+    "at10": {
+      "hitRate": 0.7817258883248731,
+      "evidenceRecall": 0.7406937394247038,
+      "evidenceRecallMicro": 0.672,
+      "allEvidenceRecall": 0.700507614213198,
+      "precision": 0.08698332124728055,
+      "precisionMicro": 0.08610968733982573,
+      "mrr": 0.5712372089275642,
+      "ndcg": 0.5962057327215416,
+      "questionCount": 197
+    },
+    "perCategory": {
+      "adversarial": {
+        "questionCount": 47,
+        "hitAt10": 0.7446808510638298,
+        "evidenceRecallAt10": 0.7340425531914894,
+        "allEvidenceRecallAt10": 0.723404255319149,
+        "precisionAt10": 0.07446808510638302,
+        "mrr": 0.521563660925363,
+        "ndcgAt10": 0.5670747999418128
+      },
+      "multi_hop": {
+        "questionCount": 32,
+        "hitAt10": 0.6875,
+        "evidenceRecallAt10": 0.4973958333333333,
+        "allEvidenceRecallAt10": 0.3125,
+        "precisionAt10": 0.10758928571428575,
+        "mrr": 0.4644097222222222,
+        "ndcgAt10": 0.39548944653602014
+      },
+      "open_domain": {
+        "questionCount": 11,
+        "hitAt10": 0.5454545454545454,
+        "evidenceRecallAt10": 0.4090909090909091,
+        "allEvidenceRecallAt10": 0.2727272727272727,
+        "precisionAt10": 0.07727272727272728,
+        "mrr": 0.2932900432900433,
+        "ndcgAt10": 0.28474984142238
+      },
+      "single_hop": {
+        "questionCount": 70,
+        "hitAt10": 0.8,
+        "evidenceRecallAt10": 0.8,
+        "allEvidenceRecallAt10": 0.8,
+        "precisionAt10": 0.08142857142857138,
+        "mrr": 0.5765249433106576,
+        "ndcgAt10": 0.6305080381081053
+      },
+      "temporal": {
+        "questionCount": 37,
+        "hitAt10": 0.9459459459459459,
+        "evidenceRecallAt10": 0.9459459459459459,
+        "allEvidenceRecallAt10": 0.9459459459459459,
+        "precisionAt10": 0.09845559845559851,
+        "mrr": 0.7993564993564992,
+        "ndcgAt10": 0.8345010955814157
+      }
+    },
+    "latency": {
+      "p50": 0,
+      "p95": 0,
+      "mean": 0
+    }
+  },
+  {
+    "contextMix": 0,
+    "lexicalWeight": 1,
+    "at5": {
+      "hitRate": 0.7208121827411168,
+      "evidenceRecall": 0.6810490693739426,
+      "evidenceRecallMicro": 0.608,
+      "allEvidenceRecall": 0.6446700507614214,
+      "precision": 0.15456852791878137,
+      "precisionMicro": 0.15447154471544716,
+      "mrr": 0.5776649746192892,
+      "ndcg": 0.5868492471471869,
+      "questionCount": 197
+    },
+    "at10": {
+      "hitRate": 0.8121827411167513,
+      "evidenceRecall": 0.7660744500846023,
+      "evidenceRecallMicro": 0.696,
+      "allEvidenceRecall": 0.7208121827411168,
+      "precision": 0.0900290065264684,
+      "precisionMicro": 0.08918503331624808,
+      "mrr": 0.5903231004753847,
+      "ndcg": 0.6167065001485618,
+      "questionCount": 197
+    },
+    "perCategory": {
+      "adversarial": {
+        "questionCount": 47,
+        "hitAt10": 0.7872340425531915,
+        "evidenceRecallAt10": 0.776595744680851,
+        "allEvidenceRecallAt10": 0.7659574468085106,
+        "precisionAt10": 0.0787234042553192,
+        "mrr": 0.5401300236406619,
+        "ndcgAt10": 0.5917861795564149
+      },
+      "multi_hop": {
+        "questionCount": 32,
+        "hitAt10": 0.71875,
+        "evidenceRecallAt10": 0.5130208333333333,
+        "allEvidenceRecallAt10": 0.3125,
+        "precisionAt10": 0.11071428571428575,
+        "mrr": 0.4936135912698413,
+        "ndcgAt10": 0.42097311750558863
+      },
+      "open_domain": {
+        "questionCount": 11,
+        "hitAt10": 0.6363636363636364,
+        "evidenceRecallAt10": 0.45454545454545453,
+        "allEvidenceRecallAt10": 0.2727272727272727,
+        "precisionAt10": 0.08636363636363636,
+        "mrr": 0.3038961038961039,
+        "ndcgAt10": 0.2981830885008204
+      },
+      "single_hop": {
+        "questionCount": 70,
+        "hitAt10": 0.8285714285714286,
+        "evidenceRecallAt10": 0.8285714285714286,
+        "allEvidenceRecallAt10": 0.8285714285714286,
+        "precisionAt10": 0.08428571428571423,
+        "mrr": 0.5976530612244897,
+        "ndcgAt10": 0.6536726475530807
+      },
+      "temporal": {
+        "questionCount": 37,
+        "hitAt10": 0.9459459459459459,
+        "evidenceRecallAt10": 0.9459459459459459,
+        "allEvidenceRecallAt10": 0.9459459459459459,
+        "precisionAt10": 0.09845559845559851,
+        "mrr": 0.809009009009009,
+        "ndcgAt10": 0.8424051629111281
+      }
+    },
+    "latency": {
+      "p50": 0,
+      "p95": 0,
+      "mean": 0
+    }
+  },
+  {
+    "contextMix": 0,
+    "lexicalWeight": 4,
+    "at5": {
+      "hitRate": 0.7614213197969543,
+      "evidenceRecall": 0.7165820642978005,
+      "evidenceRecallMicro": 0.644,
+      "allEvidenceRecall": 0.6751269035532995,
+      "precision": 0.16370558375634486,
+      "precisionMicro": 0.16361788617886178,
+      "mrr": 0.59077834179357,
+      "ndcg": 0.6074800499972852,
+      "questionCount": 197
+    },
+    "at10": {
+      "hitRate": 0.8477157360406091,
+      "evidenceRecall": 0.8011844331641285,
+      "evidenceRecallMicro": 0.736,
+      "allEvidenceRecall": 0.7563451776649747,
+      "precision": 0.09510514865844816,
+      "precisionMicro": 0.09431060994361866,
+      "mrr": 0.6029872693578275,
+      "ndcg": 0.6374182380277105,
+      "questionCount": 197
+    },
+    "perCategory": {
+      "adversarial": {
+        "questionCount": 47,
+        "hitAt10": 0.851063829787234,
+        "evidenceRecallAt10": 0.851063829787234,
+        "allEvidenceRecallAt10": 0.851063829787234,
+        "precisionAt10": 0.08723404255319152,
+        "mrr": 0.5698581560283689,
+        "ndcgAt10": 0.6326637990206889
+      },
+      "multi_hop": {
+        "questionCount": 32,
+        "hitAt10": 0.78125,
+        "evidenceRecallAt10": 0.5260416666666667,
+        "allEvidenceRecallAt10": 0.28125,
+        "precisionAt10": 0.11696428571428576,
+        "mrr": 0.4784722222222222,
+        "ndcgAt10": 0.42307885120492755
+      },
+      "open_domain": {
+        "questionCount": 11,
+        "hitAt10": 0.5454545454545454,
+        "evidenceRecallAt10": 0.45454545454545453,
+        "allEvidenceRecallAt10": 0.36363636363636365,
+        "precisionAt10": 0.09545454545454546,
+        "mrr": 0.30303030303030304,
+        "ndcgAt10": 0.3046050629513041
+      },
+      "single_hop": {
+        "questionCount": 70,
+        "hitAt10": 0.8714285714285714,
+        "evidenceRecallAt10": 0.8714285714285714,
+        "allEvidenceRecallAt10": 0.8714285714285714,
+        "precisionAt10": 0.0885714285714285,
+        "mrr": 0.6215816326530614,
+        "ndcgAt10": 0.6833497823051288
+      },
+      "temporal": {
+        "questionCount": 37,
+        "hitAt10": 0.9459459459459459,
+        "evidenceRecallAt10": 0.9459459459459459,
+        "allEvidenceRecallAt10": 0.9459459459459459,
+        "precisionAt10": 0.09845559845559851,
+        "mrr": 0.8067567567567567,
+        "ndcgAt10": 0.8408792066244772
+      }
+    },
+    "latency": {
+      "p50": 0,
+      "p95": 0,
+      "mean": 0
+    }
+  },
+  {
+    "contextMix": 0.5,
+    "lexicalWeight": 0,
+    "at5": {
+      "hitRate": 0.8121827411167513,
+      "evidenceRecall": 0.7660744500846025,
+      "evidenceRecallMicro": 0.676,
+      "allEvidenceRecall": 0.7258883248730964,
+      "precision": 0.17182741116751243,
+      "precisionMicro": 0.1717479674796748,
+      "mrr": 0.6247884940778341,
+      "ndcg": 0.6397866926054878,
+      "questionCount": 197
+    },
+    "at10": {
+      "hitRate": 0.8781725888324873,
+      "evidenceRecall": 0.8282571912013535,
+      "evidenceRecallMicro": 0.744,
+      "allEvidenceRecall": 0.7817258883248731,
+      "precision": 0.09612037708484411,
+      "precisionMicro": 0.09533572526909277,
+      "mrr": 0.6327975183305132,
+      "ndcg": 0.6611407827703559,
+      "questionCount": 197
+    },
+    "perCategory": {
+      "adversarial": {
+        "questionCount": 47,
+        "hitAt10": 0.8936170212765957,
+        "evidenceRecallAt10": 0.8936170212765957,
+        "allEvidenceRecallAt10": 0.8936170212765957,
+        "precisionAt10": 0.09148936170212768,
+        "mrr": 0.6240543735224585,
+        "ndcgAt10": 0.685364938151454
+      },
+      "multi_hop": {
+        "questionCount": 32,
+        "hitAt10": 0.75,
+        "evidenceRecallAt10": 0.5052083333333333,
+        "allEvidenceRecallAt10": 0.28125,
+        "precisionAt10": 0.10758928571428576,
+        "mrr": 0.5098958333333333,
+        "ndcgAt10": 0.41221712682198186
+      },
+      "open_domain": {
+        "questionCount": 11,
+        "hitAt10": 0.6363636363636364,
+        "evidenceRecallAt10": 0.45454545454545453,
+        "allEvidenceRecallAt10": 0.2727272727272727,
+        "precisionAt10": 0.08636363636363636,
+        "mrr": 0.32222222222222224,
+        "ndcgAt10": 0.30636000477028386
+      },
+      "single_hop": {
+        "questionCount": 70,
+        "hitAt10": 0.9142857142857143,
+        "evidenceRecallAt10": 0.9142857142857143,
+        "allEvidenceRecallAt10": 0.9142857142857143,
+        "precisionAt10": 0.09285714285714276,
+        "mrr": 0.6525,
+        "ndcgAt10": 0.7170965749278422
+      },
+      "temporal": {
+        "questionCount": 37,
+        "hitAt10": 0.972972972972973,
+        "evidenceRecallAt10": 0.972972972972973,
+        "allEvidenceRecallAt10": 0.972972972972973,
+        "precisionAt10": 0.10115830115830123,
+        "mrr": 0.8052552552552552,
+        "ndcgAt10": 0.8452679393761195
+      }
+    },
+    "latency": {
+      "p50": 0,
+      "p95": 0,
+      "mean": 0
+    }
+  },
+  {
+    "contextMix": 0.5,
+    "lexicalWeight": 1,
+    "at5": {
+      "hitRate": 0.817258883248731,
+      "evidenceRecall": 0.7698815566835873,
+      "evidenceRecallMicro": 0.684,
+      "allEvidenceRecall": 0.7258883248730964,
+      "precision": 0.1738578680203044,
+      "precisionMicro": 0.17378048780487804,
+      "mrr": 0.635871404399323,
+      "ndcg": 0.6492278767818513,
+      "questionCount": 197
+    },
+    "at10": {
+      "hitRate": 0.8781725888324873,
+      "evidenceRecall": 0.8295262267343485,
+      "evidenceRecallMicro": 0.748,
+      "allEvidenceRecall": 0.7817258883248731,
+      "precision": 0.09662799129804209,
+      "precisionMicro": 0.09584828293182983,
+      "mrr": 0.6439066150995084,
+      "ndcg": 0.6701628576689089,
+      "questionCount": 197
+    },
+    "perCategory": {
+      "adversarial": {
+        "questionCount": 47,
+        "hitAt10": 0.8936170212765957,
+        "evidenceRecallAt10": 0.8936170212765957,
+        "allEvidenceRecallAt10": 0.8936170212765957,
+        "precisionAt10": 0.09148936170212768,
+        "mrr": 0.6245271867612292,
+        "ndcgAt10": 0.6858868864773587
+      },
+      "multi_hop": {
+        "questionCount": 32,
+        "hitAt10": 0.75,
+        "evidenceRecallAt10": 0.5130208333333333,
+        "allEvidenceRecallAt10": 0.28125,
+        "precisionAt10": 0.11071428571428575,
+        "mrr": 0.5318080357142858,
+        "ndcgAt10": 0.4304018620391297
+      },
+      "open_domain": {
+        "questionCount": 11,
+        "hitAt10": 0.6363636363636364,
+        "evidenceRecallAt10": 0.45454545454545453,
+        "allEvidenceRecallAt10": 0.2727272727272727,
+        "precisionAt10": 0.08636363636363636,
+        "mrr": 0.3185425685425685,
+        "ndcgAt10": 0.30638956319646293
+      },
+      "single_hop": {
+        "questionCount": 70,
+        "hitAt10": 0.9142857142857143,
+        "evidenceRecallAt10": 0.9142857142857143,
+        "allEvidenceRecallAt10": 0.9142857142857143,
+        "precisionAt10": 0.09285714285714276,
+        "mrr": 0.669404761904762,
+        "ndcgAt10": 0.7301389898704436
+      },
+      "temporal": {
+        "questionCount": 37,
+        "hitAt10": 0.972972972972973,
+        "evidenceRecallAt10": 0.972972972972973,
+        "allEvidenceRecallAt10": 0.972972972972973,
+        "precisionAt10": 0.10115830115830123,
+        "mrr": 0.813963963963964,
+        "ndcgAt10": 0.8522304114863514
+      }
+    },
+    "latency": {
+      "p50": 0,
+      "p95": 0,
+      "mean": 0
+    }
+  },
+  {
+    "contextMix": 0.5,
+    "lexicalWeight": 4,
+    "at5": {
+      "hitRate": 0.8324873096446701,
+      "evidenceRecall": 0.7863790186125212,
+      "evidenceRecallMicro": 0.704,
+      "allEvidenceRecall": 0.7411167512690355,
+      "precision": 0.17893401015228416,
+      "precisionMicro": 0.17886178861788618,
+      "mrr": 0.6440778341793568,
+      "ndcg": 0.6628631232432046,
+      "questionCount": 197
+    },
+    "at10": {
+      "hitRate": 0.8984771573604061,
+      "evidenceRecall": 0.8527918781725888,
+      "evidenceRecallMicro": 0.776,
+      "allEvidenceRecall": 0.8071065989847716,
+      "precision": 0.10018129079042792,
+      "precisionMicro": 0.09943618657098924,
+      "mrr": 0.653071871726694,
+      "ndcg": 0.6862723619370652,
+      "questionCount": 197
+    },
+    "perCategory": {
+      "adversarial": {
+        "questionCount": 47,
+        "hitAt10": 1,
+        "evidenceRecallAt10": 1,
+        "allEvidenceRecallAt10": 1,
+        "precisionAt10": 0.10212765957446808,
+        "mrr": 0.6669030732860519,
+        "ndcgAt10": 0.742905546944967
+      },
+      "multi_hop": {
+        "questionCount": 32,
+        "hitAt10": 0.78125,
+        "evidenceRecallAt10": 0.53125,
+        "allEvidenceRecallAt10": 0.28125,
+        "precisionAt10": 0.11696428571428576,
+        "mrr": 0.5015997023809524,
+        "ndcgAt10": 0.43205880168396854
+      },
+      "open_domain": {
+        "questionCount": 11,
+        "hitAt10": 0.5454545454545454,
+        "evidenceRecallAt10": 0.45454545454545453,
+        "allEvidenceRecallAt10": 0.36363636363636365,
+        "precisionAt10": 0.09545454545454546,
+        "mrr": 0.32954545454545453,
+        "ndcgAt10": 0.31512967092346894
+      },
+      "single_hop": {
+        "questionCount": 70,
+        "hitAt10": 0.9285714285714286,
+        "evidenceRecallAt10": 0.9285714285714286,
+        "allEvidenceRecallAt10": 0.9285714285714286,
+        "precisionAt10": 0.0942857142857142,
+        "mrr": 0.6828741496598639,
+        "ndcgAt10": 0.7441999614346996
+      },
+      "temporal": {
+        "questionCount": 37,
+        "hitAt10": 0.918918918918919,
+        "evidenceRecallAt10": 0.918918918918919,
+        "allEvidenceRecallAt10": 0.918918918918919,
+        "precisionAt10": 0.0957528957528958,
+        "mrr": 0.8063063063063063,
+        "ndcgAt10": 0.8349402502895776
+      }
+    },
+    "latency": {
+      "p50": 0,
+      "p95": 0,
+      "mean": 0
+    }
+  },
+  {
+    "contextMix": 1,
+    "lexicalWeight": 0,
+    "at5": {
+      "hitRate": 0.766497461928934,
+      "evidenceRecall": 0.7178510998307953,
+      "evidenceRecallMicro": 0.616,
+      "allEvidenceRecall": 0.6751269035532995,
+      "precision": 0.15659898477157322,
+      "precisionMicro": 0.1565040650406504,
+      "mrr": 0.48485617597292724,
+      "ndcg": 0.5332290309432776,
+      "questionCount": 197
+    },
+    "at10": {
+      "hitRate": 0.8375634517766497,
+      "evidenceRecall": 0.7855329949238579,
+      "evidenceRecallMicro": 0.688,
+      "allEvidenceRecall": 0.7411167512690355,
+      "precision": 0.08901377810007242,
+      "precisionMicro": 0.08815991799077397,
+      "mrr": 0.4948654419466602,
+      "ndcg": 0.5571476938103541,
+      "questionCount": 197
+    },
+    "perCategory": {
+      "adversarial": {
+        "questionCount": 47,
+        "hitAt10": 0.9574468085106383,
+        "evidenceRecallAt10": 0.9574468085106383,
+        "allEvidenceRecallAt10": 0.9574468085106383,
+        "precisionAt10": 0.0978723404255319,
+        "mrr": 0.693853427895981,
+        "ndcgAt10": 0.75923606429237
+      },
+      "multi_hop": {
+        "questionCount": 32,
+        "hitAt10": 0.6875,
+        "evidenceRecallAt10": 0.3984375,
+        "allEvidenceRecallAt10": 0.15625,
+        "precisionAt10": 0.08258928571428573,
+        "mrr": 0.25085565476190474,
+        "ndcgAt10": 0.23776466582921105
+      },
+      "open_domain": {
+        "questionCount": 11,
+        "hitAt10": 0.36363636363636365,
+        "evidenceRecallAt10": 0.2727272727272727,
+        "allEvidenceRecallAt10": 0.18181818181818182,
+        "precisionAt10": 0.05909090909090909,
+        "mrr": 0.23484848484848483,
+        "ndcgAt10": 0.19608826760039183
+      },
+      "single_hop": {
+        "questionCount": 70,
+        "hitAt10": 0.8714285714285714,
+        "evidenceRecallAt10": 0.8714285714285714,
+        "allEvidenceRecallAt10": 0.8714285714285714,
+        "precisionAt10": 0.0885714285714285,
+        "mrr": 0.5276190476190477,
+        "ndcgAt10": 0.6142489896016279
+      },
+      "temporal": {
+        "questionCount": 37,
+        "hitAt10": 0.8918918918918919,
+        "evidenceRecallAt10": 0.8918918918918919,
+        "allEvidenceRecallAt10": 0.8918918918918919,
+        "precisionAt10": 0.0930501930501931,
+        "mrr": 0.4684684684684685,
+        "ndcgAt10": 0.5759765172066341
+      }
+    },
+    "latency": {
+      "p50": 0,
+      "p95": 0,
+      "mean": 0
+    }
+  },
+  {
+    "contextMix": 1,
+    "lexicalWeight": 1,
+    "at5": {
+      "hitRate": 0.7969543147208121,
+      "evidenceRecall": 0.7457698815566837,
+      "evidenceRecallMicro": 0.644,
+      "allEvidenceRecall": 0.700507614213198,
+      "precision": 0.1637055837563448,
+      "precisionMicro": 0.16361788617886178,
+      "mrr": 0.5752115059221659,
+      "ndcg": 0.6050839771951122,
+      "questionCount": 197
+    },
+    "at10": {
+      "hitRate": 0.868020304568528,
+      "evidenceRecall": 0.8185279187817259,
+      "evidenceRecallMicro": 0.732,
+      "allEvidenceRecall": 0.7715736040609137,
+      "precision": 0.09459753444525018,
+      "precisionMicro": 0.0937980522808816,
+      "mrr": 0.5851905567641608,
+      "ndcg": 0.6316268745807883,
+      "questionCount": 197
+    },
+    "perCategory": {
+      "adversarial": {
+        "questionCount": 47,
+        "hitAt10": 0.9787234042553191,
+        "evidenceRecallAt10": 0.9787234042553191,
+        "allEvidenceRecallAt10": 0.9787234042553191,
+        "precisionAt10": 0.1,
+        "mrr": 0.7636524822695036,
+        "ndcgAt10": 0.8166981796427192
+      },
+      "multi_hop": {
+        "questionCount": 32,
+        "hitAt10": 0.71875,
+        "evidenceRecallAt10": 0.4765625,
+        "allEvidenceRecallAt10": 0.25,
+        "precisionAt10": 0.10133928571428574,
+        "mrr": 0.31930803571428573,
+        "ndcgAt10": 0.30539870950483045
+      },
+      "open_domain": {
+        "questionCount": 11,
+        "hitAt10": 0.5454545454545454,
+        "evidenceRecallAt10": 0.36363636363636365,
+        "allEvidenceRecallAt10": 0.18181818181818182,
+        "precisionAt10": 0.07727272727272727,
+        "mrr": 0.27965367965367965,
+        "ndcgAt10": 0.24537738861149802
+      },
+      "single_hop": {
+        "questionCount": 70,
+        "hitAt10": 0.8857142857142857,
+        "evidenceRecallAt10": 0.8857142857142857,
+        "allEvidenceRecallAt10": 0.8857142857142857,
+        "precisionAt10": 0.08999999999999993,
+        "mrr": 0.6069387755102041,
+        "ndcgAt10": 0.6765462672002512
+      },
+      "temporal": {
+        "questionCount": 37,
+        "hitAt10": 0.918918918918919,
+        "evidenceRecallAt10": 0.918918918918919,
+        "allEvidenceRecallAt10": 0.918918918918919,
+        "precisionAt10": 0.0957528957528958,
+        "mrr": 0.638138138138138,
+        "ndcgAt10": 0.7085278693597021
+      }
+    },
+    "latency": {
+      "p50": 0,
+      "p95": 0,
+      "mean": 0
+    }
+  },
+  {
+    "contextMix": 1,
+    "lexicalWeight": 4,
+    "at5": {
+      "hitRate": 0.8477157360406091,
+      "evidenceRecall": 0.7855329949238579,
+      "evidenceRecallMicro": 0.688,
+      "allEvidenceRecall": 0.7309644670050761,
+      "precision": 0.17487309644670027,
+      "precisionMicro": 0.17479674796747968,
+      "mrr": 0.6660744500846022,
+      "ndcg": 0.6779526750156436,
+      "questionCount": 197
+    },
+    "at10": {
+      "hitRate": 0.8781725888324873,
+      "evidenceRecall": 0.8354483925549915,
+      "evidenceRecallMicro": 0.752,
+      "allEvidenceRecall": 0.7918781725888325,
+      "precision": 0.09713560551124006,
+      "precisionMicro": 0.09636084059456688,
+      "mrr": 0.6705362178712433,
+      "ndcg": 0.6964527068563273,
+      "questionCount": 197
+    },
+    "perCategory": {
+      "adversarial": {
+        "questionCount": 47,
+        "hitAt10": 0.9787234042553191,
+        "evidenceRecallAt10": 0.9787234042553191,
+        "allEvidenceRecallAt10": 0.9787234042553191,
+        "precisionAt10": 0.1,
+        "mrr": 0.7863728470111447,
+        "ndcgAt10": 0.833606408817289
+      },
+      "multi_hop": {
+        "questionCount": 32,
+        "hitAt10": 0.71875,
+        "evidenceRecallAt10": 0.48697916666666663,
+        "allEvidenceRecallAt10": 0.25,
+        "precisionAt10": 0.10446428571428575,
+        "mrr": 0.3822916666666667,
+        "ndcgAt10": 0.33821821738118557
+      },
+      "open_domain": {
+        "questionCount": 11,
+        "hitAt10": 0.5454545454545454,
+        "evidenceRecallAt10": 0.45454545454545453,
+        "allEvidenceRecallAt10": 0.36363636363636365,
+        "precisionAt10": 0.09545454545454546,
+        "mrr": 0.3325757575757576,
+        "ndcgAt10": 0.3032966432577313
+      },
+      "single_hop": {
+        "questionCount": 70,
+        "hitAt10": 0.9142857142857143,
+        "evidenceRecallAt10": 0.9142857142857143,
+        "allEvidenceRecallAt10": 0.9142857142857143,
+        "precisionAt10": 0.09285714285714276,
+        "mrr": 0.7113492063492064,
+        "ndcgAt10": 0.7611863875971451
+      },
+      "temporal": {
+        "questionCount": 37,
+        "hitAt10": 0.918918918918919,
+        "evidenceRecallAt10": 0.918918918918919,
+        "allEvidenceRecallAt10": 0.918918918918919,
+        "precisionAt10": 0.0957528957528958,
+        "mrr": 0.7959459459459458,
+        "ndcgAt10": 0.8264699695256986
+      }
+    },
+    "latency": {
+      "p50": 0,
+      "p95": 0,
+      "mean": 0
+    }
+  }
+]

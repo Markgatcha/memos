@@ -1,0 +1,19 @@
+{
+  "development_conversations": [
+    0,
+    1
+  ],
+  "held_out_conversations": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "data_sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+  "baseline_sha256": "eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+  "constraint": "No questions, gold, or results of conversations 2-9 inspected before code freeze. Retrieval receives raw speaker/text sessions and question string only; no query IDs, dates, QA metadata, or evidence."
+}

@@ -1,3 +1,6 @@
 longmemeval_s.json.gz
 longmemeval_s.json.gz.part
 __pycache__/
+!bootstrap-initial-failure.log
+!bootstrap-success.log
+!packaging-audit/independent-review.log

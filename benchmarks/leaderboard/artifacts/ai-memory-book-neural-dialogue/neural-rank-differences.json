@@ -1,0 +1,70 @@
+{
+  "reference": "full-neural-first/neural-questions-1.jsonl",
+  "comparisons": [
+    {
+      "run": 1,
+      "orderedRanksSha256": "ee2aa2885c25c2ae43f9ddfa10d978f0af5ec54cf2cf1e446f52f4ca67792ea7",
+      "changedOrderedTop10": 1107,
+      "changedTop10Sets": 284,
+      "changedRetrievedEvidenceCounts": [
+        {
+          "questionId": "conv0_q51",
+          "category": "multi_hop",
+          "relevantCount": 3,
+          "localRelevantRetrieved": 0,
+          "ciRelevantRetrieved": 1
+        },
+        {
+          "questionId": "conv3_q92",
+          "category": "single_hop",
+          "relevantCount": 1,
+          "localRelevantRetrieved": 1,
+          "ciRelevantRetrieved": 0
+        },
+        {
+          "questionId": "conv3_q195",
+          "category": "single_hop",
+          "relevantCount": 1,
+          "localRelevantRetrieved": 0,
+          "ciRelevantRetrieved": 1
+        },
+        {
+          "questionId": "conv4_q65",
+          "category": "multi_hop",
+          "relevantCount": 5,
+          "localRelevantRetrieved": 3,
+          "ciRelevantRetrieved": 2
+        },
+        {
+          "questionId": "conv7_q8",
+          "category": "multi_hop",
+          "relevantCount": 4,
+          "localRelevantRetrieved": 2,
+          "ciRelevantRetrieved": 3
+        },
+        {
+          "questionId": "conv9_q130",
+          "category": "single_hop",
+          "relevantCount": 1,
+          "localRelevantRetrieved": 1,
+          "ciRelevantRetrieved": 0
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "orderedRanksSha256": "6de6b9d63d9b92bbb421da7dae92ad380a33b0696b98bd5bc2c6167647a94581",
+      "changedOrderedTop10": 0,
+      "changedTop10Sets": 0,
+      "changedRetrievedEvidenceCounts": []
+    },
+    {
+      "run": 3,
+      "orderedRanksSha256": "6de6b9d63d9b92bbb421da7dae92ad380a33b0696b98bd5bc2c6167647a94581",
+      "changedOrderedTop10": 0,
+      "changedTop10Sets": 0,
+      "changedRetrievedEvidenceCounts": []
+    }
+  ],
+  "interpretation": "Observed differences are retained; this does not establish that CPU model caused them. Frozen sources and input hashes match across all trials."
+}

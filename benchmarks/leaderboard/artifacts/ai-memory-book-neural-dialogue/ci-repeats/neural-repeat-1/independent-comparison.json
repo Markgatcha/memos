@@ -1,0 +1,156 @@
+{
+  "submittedQuestions": 1986,
+  "metricsSource": "Unmodified scripts/lib/bench-metrics.ts",
+  "metricsSha256": "b057679e1e1b1376605f3ee3dd01b4881f134869fc70c4534469680546581dd8",
+  "checks": [
+    {
+      "variant": "baseline",
+      "trial": 1,
+      "at10": {
+        "hitRate": 0.8249243188698284,
+        "evidenceRecall": 0.7720012616260346,
+        "allEvidenceRecall": 0.7260343087790111,
+        "precision": 0.09566495282943056,
+        "mrr": 0.5768942306152199,
+        "ndcg": 0.6054296558798784,
+        "evidenceRecallMicro": 0.669271758436945,
+        "precisionMicro": 0.09567336989640463,
+        "questionCount": 1982
+      },
+      "all1986InputsAndSourceSlotsVerified": true
+    },
+    {
+      "variant": "neural",
+      "trial": 1,
+      "at10": {
+        "hitRate": 0.8809283551967709,
+        "evidenceRecall": 0.8285655517958707,
+        "allEvidenceRecall": 0.7820383451059536,
+        "precision": 0.10282943315233635,
+        "mrr": 0.6623918840997554,
+        "ndcg": 0.6821391372134779,
+        "evidenceRecallMicro": 0.7197158081705151,
+        "precisionMicro": 0.10288442006906358,
+        "questionCount": 1982
+      },
+      "all1986InputsAndSourceSlotsVerified": true
+    }
+  ],
+  "comparison": {
+    "all": {
+      "baseline": {
+        "hitRate": 0.8249243188698284,
+        "evidenceRecall": 0.7720012616260346,
+        "allEvidenceRecall": 0.7260343087790111,
+        "precision": 0.09566495282943056,
+        "mrr": 0.5768942306152199,
+        "ndcg": 0.6054296558798784,
+        "evidenceRecallMicro": 0.669271758436945,
+        "precisionMicro": 0.09567336989640463,
+        "questionCount": 1982
+      },
+      "neural": {
+        "hitRate": 0.8809283551967709,
+        "evidenceRecall": 0.8285655517958707,
+        "allEvidenceRecall": 0.7820383451059536,
+        "precision": 0.10282943315233635,
+        "mrr": 0.6623918840997554,
+        "ndcg": 0.6821391372134779,
+        "evidenceRecallMicro": 0.7197158081705151,
+        "precisionMicro": 0.10288442006906358,
+        "questionCount": 1982
+      },
+      "paired": {
+        "hit": {
+          "tied": 1859,
+          "improved": 117,
+          "lost": 6
+        },
+        "allEvidence": {
+          "tied": 1857,
+          "improved": 118,
+          "lost": 7
+        },
+        "hitExactTwoSidedP": 8.41628443011684e-28,
+        "allEvidenceExactTwoSidedP": 3.98143732417019e-27,
+        "meanEvidenceRecallDifference": 0.05656429016983606
+      }
+    },
+    "development01": {
+      "baseline": {
+        "hitRate": 0.847682119205298,
+        "evidenceRecall": 0.8034768211920529,
+        "allEvidenceRecall": 0.7615894039735099,
+        "precision": 0.09393592978030098,
+        "mrr": 0.5901923683380638,
+        "ndcg": 0.6225939390294191,
+        "evidenceRecallMicro": 0.7322834645669292,
+        "precisionMicro": 0.09327983951855567,
+        "questionCount": 302
+      },
+      "neural": {
+        "hitRate": 0.9039735099337748,
+        "evidenceRecall": 0.8604304635761588,
+        "allEvidenceRecall": 0.8211920529801324,
+        "precision": 0.10088957216440703,
+        "mrr": 0.6648993482602754,
+        "ndcg": 0.6981943901102613,
+        "evidenceRecallMicro": 0.7874015748031497,
+        "precisionMicro": 0.10030090270812438,
+        "questionCount": 302
+      },
+      "paired": {
+        "hit": {
+          "tied": 285,
+          "improved": 17
+        },
+        "allEvidence": {
+          "tied": 284,
+          "improved": 18
+        },
+        "hitExactTwoSidedP": 1.52587890625e-05,
+        "allEvidenceExactTwoSidedP": 7.62939453125e-06,
+        "meanEvidenceRecallDifference": 0.05695364238410596
+      }
+    },
+    "heldout29": {
+      "baseline": {
+        "hitRate": 0.8208333333333333,
+        "evidenceRecall": 0.7663431550850006,
+        "allEvidenceRecall": 0.7196428571428571,
+        "precision": 0.09597576530612024,
+        "mrr": 0.5745037320483755,
+        "ndcg": 0.6023441716470421,
+        "evidenceRecallMicro": 0.6594083812654067,
+        "precisionMicro": 0.09610202981857374,
+        "questionCount": 1680
+      },
+      "neural": {
+        "hitRate": 0.8767857142857143,
+        "evidenceRecall": 0.8228374545591759,
+        "allEvidenceRecall": 0.775,
+        "precision": 0.10317814625850087,
+        "mrr": 0.6619411375661383,
+        "ndcg": 0.6792530143713156,
+        "evidenceRecallMicro": 0.7091207888249794,
+        "precisionMicro": 0.10334710496377462,
+        "questionCount": 1680
+      },
+      "paired": {
+        "hit": {
+          "tied": 1574,
+          "improved": 100,
+          "lost": 6
+        },
+        "allEvidence": {
+          "tied": 1573,
+          "lost": 7,
+          "improved": 100
+        },
+        "hitExactTwoSidedP": 4.46794029757118e-23,
+        "allEvidenceExactTwoSidedP": 3.4506368024142167e-22,
+        "meanEvidenceRecallDifference": 0.056494299474175634
+      }
+    }
+  }
+}

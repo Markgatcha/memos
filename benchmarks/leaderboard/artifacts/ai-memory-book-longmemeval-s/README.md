@@ -65,9 +65,13 @@ all-evidence recall in that prefix. The `personal` configuration was chosen
 because it had the highest MRR: 94.4792%. The native baseline had 100% Hit,
 99.6875% evidence recall, and 98.75% all-evidence recall.
 
-`freeze.json` records the selected weights, source pins, and code hashes
-**before** the remaining 420 questions were read. `run.py full` checks those
-hashes before executing. The ranker was not changed after full-set results.
+`freeze.json` records the selected weights, source pins, and original code
+hashes **before** the remaining 420 questions were read. Its bytes remain
+unchanged. The current packaging verifies the immutable retrieval and
+official scorer directly, and the original runner/scorer wrappers through
+byte-identical copies in `historical-harness/`. `packaging-provenance.json`
+separately hashes the current I/O and audit wrappers. The ranker and selected
+weights were not changed after full-set results.
 
 The prefix contains only `single-session-user` and `multi-session` types.
 This is an important selection limitation; it is not a representative
@@ -107,8 +111,9 @@ book.recall(question, project='memory', use_cache=False,
             temporal='relevance', strategy='book')
 ```
 
-Up to 50 returned pages are mapped to distinct source sessions; only the
-first 20 distinct session IDs count. No cache is reused across questions
+The `recall` call returns up to 50 pages; these are mapped to original
+session IDs and only the first 20 distinct IDs count. The value50 limits
+returned pages, not the core engine's internal retrieval pools. No cache is reused across questions
 or runs. Dates are stored as source metadata, with relevance ordering.
 
 ### Optional lexical ranker
@@ -117,8 +122,12 @@ or runs. Dates are stored as source metadata, with relevance ordering.
 It uses MemoryBook's original session pages and Porter-stemmed FTS index,
 plus an in-memory FTS table of the original individual messages.
 
-General English stop words are removed from the query. For each remaining
-stemmed query term, session inverse document frequency is
+General English stop words are removed from the query, then exact surface
+tokens are deduplicated. Each remaining token is matched through SQLite
+Porter stemming. Inflected forms with the same stem can therefore make
+separate contributions when both surface forms occur in the query; this
+method does not deduplicate by stem. For each query token, session inverse
+document frequency is
 `log(1 + (N - df + 0.5) / (df + 0.5))`. Four scores are computed for each
 session:
 
@@ -151,50 +160,88 @@ question's evidence IDs and ranked returned IDs for both methods.
 `source-hashes.json` records the actual installed Python/native source and
 runtime environment.
 
-Use Python 3.12 with the pinned AI-Memory-Book revision and its native
-extension, plus Node 24 (for direct TypeScript import). For example, from
-this workspace:
+From a clean MemOS checkout containing this artifact directory, install
+`bash`, `git`, `uv`, Python3, a C compiler, and Node24 or later, then run:
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 agent-memory-benchmark/.venv/bin/python lme-r3/download.py
-PYTHONDONTWRITEBYTECODE=1 MEMORY_BOOK_TEXT_BACKEND=native agent-memory-benchmark/.venv/bin/python lme-r3/run.py full --run 1
-PYTHONDONTWRITEBYTECODE=1 MEMORY_BOOK_TEXT_BACKEND=native agent-memory-benchmark/.venv/bin/python lme-r3/run.py full --run 2
-PYTHONDONTWRITEBYTECODE=1 MEMORY_BOOK_TEXT_BACKEND=native agent-memory-benchmark/.venv/bin/python lme-r3/run.py full --run 3
-node lme-r3/summarize.mjs
+bash benchmarks/leaderboard/artifacts/ai-memory-book-longmemeval-s/reproduce.sh longmemeval-replay-output
 ```
 
-For a self-contained clean-workdir installation and replay, use `git`, `uv`,
-a C compiler, and Node24, then run:
+This creates a fresh external directory, fetches the pinned public core
+commit, creates its own Python3.12 environment, builds the native extension,
+verifies portable source and packaging hashes, downloads the exact pinned
+dataset, runs three repetitions, and compares every complete source/ranking
+receipt and metric slice to the committed reference. It uses no model API or
+credentials. It preserves an explicit `CC` and uses `cc` when `CC` is unset.
+Python3 is required for the initial path guard; `LME_BOOTSTRAP_PYTHON` can
+select that interpreter. The newly created environment runs the benchmark.
+
+If a native environment at the exact pinned core source is already installed:
 
 ```bash
-bash lme-r3/reproduce.sh longmemeval-replay-output
+LME_PYTHON=/absolute/path/to/venv/bin/python bash benchmarks/leaderboard/artifacts/ai-memory-book-longmemeval-s/replay.sh longmemeval-replay-output
 ```
 
-This script fetches only the pinned public core commit into a sparse
-checkout, creates a Python3.12 virtual environment, forces the native build,
-verifies portable source hashes, fetches the exact pinned dataset revision
-with its uncompressed hash check, runs all three repetitions, and checks
-every resulting ranking against the committed receipts. It requires a new
-output directory and does not overwrite the supplied measurement package.
-It uses no model API or credentials. The script's shell syntax and its
-source/ranking verification helpers were checked here; a separate fresh
-network/bootstrap execution was not performed in this task.
+Both commands require a new output directory outside the committed artifact
+package. Existing outputs are refused, including symlink aliases. Source
+verification and result generation never write into the reference directory.
+The output contains `full-1.jsonl.gz` through `full-3.jsonl.gz`, their scores,
+a runtime receipt, and a new `measurement.json`. The summarizer receives those
+three explicit filenames; other files are not implicitly included.
 
-The complete replay is also available as:
+Optionally set `LME_DATA_FILE=/absolute/path/to/longmemeval_s.json.gz` to reuse
+a cached gzip. Every run verifies its uncompressed byte count and SHA-256.
+Without that variable the downloader streams into a unique temporary gzip,
+validates it, and publishes it atomically without replacing an existing file.
+Completed run files are also staged and published without overwrite only
+after question-count validation and official scoring succeed. A failed run
+has no newly published raw receipt.
 
-```bash
-LME_PYTHON=agent-memory-benchmark/.venv/bin/python bash lme-r3/replay.sh
-```
+The current packaging changes are separately recorded in
+`packaging-provenance.json` and tested in `packaging-validation.json`.
+`historical-harness/run.py.txt` and `historical-harness/score.mjs.txt` retain
+the exact pre-evaluation wrapper bytes named in the original freeze. These
+archived wrappers document provenance; use the current commands above for
+safe reproduction. No historical receipt or measurement was rewritten.
 
-`verify.py` checks all frozen harness hashes and the 32 portable Python/C
-source files of the installed pinned MemoryBook, and requires its native
-extension. It records but does not require platform-specific compiled
-binary hashes to match.
+### Completed fresh bootstrap verification
 
-On another machine, replace the Python path with an environment containing
-`ai-memory-book` at the pinned source revision, built with
-`MEMORY_BOOK_BUILD_NATIVE=1`. The run scripts resolve dataset and scorer
-paths relative to their own directory.
+The pinned wrapper was executed against MemOS artifact commit
+`d3912fd6196e42157b0f36a51a897d841d2c40ed`, fetching and building the original
+core and downloading the pinned original dataset again. Three additional
+full runs completed in **119.70, 110.96, and 107.85 seconds**, with a total
+successful bootstrap duration of **388.411 seconds**. Every source/label
+field and both ranked ID lists matched the published artifacts for all
+1,500 query records; all quality metrics and ranking hashes matched.
+
+The initial attempt stopped before evaluation because this host's Python
+configuration requested an unavailable `clang`. That failed attempt is
+preserved in `bootstrap-initial-failure.log`. A fresh retry with
+`CC=/usr/bin/gcc` succeeded; `bootstrap-success.log` and
+`bootstrap-verification.json` preserve its checks and provenance. The
+installed native binary identifies GCC14.2.0. On this host, `cc` and `gcc`
+resolve to the same compiler binary, so the subsequent default-compiler
+packaging fix does not change the tested compiler or frozen algorithm.
+
+The verified environment used Python3.12.16, SQLite3.53.1, Node24.22.3,
+uv0.13.13, and setuptools84.2.1. This is **source-pinned reproduction with a
+recorded runtime**, rather than a fully locked dependency environment:
+Python patch/distribution, uv, and isolated build tooling can vary on
+another host. The bootstrap verifies the frozen source and exact returned
+rankings on that host. No ranker, scorer, selected weights, or source/data
+freeze was changed by the compiler-default update.
+
+`verify.py` uses explicit exceptions, so source and native-backend checks
+remain active under `python -O` or `PYTHONOPTIMIZE`. It checks the32 portable
+Python/C source files and the separate original/frozen/packaging hashes. It
+only creates a runtime receipt when given a new explicit `--output` path;
+platform-specific compiled binaries are recorded rather than required to
+match a different host's binary hash.
+
+The successful bootstrap above used the historical packaging at its stated
+commit. The later packaging safety fixes are covered by targeted regression
+checks and rescoring of the unchanged historical receipts; they are not
+claimed as another independent dataset or another fresh full bootstrap.
 
 Fresh repeat runs verify deterministic rankings and numerical
 repeatability. They do not create additional unseen examples or provide

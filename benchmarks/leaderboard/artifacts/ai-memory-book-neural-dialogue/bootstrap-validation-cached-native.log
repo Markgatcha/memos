@@ -1,0 +1,33 @@
+Processing ./dialogue-r3/bootstrap-check/core
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Requirement already satisfied: onnxruntime==1.24.3 in ./agent-memory-benchmark/.venv/lib/python3.12/site-packages (1.24.3)
+Requirement already satisfied: tokenizers==0.22.2 in ./agent-memory-benchmark/.venv/lib/python3.12/site-packages (0.22.2)
+Requirement already satisfied: numpy==2.4.3 in ./agent-memory-benchmark/.venv/lib/python3.12/site-packages (2.4.3)
+Building wheels for collected packages: ai-memory-book
+  Building wheel for ai-memory-book (pyproject.toml): started
+  Building wheel for ai-memory-book (pyproject.toml): finished with status 'done'
+  Created wheel for ai-memory-book: filename=ai_memory_book-0.13.0-cp312-cp312-linux_x86_64.whl size=491069 sha256=7231aed51bc83a6ed21d2bb7bde2e8104f27939795665fca68db14154b25a467
+  Stored in directory: /workspace/scratch/84a4df45df1e/dialogue-r3/bootstrap-check/temporary/pip-ephem-wheel-cache-gpb6fn5q/wheels/75/d5/04/66ead339c2f67c0f1a607b6b1864f14078979f5bb082122d91
+Successfully built ai-memory-book
+Installing collected packages: ai-memory-book
+  Attempting uninstall: ai-memory-book
+    Found existing installation: ai-memory-book 0.13.0
+    Not uninstalling ai-memory-book at /workspace/scratch/84a4df45df1e/agent-memory-benchmark/.venv/lib/python3.12/site-packages, outside environment /workspace/scratch/84a4df45df1e/dialogue-r3/bootstrap-check/venv
+    Can't uninstall 'ai-memory-book'. No files were found to uninstall.
+Successfully installed ai-memory-book-0.13.0
+{
+  "route": "neural",
+  "frozenFilesVerified": true,
+  "benchmarkInputsVerified": true,
+  "runtime": {
+    "python": "3.12.16",
+    "sqlite": "3.53.1",
+    "memory_book": "0.13.0",
+    "package": "/workspace/scratch/84a4df45df1e/dialogue-r3/bootstrap-check/venv/lib/python3.12/site-packages/memory_book/__init__.py",
+    "optimization": 0,
+    "numpy": "2.4.3",
+    "onnxruntime": "1.24.3",
+    "tokenizers": "0.22.2"
+  }
+}

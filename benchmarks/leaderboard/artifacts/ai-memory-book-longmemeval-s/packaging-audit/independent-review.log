@@ -1,0 +1,655 @@
+INITIAL FIXTURE ATTEMPT
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/summarize.mjs --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/expected/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/expected/full-1.jsonl.gz /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/expected/full-2.jsonl.gz /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/expected/full-3.jsonl.gz
+exit=0
+{"runs":3,"full":{"native":{"questionCount":500,"hitCount":500,"allEvidenceCount":500,"hitRate":1,"evidenceRecall":1,"allEvidenceRecall":1,"precision":1,"mrr":1,"ndcg":1,"evidenceRecallMicro":1,"precisionMicro":1},"personal":{"questionCount":500,"hitCount":500,"allEvidenceCount":500,"hitRate":1,"evidenceRecall":1,"allEvidenceRecall":1,"precision":1,"mrr":1,"ndcg":1,"evidenceRecallMicro":1,"precisionMicro":1}},"abstentionCount":30,"repeats":{"native":{"runs":3,"identicalRankings":true,"metrics":{"hitRate":{"mean":1,"stddevPopulation":0},"evidenceRecall":{"mean":1,"stddevPopulation":0},"allEvidenceRecall":{"mean":1,"stddevPopulation":0},"precision":{"mean":1,"stddevPopulation":0},"mrr":{"mean":1,"stddevPopulation":0},"ndcg":{"mean":1,"stddevPopulation":0}}},"personal":{"runs":3,"identicalRankings":true,"metrics":{"hitRate":{"mean":1,"stddevPopulation":0},"evidenceRecall":{"mean":1,"stddevPopulation":0},"allEvidenceRecall":{"mean":1,"stddevPopulation":0},"precision":{"mean":1,"stddevPopulation":0},"mrr":{"mean":1,"stddevPopulation":0},"ndcg":{"mean":1,"stddevPopulation":0}}}}}
+
+
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/summarize.mjs --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/actual/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/actual/full-1.jsonl.gz /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/actual/full-2.jsonl.gz /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/actual/full-3.jsonl.gz
+exit=0
+{"runs":3,"full":{"native":{"questionCount":500,"hitCount":500,"allEvidenceCount":500,"hitRate":1,"evidenceRecall":1,"allEvidenceRecall":1,"precision":1,"mrr":1,"ndcg":1,"evidenceRecallMicro":1,"precisionMicro":1},"personal":{"questionCount":500,"hitCount":500,"allEvidenceCount":500,"hitRate":1,"evidenceRecall":1,"allEvidenceRecall":1,"precision":1,"mrr":1,"ndcg":1,"evidenceRecallMicro":1,"precisionMicro":1}},"abstentionCount":30,"repeats":{"native":{"runs":3,"identicalRankings":true,"metrics":{"hitRate":{"mean":1,"stddevPopulation":0},"evidenceRecall":{"mean":1,"stddevPopulation":0},"allEvidenceRecall":{"mean":1,"stddevPopulation":0},"precision":{"mean":1,"stddevPopulation":0},"mrr":{"mean":1,"stddevPopulation":0},"ndcg":{"mean":1,"stddevPopulation":0}}},"personal":{"runs":3,"identicalRankings":true,"metrics":{"hitRate":{"mean":1,"stddevPopulation":0},"evidenceRecall":{"mean":1,"stddevPopulation":0},"allEvidenceRecall":{"mean":1,"stddevPopulation":0},"precision":{"mean":1,"stddevPopulation":0},"mrr":{"mean":1,"stddevPopulation":0},"ndcg":{"mean":1,"stddevPopulation":0}}}}}
+
+
+{"name": "explicit_summary_excludes_stale_fourth_run", "passed": true, "detail": {"explicitRuns": 3, "staleRunsExcluded": 1, "syntheticRowsPerRun": 500, "expectedHitRate": 1, "staleRunHitRate": 0}, "elapsedSeconds": 0.3174, "commandIndices": [0, 1]}
+
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/summarize.mjs --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/empty/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/empty/full-1.jsonl.gz /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/empty/full-2.jsonl.gz /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/empty/full-3.jsonl.gz
+exit=0
+{"runs":3,"full":{"native":{"questionCount":500,"hitCount":0,"allEvidenceCount":0,"hitRate":0,"evidenceRecall":0,"allEvidenceRecall":0,"precision":0,"mrr":0,"ndcg":0,"evidenceRecallMicro":0,"precisionMicro":0},"personal":{"questionCount":500,"hitCount":0,"allEvidenceCount":0,"hitRate":0,"evidenceRecall":0,"allEvidenceRecall":0,"precision":0,"mrr":0,"ndcg":0,"evidenceRecallMicro":0,"precisionMicro":0}},"abstentionCount":30,"repeats":{"native":{"runs":3,"identicalRankings":true,"metrics":{"hitRate":{"mean":0,"stddevPopulation":0},"evidenceRecall":{"mean":0,"stddevPopulation":0},"allEvidenceRecall":{"mean":0,"stddevPopulation":0},"precision":{"mean":0,"stddevPopulation":0},"mrr":{"mean":0,"stddevPopulation":0},"ndcg":{"mean":0,"stddevPopulation":0}}},"personal":{"runs":3,"identicalRankings":true,"metrics":{"hitRate":{"mean":0,"stddevPopulation":0},"evidenceRecall":{"mean":0,"stddevPopulation":0},"allEvidenceRecall":{"mean":0,"stddevPopulation":0},"precision":{"mean":0,"stddevPopulation":0},"mrr":{"mean":0,"stddevPopulation":0},"ndcg":{"mean":0,"stddevPopulation":0}}}}}
+
+
+$ node --input-type=module -e 'import {aggregate} from "file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/summarize.mjs"; console.log(JSON.stringify(aggregate([], '"'"'native'"'"')));'
+exit=0
+{"questionCount":0,"hitCount":0,"allEvidenceCount":0,"hitRate":0,"evidenceRecall":0,"allEvidenceRecall":0,"precision":0,"mrr":0,"ndcg":0,"evidenceRecallMicro":0,"precisionMicro":0}
+
+
+{"name": "empty_depth_and_empty_subset_precision_are_zero", "passed": true, "detail": {"zeroDepthSlicesChecked": 30, "emptySubset": {"questionCount": 0, "hitCount": 0, "allEvidenceCount": 0, "hitRate": 0, "evidenceRecall": 0, "allEvidenceRecall": 0, "precision": 0, "mrr": 0, "ndcg": 0, "evidenceRecallMicro": 0, "precisionMicro": 0}}, "elapsedSeconds": 0.2388, "commandIndices": [2, 3]}
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/expected/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/actual/measurement.json
+exit=0
+{"replayVerified": true, "methods": ["native", "personal"], "runs": 3, "requirement": "exact original source fields, complete rankings, metric slices, and repeat agreement"}
+
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/expected/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/actual/measurement.json
+exit=1
+Traceback (most recent call last):
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py", line 70, in <module>
+    main()
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py", line 66, in main
+    print(json.dumps(check_replay(args.expected, args.actual)))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py", line 48, in check_replay
+    require(records(expected_path, reference) == records(actual_path, result), f"Source/ranking receipt drift: {result['file']}")
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py", line 32, in records
+    require(digest(ranking) == run["methods"][method]["rankingSha256"], f"Ranking digest does not match receipts: {method}")
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 13, in require
+    raise RuntimeError(message)
+RuntimeError: Ranking digest does not match receipts: personal
+
+
+{"name": "ranking_validation_survives_normal", "passed": true, "detail": {"validReferenceAccepted": true, "mismatchedRankingRejected": true}, "elapsedSeconds": 0.0996, "commandIndices": [4, 5]}
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/verified-normal.json
+exit=1
+Traceback (most recent call last):
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py", line 69, in <module>
+    main()
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py", line 62, in main
+    receipt = verify_sources()
+              ^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py", line 36, in verify_sources
+    freeze, _ = verify_harness(root)
+                ^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py", line 31, in verify_harness
+    require(sha256(root / name) == expected, f"Packaging/reference metadata changed: {name}")
+            ^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 18, in sha256
+    with Path(path).open("rb") as source:
+         ^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/pathlib.py", line 1013, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/measurement.json'
+
+
+{"name": "source_hash_validation_survives_normal", "passed": false, "error": "RuntimeError: Traceback (most recent call last):\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py\", line 69, in <module>\n    main()\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py\", line 62, in main\n    receipt = verify_sources()\n              ^^^^^^^^^^^^^^^^\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py\", line 36, in verify_sources\n    freeze, _ = verify_harness(root)\n                ^^^^^^^^^^^^^^^^^^^^\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py\", line 31, in verify_harness\n    require(sha256(root / name) == expected, f\"Packaging/reference metadata changed: {name}\")\n            ^^^^^^^^^^^^^^^^^^^\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py\", line 18, in sha256\n    with Path(path).open(\"rb\") as source:\n         ^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/pathlib.py\", line 1013, in open\n    return io.open(self, mode, buffering, encoding, errors, newline)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: '/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/measurement.json'\n", "elapsedSeconds": 0.0307, "commandIndices": [6]}
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python -O /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/expected/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/actual/measurement.json
+exit=0
+{"replayVerified": true, "methods": ["native", "personal"], "runs": 3, "requirement": "exact original source fields, complete rankings, metric slices, and repeat agreement"}
+
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python -O /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/expected/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/actual/measurement.json
+exit=1
+Traceback (most recent call last):
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py", line 70, in <module>
+    main()
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py", line 66, in main
+    print(json.dumps(check_replay(args.expected, args.actual)))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py", line 48, in check_replay
+    require(records(expected_path, reference) == records(actual_path, result), f"Source/ranking receipt drift: {result['file']}")
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py", line 32, in records
+    require(digest(ranking) == run["methods"][method]["rankingSha256"], f"Ranking digest does not match receipts: {method}")
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 13, in require
+    raise RuntimeError(message)
+RuntimeError: Ranking digest does not match receipts: personal
+
+
+{"name": "ranking_validation_survives_python_O", "passed": true, "detail": {"validReferenceAccepted": true, "mismatchedRankingRejected": true}, "elapsedSeconds": 0.2816, "commandIndices": [7, 8]}
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python -O /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/verified-python_O.json
+exit=1
+Traceback (most recent call last):
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py", line 69, in <module>
+    main()
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py", line 62, in main
+    receipt = verify_sources()
+              ^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py", line 36, in verify_sources
+    freeze, _ = verify_harness(root)
+                ^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py", line 31, in verify_harness
+    require(sha256(root / name) == expected, f"Packaging/reference metadata changed: {name}")
+            ^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 18, in sha256
+    with Path(path).open("rb") as source:
+         ^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/pathlib.py", line 1013, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/measurement.json'
+
+
+{"name": "source_hash_validation_survives_python_O", "passed": false, "error": "RuntimeError: Traceback (most recent call last):\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py\", line 69, in <module>\n    main()\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py\", line 62, in main\n    receipt = verify_sources()\n              ^^^^^^^^^^^^^^^^\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py\", line 36, in verify_sources\n    freeze, _ = verify_harness(root)\n                ^^^^^^^^^^^^^^^^^^^^\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py\", line 31, in verify_harness\n    require(sha256(root / name) == expected, f\"Packaging/reference metadata changed: {name}\")\n            ^^^^^^^^^^^^^^^^^^^\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py\", line 18, in sha256\n    with Path(path).open(\"rb\") as source:\n         ^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/pathlib.py\", line 1013, in open\n    return io.open(self, mode, buffering, encoding, errors, newline)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: '/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/measurement.json'\n", "elapsedSeconds": 0.1328, "commandIndices": [9]}
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/expected/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/actual/measurement.json
+PYTHONOPTIMIZE=2
+exit=0
+{"replayVerified": true, "methods": ["native", "personal"], "runs": 3, "requirement": "exact original source fields, complete rankings, metric slices, and repeat agreement"}
+
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/expected/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/actual/measurement.json
+PYTHONOPTIMIZE=2
+exit=1
+Traceback (most recent call last):
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py", line 70, in <module>
+    main()
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py", line 66, in main
+    print(json.dumps(check_replay(args.expected, args.actual)))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py", line 48, in check_replay
+    require(records(expected_path, reference) == records(actual_path, result), f"Source/ranking receipt drift: {result['file']}")
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/check_replay.py", line 32, in records
+    require(digest(ranking) == run["methods"][method]["rankingSha256"], f"Ranking digest does not match receipts: {method}")
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 13, in require
+    raise RuntimeError(message)
+RuntimeError: Ranking digest does not match receipts: personal
+
+
+{"name": "ranking_validation_survives_PYTHONOPTIMIZE_2", "passed": true, "detail": {"validReferenceAccepted": true, "mismatchedRankingRejected": true}, "elapsedSeconds": 0.2829, "commandIndices": [10, 11]}
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/verified-PYTHONOPTIMIZE_2.json
+PYTHONOPTIMIZE=2
+exit=1
+Traceback (most recent call last):
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py", line 69, in <module>
+    main()
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py", line 62, in main
+    receipt = verify_sources()
+              ^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py", line 36, in verify_sources
+    freeze, _ = verify_harness(root)
+                ^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py", line 31, in verify_harness
+    require(sha256(root / name) == expected, f"Packaging/reference metadata changed: {name}")
+            ^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 18, in sha256
+    with Path(path).open("rb") as source:
+         ^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/pathlib.py", line 1013, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/measurement.json'
+
+
+{"name": "source_hash_validation_survives_PYTHONOPTIMIZE_2", "passed": false, "error": "RuntimeError: Traceback (most recent call last):\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py\", line 69, in <module>\n    main()\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py\", line 62, in main\n    receipt = verify_sources()\n              ^^^^^^^^^^^^^^^^\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py\", line 36, in verify_sources\n    freeze, _ = verify_harness(root)\n                ^^^^^^^^^^^^^^^^^^^^\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/verify.py\", line 31, in verify_harness\n    require(sha256(root / name) == expected, f\"Packaging/reference metadata changed: {name}\")\n            ^^^^^^^^^^^^^^^^^^^\n  File \"/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py\", line 18, in sha256\n    with Path(path).open(\"rb\") as source:\n         ^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/pathlib.py\", line 1013, in open\n    return io.open(self, mode, buffering, encoding, errors, newline)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: '/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/measurement.json'\n", "elapsedSeconds": 0.124, "commandIndices": [12]}
+
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/score.mjs /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/score/good.jsonl.gz --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/score/positive.json
+exit=0
+{"native":{"n":2,"hit":1,"evidence":1,"all":1,"mrr":1},"personal":{"n":2,"hit":1,"evidence":1,"all":1,"mrr":1}}
+
+
+{"name": "scorer_positive_control", "passed": true, "detail": {"syntheticRows": 2, "hitRate": 1}, "elapsedSeconds": 0.1064, "commandIndices": [13]}
+
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/score.mjs /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/score/results.gz
+exit=1
+file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.mjs:10
+  if (!condition) throw new Error(message);
+                        ^
+
+Error: Input must end in .jsonl.gz; refusing ambiguous output derivation
+    at requireCondition (file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.mjs:10:25)
+    at file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/score.mjs:8:1
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.22.3
+
+
+{"name": "scorer_results_gz_cannot_overwrite_itself", "passed": true, "detail": {"ambiguousResultsGzRejected": true, "filesUnchanged": true}, "elapsedSeconds": 0.0936, "commandIndices": [14]}
+
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/score.mjs /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/score/good.jsonl.gz --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/score/good.jsonl.gz
+exit=1
+file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.mjs:10
+  if (!condition) throw new Error(message);
+                        ^
+
+Error: Output aliases an input file
+    at requireCondition (file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.mjs:10:25)
+    at outputPath (file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.mjs:30:5)
+    at file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/score.mjs:9:16
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.22.3
+
+
+{"name": "scorer_rejects_explicit_input_output_alias", "passed": true, "detail": {"samePathRejected": true, "filesUnchanged": true}, "elapsedSeconds": 0.1069, "commandIndices": [15]}
+
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/score.mjs /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/score/good.jsonl.gz --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/score/hardlink-output.json
+exit=1
+file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.mjs:10
+  if (!condition) throw new Error(message);
+                        ^
+
+Error: Output aliases an input file
+    at requireCondition (file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.mjs:10:25)
+    at outputPath (file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.mjs:33:7)
+    at file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/score.mjs:9:16
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.22.3
+
+
+{"name": "scorer_rejects_hardlink_alias", "passed": true, "detail": {"hardlinkAliasRejected": true, "filesUnchanged": true}, "elapsedSeconds": 0.2476, "commandIndices": [16]}
+
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/score.mjs /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/score/good.jsonl.gz --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/score/existing.json
+exit=1
+file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.mjs:10
+  if (!condition) throw new Error(message);
+                        ^
+
+Error: Output already exists: /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/score/existing.json
+    at requireCondition (file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.mjs:10:25)
+    at outputPath (file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.mjs:37:3)
+    at file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/score.mjs:9:16
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.22.3
+
+
+{"name": "scorer_preserves_existing_output", "passed": true, "detail": {"existingOutputRejected": true, "filesUnchanged": true}, "elapsedSeconds": 0.1218, "commandIndices": [17]}
+
+$ bash /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/replay.sh /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/fresh-replay
+exit=97
+LME_INFERENCE_BLOCKED_BY_SYNTHETIC_TEST
+
+
+{"name": "replay_fresh_output_positive_control", "passed": true, "detail": {"freshExternalDirectoryAccepted": true, "verificationDownloadAndRetrievalNotRun": true}, "elapsedSeconds": 0.0949, "commandIndices": [18]}
+
+$ bash /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/replay.sh /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact
+exit=1
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 33, in require_new
+    raise FileExistsError(f"Output already exists: {original}")
+FileExistsError: Output already exists: /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact
+
+
+{"name": "replay_refuses_reference_directory_without_mutation", "passed": true, "detail": {"pathRejectedBeforeFurtherWork": true, "allFixtureFilesUnchanged": true}, "elapsedSeconds": 0.0929, "commandIndices": [19]}
+
+$ bash /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/replay.sh /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/run.py
+exit=1
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 33, in require_new
+    raise FileExistsError(f"Output already exists: {original}")
+FileExistsError: Output already exists: /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/run.py
+
+
+{"name": "replay_refuses_source_file_without_mutation", "passed": true, "detail": {"pathRejectedBeforeFurtherWork": true, "allFixtureFilesUnchanged": true}, "elapsedSeconds": 0.0931, "commandIndices": [20]}
+
+$ bash /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/replay.sh /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/new-replay
+exit=1
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 34, in require_new
+    return outside_artifacts(original)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 26, in outside_artifacts
+    require(not path.is_relative_to(ROOT), "Output must be outside the reference artifact directory")
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 13, in require
+    raise RuntimeError(message)
+RuntimeError: Output must be outside the reference artifact directory
+
+
+{"name": "replay_refuses_reference_descendant_without_mutation", "passed": true, "detail": {"pathRejectedBeforeFurtherWork": true, "allFixtureFilesUnchanged": true}, "elapsedSeconds": 0.0993, "commandIndices": [21]}
+
+$ bash /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/replay.sh /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/existing-replay
+exit=1
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 33, in require_new
+    raise FileExistsError(f"Output already exists: {original}")
+FileExistsError: Output already exists: /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/existing-replay
+
+
+{"name": "replay_refuses_existing_external_directory_without_mutation", "passed": true, "detail": {"pathRejectedBeforeFurtherWork": true, "allFixtureFilesUnchanged": true}, "elapsedSeconds": 0.09, "commandIndices": [22]}
+
+$ bash /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/replay.sh /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact-symlink/new-replay
+exit=1
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 34, in require_new
+    return outside_artifacts(original)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 26, in outside_artifacts
+    require(not path.is_relative_to(ROOT), "Output must be outside the reference artifact directory")
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-m03fdd9c/artifact/artifact_io.py", line 13, in require
+    raise RuntimeError(message)
+RuntimeError: Output must be outside the reference artifact directory
+
+
+{"name": "replay_refuses_symlink_to_reference_descendant_without_mutation", "passed": true, "detail": {"pathRejectedBeforeFurtherWork": true, "allFixtureFilesUnchanged": true}, "elapsedSeconds": 0.0974, "commandIndices": [23]}
+
+FINAL SYNTHETIC FIXTURE ATTEMPT
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/summarize.mjs --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/expected/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/expected/full-1.jsonl.gz /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/expected/full-2.jsonl.gz /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/expected/full-3.jsonl.gz
+exit=0
+{"runs":3,"full":{"native":{"questionCount":500,"hitCount":500,"allEvidenceCount":500,"hitRate":1,"evidenceRecall":1,"allEvidenceRecall":1,"precision":1,"mrr":1,"ndcg":1,"evidenceRecallMicro":1,"precisionMicro":1},"personal":{"questionCount":500,"hitCount":500,"allEvidenceCount":500,"hitRate":1,"evidenceRecall":1,"allEvidenceRecall":1,"precision":1,"mrr":1,"ndcg":1,"evidenceRecallMicro":1,"precisionMicro":1}},"abstentionCount":30,"repeats":{"native":{"runs":3,"identicalRankings":true,"metrics":{"hitRate":{"mean":1,"stddevPopulation":0},"evidenceRecall":{"mean":1,"stddevPopulation":0},"allEvidenceRecall":{"mean":1,"stddevPopulation":0},"precision":{"mean":1,"stddevPopulation":0},"mrr":{"mean":1,"stddevPopulation":0},"ndcg":{"mean":1,"stddevPopulation":0}}},"personal":{"runs":3,"identicalRankings":true,"metrics":{"hitRate":{"mean":1,"stddevPopulation":0},"evidenceRecall":{"mean":1,"stddevPopulation":0},"allEvidenceRecall":{"mean":1,"stddevPopulation":0},"precision":{"mean":1,"stddevPopulation":0},"mrr":{"mean":1,"stddevPopulation":0},"ndcg":{"mean":1,"stddevPopulation":0}}}}}
+
+
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/summarize.mjs --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/actual/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/actual/full-1.jsonl.gz /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/actual/full-2.jsonl.gz /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/actual/full-3.jsonl.gz
+exit=0
+{"runs":3,"full":{"native":{"questionCount":500,"hitCount":500,"allEvidenceCount":500,"hitRate":1,"evidenceRecall":1,"allEvidenceRecall":1,"precision":1,"mrr":1,"ndcg":1,"evidenceRecallMicro":1,"precisionMicro":1},"personal":{"questionCount":500,"hitCount":500,"allEvidenceCount":500,"hitRate":1,"evidenceRecall":1,"allEvidenceRecall":1,"precision":1,"mrr":1,"ndcg":1,"evidenceRecallMicro":1,"precisionMicro":1}},"abstentionCount":30,"repeats":{"native":{"runs":3,"identicalRankings":true,"metrics":{"hitRate":{"mean":1,"stddevPopulation":0},"evidenceRecall":{"mean":1,"stddevPopulation":0},"allEvidenceRecall":{"mean":1,"stddevPopulation":0},"precision":{"mean":1,"stddevPopulation":0},"mrr":{"mean":1,"stddevPopulation":0},"ndcg":{"mean":1,"stddevPopulation":0}}},"personal":{"runs":3,"identicalRankings":true,"metrics":{"hitRate":{"mean":1,"stddevPopulation":0},"evidenceRecall":{"mean":1,"stddevPopulation":0},"allEvidenceRecall":{"mean":1,"stddevPopulation":0},"precision":{"mean":1,"stddevPopulation":0},"mrr":{"mean":1,"stddevPopulation":0},"ndcg":{"mean":1,"stddevPopulation":0}}}}}
+
+
+{"name": "explicit_summary_excludes_stale_fourth_run", "passed": true, "detail": {"explicitRuns": 3, "staleRunsExcluded": 1, "syntheticRowsPerRun": 500, "expectedHitRate": 1, "staleRunHitRate": 0}, "elapsedSeconds": 0.4893, "commandIndices": [0, 1]}
+
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/summarize.mjs --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/empty/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/empty/full-1.jsonl.gz /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/empty/full-2.jsonl.gz /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/empty/full-3.jsonl.gz
+exit=0
+{"runs":3,"full":{"native":{"questionCount":500,"hitCount":0,"allEvidenceCount":0,"hitRate":0,"evidenceRecall":0,"allEvidenceRecall":0,"precision":0,"mrr":0,"ndcg":0,"evidenceRecallMicro":0,"precisionMicro":0},"personal":{"questionCount":500,"hitCount":0,"allEvidenceCount":0,"hitRate":0,"evidenceRecall":0,"allEvidenceRecall":0,"precision":0,"mrr":0,"ndcg":0,"evidenceRecallMicro":0,"precisionMicro":0}},"abstentionCount":30,"repeats":{"native":{"runs":3,"identicalRankings":true,"metrics":{"hitRate":{"mean":0,"stddevPopulation":0},"evidenceRecall":{"mean":0,"stddevPopulation":0},"allEvidenceRecall":{"mean":0,"stddevPopulation":0},"precision":{"mean":0,"stddevPopulation":0},"mrr":{"mean":0,"stddevPopulation":0},"ndcg":{"mean":0,"stddevPopulation":0}}},"personal":{"runs":3,"identicalRankings":true,"metrics":{"hitRate":{"mean":0,"stddevPopulation":0},"evidenceRecall":{"mean":0,"stddevPopulation":0},"allEvidenceRecall":{"mean":0,"stddevPopulation":0},"precision":{"mean":0,"stddevPopulation":0},"mrr":{"mean":0,"stddevPopulation":0},"ndcg":{"mean":0,"stddevPopulation":0}}}}}
+
+
+$ node --input-type=module -e 'import {aggregate} from "file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/summarize.mjs"; console.log(JSON.stringify(aggregate([], '"'"'native'"'"')));'
+exit=0
+{"questionCount":0,"hitCount":0,"allEvidenceCount":0,"hitRate":0,"evidenceRecall":0,"allEvidenceRecall":0,"precision":0,"mrr":0,"ndcg":0,"evidenceRecallMicro":0,"precisionMicro":0}
+
+
+{"name": "empty_depth_and_empty_subset_precision_are_zero", "passed": true, "detail": {"zeroDepthSlicesChecked": 30, "emptySubset": {"questionCount": 0, "hitCount": 0, "allEvidenceCount": 0, "hitRate": 0, "evidenceRecall": 0, "allEvidenceRecall": 0, "precision": 0, "mrr": 0, "ndcg": 0, "evidenceRecallMicro": 0, "precisionMicro": 0}}, "elapsedSeconds": 0.3327, "commandIndices": [2, 3]}
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/expected/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/actual/measurement.json
+exit=0
+{"replayVerified": true, "methods": ["native", "personal"], "runs": 3, "requirement": "exact original source fields, complete rankings, metric slices, and repeat agreement"}
+
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/expected/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/actual/measurement.json
+exit=1
+Traceback (most recent call last):
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py", line 70, in <module>
+    main()
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py", line 66, in main
+    print(json.dumps(check_replay(args.expected, args.actual)))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py", line 48, in check_replay
+    require(records(expected_path, reference) == records(actual_path, result), f"Source/ranking receipt drift: {result['file']}")
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py", line 32, in records
+    require(digest(ranking) == run["methods"][method]["rankingSha256"], f"Ranking digest does not match receipts: {method}")
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 13, in require
+    raise RuntimeError(message)
+RuntimeError: Ranking digest does not match receipts: personal
+
+
+{"name": "ranking_validation_survives_normal", "passed": true, "detail": {"validReferenceAccepted": true, "mismatchedRankingRejected": true}, "elapsedSeconds": 0.1224, "commandIndices": [4, 5]}
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/verified-normal.json
+exit=0
+{"verifiedPortableCoreSourceFiles": 32, "nativeModule": "/workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/lib/python3.12/site-packages/memory_book/_native.cpython-312-x86_64-linux-gnu.so", "pythonVersion": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]", "sqliteVersion": "3.53.1", "platform": "Linux-6.18.64-x86_64-with-glibc2.41", "frozenCandidate": "personal", "originalFreezeSha256": "3425e7d3206af46a7bf3e536356a66e9e584b5ecab082ec74a532c268ae36628", "packagingProvenanceSha256": "a5ca9240cce88021de4b9ffe8fc060aa143f4bec50c45e61df7192ca71843bd6"}
+
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/invalid-normal.json
+exit=1
+Traceback (most recent call last):
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py", line 69, in <module>
+    main()
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py", line 62, in main
+    receipt = verify_sources()
+              ^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py", line 45, in verify_sources
+    require(sha256(source / name) == expected, f"Installed portable core source changed: {name}")
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 13, in require
+    raise RuntimeError(message)
+RuntimeError: Installed portable core source changed: __init__.py
+
+
+{"name": "source_hash_validation_survives_normal", "passed": true, "detail": {"validPortableSourcesVerified": 32, "badExpectedCoreHashRejected": true, "noInvalidReceiptPublished": true}, "elapsedSeconds": 0.2318, "commandIndices": [6, 7]}
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python -O /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/expected/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/actual/measurement.json
+exit=0
+{"replayVerified": true, "methods": ["native", "personal"], "runs": 3, "requirement": "exact original source fields, complete rankings, metric slices, and repeat agreement"}
+
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python -O /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/expected/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/actual/measurement.json
+exit=1
+Traceback (most recent call last):
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py", line 70, in <module>
+    main()
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py", line 66, in main
+    print(json.dumps(check_replay(args.expected, args.actual)))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py", line 48, in check_replay
+    require(records(expected_path, reference) == records(actual_path, result), f"Source/ranking receipt drift: {result['file']}")
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py", line 32, in records
+    require(digest(ranking) == run["methods"][method]["rankingSha256"], f"Ranking digest does not match receipts: {method}")
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 13, in require
+    raise RuntimeError(message)
+RuntimeError: Ranking digest does not match receipts: personal
+
+
+{"name": "ranking_validation_survives_python_O", "passed": true, "detail": {"validReferenceAccepted": true, "mismatchedRankingRejected": true}, "elapsedSeconds": 0.2972, "commandIndices": [8, 9]}
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python -O /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/verified-python_O.json
+exit=0
+{"verifiedPortableCoreSourceFiles": 32, "nativeModule": "/workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/lib/python3.12/site-packages/memory_book/_native.cpython-312-x86_64-linux-gnu.so", "pythonVersion": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]", "sqliteVersion": "3.53.1", "platform": "Linux-6.18.64-x86_64-with-glibc2.41", "frozenCandidate": "personal", "originalFreezeSha256": "3425e7d3206af46a7bf3e536356a66e9e584b5ecab082ec74a532c268ae36628", "packagingProvenanceSha256": "a5ca9240cce88021de4b9ffe8fc060aa143f4bec50c45e61df7192ca71843bd6"}
+
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python -O /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/invalid-python_O.json
+exit=1
+Traceback (most recent call last):
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py", line 69, in <module>
+    main()
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py", line 62, in main
+    receipt = verify_sources()
+              ^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py", line 45, in verify_sources
+    require(sha256(source / name) == expected, f"Installed portable core source changed: {name}")
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 13, in require
+    raise RuntimeError(message)
+RuntimeError: Installed portable core source changed: __init__.py
+
+
+{"name": "source_hash_validation_survives_python_O", "passed": true, "detail": {"validPortableSourcesVerified": 32, "badExpectedCoreHashRejected": true, "noInvalidReceiptPublished": true}, "elapsedSeconds": 0.3457, "commandIndices": [10, 11]}
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/expected/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/actual/measurement.json
+PYTHONOPTIMIZE=2
+exit=0
+{"replayVerified": true, "methods": ["native", "personal"], "runs": 3, "requirement": "exact original source fields, complete rankings, metric slices, and repeat agreement"}
+
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/expected/measurement.json /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/actual/measurement.json
+PYTHONOPTIMIZE=2
+exit=1
+Traceback (most recent call last):
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py", line 70, in <module>
+    main()
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py", line 66, in main
+    print(json.dumps(check_replay(args.expected, args.actual)))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py", line 48, in check_replay
+    require(records(expected_path, reference) == records(actual_path, result), f"Source/ranking receipt drift: {result['file']}")
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/check_replay.py", line 32, in records
+    require(digest(ranking) == run["methods"][method]["rankingSha256"], f"Ranking digest does not match receipts: {method}")
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 13, in require
+    raise RuntimeError(message)
+RuntimeError: Ranking digest does not match receipts: personal
+
+
+{"name": "ranking_validation_survives_PYTHONOPTIMIZE_2", "passed": true, "detail": {"validReferenceAccepted": true, "mismatchedRankingRejected": true}, "elapsedSeconds": 0.3319, "commandIndices": [12, 13]}
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/verified-PYTHONOPTIMIZE_2.json
+PYTHONOPTIMIZE=2
+exit=0
+{"verifiedPortableCoreSourceFiles": 32, "nativeModule": "/workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/lib/python3.12/site-packages/memory_book/_native.cpython-312-x86_64-linux-gnu.so", "pythonVersion": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]", "sqliteVersion": "3.53.1", "platform": "Linux-6.18.64-x86_64-with-glibc2.41", "frozenCandidate": "personal", "originalFreezeSha256": "3425e7d3206af46a7bf3e536356a66e9e584b5ecab082ec74a532c268ae36628", "packagingProvenanceSha256": "a5ca9240cce88021de4b9ffe8fc060aa143f4bec50c45e61df7192ca71843bd6"}
+
+
+$ /workspace/scratch/84a4df45df1e/lme-host-check/retry-gcc/replay/venv/bin/python /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/invalid-PYTHONOPTIMIZE_2.json
+PYTHONOPTIMIZE=2
+exit=1
+Traceback (most recent call last):
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py", line 69, in <module>
+    main()
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py", line 62, in main
+    receipt = verify_sources()
+              ^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/verify.py", line 45, in verify_sources
+    require(sha256(source / name) == expected, f"Installed portable core source changed: {name}")
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 13, in require
+    raise RuntimeError(message)
+RuntimeError: Installed portable core source changed: __init__.py
+
+
+{"name": "source_hash_validation_survives_PYTHONOPTIMIZE_2", "passed": true, "detail": {"validPortableSourcesVerified": 32, "badExpectedCoreHashRejected": true, "noInvalidReceiptPublished": true}, "elapsedSeconds": 0.3505, "commandIndices": [14, 15]}
+
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/score.mjs /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/score/good.jsonl.gz --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/score/positive.json
+exit=0
+{"native":{"n":2,"hit":1,"evidence":1,"all":1,"mrr":1},"personal":{"n":2,"hit":1,"evidence":1,"all":1,"mrr":1}}
+
+
+{"name": "scorer_positive_control", "passed": true, "detail": {"syntheticRows": 2, "hitRate": 1}, "elapsedSeconds": 0.1435, "commandIndices": [16]}
+
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/score.mjs /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/score/results.gz
+exit=1
+file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.mjs:10
+  if (!condition) throw new Error(message);
+                        ^
+
+Error: Input must end in .jsonl.gz; refusing ambiguous output derivation
+    at requireCondition (file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.mjs:10:25)
+    at file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/score.mjs:8:1
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.22.3
+
+
+{"name": "scorer_results_gz_cannot_overwrite_itself", "passed": true, "detail": {"ambiguousResultsGzRejected": true, "filesUnchanged": true}, "elapsedSeconds": 0.1443, "commandIndices": [17]}
+
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/score.mjs /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/score/good.jsonl.gz --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/score/good.jsonl.gz
+exit=1
+file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.mjs:10
+  if (!condition) throw new Error(message);
+                        ^
+
+Error: Output aliases an input file
+    at requireCondition (file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.mjs:10:25)
+    at outputPath (file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.mjs:30:5)
+    at file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/score.mjs:9:16
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.22.3
+
+
+{"name": "scorer_rejects_explicit_input_output_alias", "passed": true, "detail": {"samePathRejected": true, "filesUnchanged": true}, "elapsedSeconds": 0.1151, "commandIndices": [18]}
+
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/score.mjs /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/score/good.jsonl.gz --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/score/hardlink-output.json
+exit=1
+file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.mjs:10
+  if (!condition) throw new Error(message);
+                        ^
+
+Error: Output aliases an input file
+    at requireCondition (file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.mjs:10:25)
+    at outputPath (file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.mjs:33:7)
+    at file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/score.mjs:9:16
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.22.3
+
+
+{"name": "scorer_rejects_hardlink_alias", "passed": true, "detail": {"hardlinkAliasRejected": true, "filesUnchanged": true}, "elapsedSeconds": 0.1118, "commandIndices": [19]}
+
+$ node /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/score.mjs /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/score/good.jsonl.gz --output /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/score/existing.json
+exit=1
+file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.mjs:10
+  if (!condition) throw new Error(message);
+                        ^
+
+Error: Output already exists: /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/score/existing.json
+    at requireCondition (file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.mjs:10:25)
+    at outputPath (file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.mjs:37:3)
+    at file:///workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/score.mjs:9:16
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.22.3
+
+
+{"name": "scorer_preserves_existing_output", "passed": true, "detail": {"existingOutputRejected": true, "filesUnchanged": true}, "elapsedSeconds": 0.1191, "commandIndices": [20]}
+
+$ bash /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/replay.sh /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/fresh-replay
+exit=97
+LME_INFERENCE_BLOCKED_BY_SYNTHETIC_TEST
+
+
+{"name": "replay_fresh_output_positive_control", "passed": true, "detail": {"freshExternalDirectoryAccepted": true, "verificationDownloadAndRetrievalNotRun": true}, "elapsedSeconds": 0.1795, "commandIndices": [21]}
+
+$ bash /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/replay.sh /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact
+exit=1
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 33, in require_new
+    raise FileExistsError(f"Output already exists: {original}")
+FileExistsError: Output already exists: /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact
+
+
+{"name": "replay_refuses_reference_directory_without_mutation", "passed": true, "detail": {"pathRejectedBeforeFurtherWork": true, "allFixtureFilesUnchanged": true}, "elapsedSeconds": 0.3108, "commandIndices": [22]}
+
+$ bash /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/replay.sh /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/run.py
+exit=1
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 33, in require_new
+    raise FileExistsError(f"Output already exists: {original}")
+FileExistsError: Output already exists: /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/run.py
+
+
+{"name": "replay_refuses_source_file_without_mutation", "passed": true, "detail": {"pathRejectedBeforeFurtherWork": true, "allFixtureFilesUnchanged": true}, "elapsedSeconds": 0.1259, "commandIndices": [23]}
+
+$ bash /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/replay.sh /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/new-replay
+exit=1
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 34, in require_new
+    return outside_artifacts(original)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 26, in outside_artifacts
+    require(not path.is_relative_to(ROOT), "Output must be outside the reference artifact directory")
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 13, in require
+    raise RuntimeError(message)
+RuntimeError: Output must be outside the reference artifact directory
+
+
+{"name": "replay_refuses_reference_descendant_without_mutation", "passed": true, "detail": {"pathRejectedBeforeFurtherWork": true, "allFixtureFilesUnchanged": true}, "elapsedSeconds": 0.1432, "commandIndices": [24]}
+
+$ bash /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/replay.sh /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/existing-replay
+exit=1
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 33, in require_new
+    raise FileExistsError(f"Output already exists: {original}")
+FileExistsError: Output already exists: /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/existing-replay
+
+
+{"name": "replay_refuses_existing_external_directory_without_mutation", "passed": true, "detail": {"pathRejectedBeforeFurtherWork": true, "allFixtureFilesUnchanged": true}, "elapsedSeconds": 0.1398, "commandIndices": [25]}
+
+$ bash /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/replay.sh /workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact-symlink/new-replay
+exit=1
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 34, in require_new
+    return outside_artifacts(original)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 26, in outside_artifacts
+    require(not path.is_relative_to(ROOT), "Output must be outside the reference artifact directory")
+  File "/workspace/scratch/84a4df45df1e/legal-r3/lme-packaging-synthetic-ekseqahn/artifact/artifact_io.py", line 13, in require
+    raise RuntimeError(message)
+RuntimeError: Output must be outside the reference artifact directory
+
+
+{"name": "replay_refuses_symlink_to_reference_descendant_without_mutation", "passed": true, "detail": {"pathRejectedBeforeFurtherWork": true, "allFixtureFilesUnchanged": true}, "elapsedSeconds": 0.1413, "commandIndices": [26]}

@@ -7,8 +7,18 @@ LME_CORE_COMMIT=856775d4e0d7fde81fb7ccc922b9922dff2cdd7f
 node -e 'if (Number(process.versions.node.split(".")[0]) < 24) { throw new Error("Node24 or later is required"); }'
 command -v git >/dev/null
 command -v uv >/dev/null
-mkdir -- "${1:?provide a fresh output directory}"
-LME_WORK="$(cd -- "$1" && pwd)"
+LME_BOOTSTRAP_PYTHON="${LME_BOOTSTRAP_PYTHON:-python3}"
+export PYTHONDONTWRITEBYTECODE=1
+LME_WORK="$("$LME_BOOTSTRAP_PYTHON" - "$LME_ARTIFACT_DIR" "${1:?provide a fresh output directory}" <<'PYCODE'
+import sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+from artifact_io import require_new
+path = require_new(sys.argv[2])
+path.mkdir(parents=True, exist_ok=False)
+print(path)
+PYCODE
+)"
 LME_CORE="$LME_WORK/core"
 git init -q "$LME_CORE"
 git -C "$LME_CORE" remote add origin https://github.com/Afloat16/AI-Memory-Book.git
@@ -21,15 +31,6 @@ uv venv --python 3.12 "$LME_WORK/venv"
 LME_PYTHON="$LME_WORK/venv/bin/python"
 export PYTHONDONTWRITEBYTECODE=1
 export MEMORY_BOOK_TEXT_BACKEND=native
+export CC="${CC-cc}"
 MEMORY_BOOK_BUILD_NATIVE=1 uv pip install --python "$LME_PYTHON" --no-deps "$LME_CORE"
-mkdir "$LME_WORK/results"
-for LME_FILE in session_retrieval.py run.py score.mjs bench-metrics.ts download.py verify.py summarize.mjs freeze.json source-hashes.json dataset.json; do
-    cp -- "$LME_ARTIFACT_DIR/$LME_FILE" "$LME_WORK/results/$LME_FILE"
-done
-"$LME_PYTHON" "$LME_WORK/results/verify.py"
-"$LME_PYTHON" "$LME_WORK/results/download.py"
-for LME_RUN_NUMBER in 1 2 3; do
-    "$LME_PYTHON" "$LME_WORK/results/run.py" full --run "$LME_RUN_NUMBER"
-done
-node "$LME_WORK/results/summarize.mjs"
-"$LME_PYTHON" "$LME_ARTIFACT_DIR/check_replay.py" "$LME_ARTIFACT_DIR/measurement.json" "$LME_WORK/results/measurement.json"
+LME_PYTHON="$LME_PYTHON" bash "$LME_ARTIFACT_DIR/replay.sh" "$LME_WORK/results"

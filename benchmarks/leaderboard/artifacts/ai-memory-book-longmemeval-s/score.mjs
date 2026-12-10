@@ -1,11 +1,13 @@
-// Calls the unchanged official MemOS evaluator for every query at K=20.
-import fs from "node:fs";
-import zlib from "node:zlib";
+// Packaging guards surround the unchanged official MemOS evaluator at K=20.
 import { evaluateQueryAtK, dedupeRankedIds } from "./bench-metrics.ts";
+import { atomicJson, outputPath, readRows, requireCondition } from "./artifact_io.mjs";
 
-const path = process.argv[2];
-const rows = zlib.gunzipSync(fs.readFileSync(path)).toString("utf8").trim().split("\n").map(JSON.parse);
-if (rows.some(q => !q.relevantIds.length)) throw Error("Unexpected unscoreable question; exclusion convention must be explicit");
+const args = process.argv.slice(2);
+requireCondition(args.length === 1 || (args.length === 3 && args[1] === "--output"), "Usage: node score.mjs INPUT.jsonl.gz [--output NEW_REPORT.json]");
+const input = args[0];
+requireCondition(input.endsWith(".jsonl.gz"), "Input must end in .jsonl.gz; refusing ambiguous output derivation");
+const output = outputPath(args[2] ?? input.replace(/\.jsonl\.gz$/, "-metrics.json"), [input]);
+const rows = readRows(input);
 const names = Object.keys(rows[0].retrievedIds);
 const reports = {};
 for (const name of names) {
@@ -17,7 +19,7 @@ for (const name of names) {
     const selected = indices.map(i => perQuestion[i]);
     const result = { questionCount: selected.length };
     for (const metric of ["hitRate", "evidenceRecall", "allEvidenceRecall", "precision", "mrr", "ndcg"]) {
-      result[metric] = selected.reduce((sum, q) => sum + q[metric], 0) / selected.length;
+      result[metric] = selected.length ? selected.reduce((sum, q) => sum + q[metric], 0) / selected.length : 0;
     }
     return result;
   }
@@ -26,6 +28,5 @@ for (const name of names) {
   report.failures = perQuestion.filter(q => !q.allEvidenceRecall);
   reports[name] = report;
 }
-const output = path.replace(/\.jsonl\.gz$/, "-metrics.json");
-fs.writeFileSync(output, JSON.stringify({ k: 20, scorer: "unchanged MemOS evaluateQueryAtK", reports }, null, 2) + "\n");
-console.log(JSON.stringify(Object.fromEntries(Object.entries(reports).map(([name, r]) => [name, {n: r.questionCount, hit: r.hitRate, evidence: r.evidenceRecall, all: r.allEvidenceRecall, mrr:r.mrr}]))));
+atomicJson(output, { k: 20, scorer: "unchanged MemOS evaluateQueryAtK", reports }, [input]);
+console.log(JSON.stringify(Object.fromEntries(Object.entries(reports).map(([name, r]) => [name, {n:r.questionCount, hit:r.hitRate, evidence:r.evidenceRecall, all:r.allEvidenceRecall, mrr:r.mrr}]))));
