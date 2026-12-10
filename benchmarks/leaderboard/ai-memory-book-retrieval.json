@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "system": "AI-Memory-Book",
-  "system_version": "0.13.0 + dialogue context v1",
+  "system_version": "0.13.0 + local dialogue neural v1",
   "system_commit": "856775d4e0d7fde81fb7ccc922b9922dff2cdd7f",
   "track": "retrieval",
   "dataset": "locomo",
@@ -10,23 +10,23 @@
   "k": 10,
   "runs": 3,
   "metrics": {
-    "hit_at_k": 0.8249243188698284,
-    "evidence_recall_at_k": 0.7720012616260346,
-    "all_evidence_at_k": 0.7260343087790111
+    "hit_at_k": 0.8809283551967709,
+    "evidence_recall_at_k": 0.8287729741526371,
+    "all_evidence_at_k": 0.7823747056844937
   },
   "stddev": {
     "hit_at_k": 0.0,
-    "evidence_recall_at_k": 0.0,
-    "all_evidence_at_k": 0.0
+    "evidence_recall_at_k": 0.00017963303027257943,
+    "all_evidence_at_k": 0.0002912968058474244
   },
   "cost": {
     "tokens_per_query": null,
-    "latency_p50_ms": 0.3481089997876552,
-    "index_build_seconds": 0.7048651346661549
+    "latency_p50_ms": 696.5733663333159,
+    "index_build_seconds": 0.8990967349999673
   },
   "config": {
     "embedder": null,
-    "reranker": "Local SQLite FTS5 Porter hits with same-session proximity and speaker features, dialogue.py SHA-256 eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+    "reranker": "Local CPU int8 cross-encoder/ms-marco-MiniLM-L6-v2 at 233902d25c440f23af6f7d6e94d2946bac0bee0a; own/context/lexical fusion over 40 candidates; neural_dialogue.py SHA-256 399f515d60da01aa63e82671a2e0088847ba7fee3860b2f74a52e5b279ef8939",
     "chunking": "One raw speaker-prefixed utterance per turn page in its original session",
     "contextual_header": false,
     "top_k": 10
@@ -35,11 +35,11 @@
     "judge_model": null,
     "judge_prompt_sha256": null,
     "reader_model": null,
-    "post_processing": "No post-pass score edits. Search ranks individual turns before returning up to 10 distinct IDs. Unchanged scripts/lib/bench-metrics.ts scores evidence IDs.",
-    "known_limitations": "Retrieval only. No LLM at ingestion or search. Three development variants compared on conversations 0 and 1. Full split includes these conversations. 1986 queries, 1982 scoreable. The contextual ranker is an opt-in extension to the core. Its lexical stack differs from the MemOS embedding stack."
+    "post_processing": "No score edits. Up to 10 distinct unchanged source utterances are ranked. The unchanged MemOS bench-metrics.ts scores all 1986 submitted questions (1982 scoreable). Metrics are means of all three completed fresh CI trials; stddev is sample standard deviation (n-1). Cost latency is the arithmetic mean of the three per-run p50 values, not a pooled p50.",
+    "known_limitations": "Retrieval only; no generative reader, external model API, or embedding service. Optional local neural ranker adds roughly 0.5-1.0 seconds median CPU query latency and 17-32 minutes per full trial. Development was restricted to conversations 0-1 with 213 scored entries plus 9 screening entries, frozen before conversations 2-9 testing. The full split includes development conversations. All three CI runs are retained, including observed rank and small metric differences across hosts; CPU causation is not established. Previous valid 82.4924% Hit@10 context baseline remains in artifacts/ai-memory-book and previous-valid-manifest.json. New lexical control improves overall recall but regresses multi-hop all-evidence recall."
   },
-  "artifacts_url": "https://github.com/Afloat16/memos/tree/submission/ai-memory-book-20261210/benchmarks/leaderboard/artifacts/ai-memory-book",
-  "reproduction_command": "bash benchmarks/leaderboard/artifacts/ai-memory-book/reproduce.sh ai-memory-book-replay",
+  "artifacts_url": "https://github.com/Afloat16/memos/tree/6558ea14e359cbc98c096b431a98db46e353ff30/benchmarks/leaderboard/artifacts/ai-memory-book-neural-dialogue",
+  "reproduction_command": "bash benchmarks/leaderboard/artifacts/ai-memory-book-neural-dialogue/reproduce.sh",
   "submitted_by": "Afloat16",
   "submitted_at": "2026-12-10"
 }
