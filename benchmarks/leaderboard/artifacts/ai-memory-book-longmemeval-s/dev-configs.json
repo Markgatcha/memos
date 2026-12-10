@@ -1,0 +1,47 @@
+{
+  "session1": {
+    "session1": 1
+  },
+  "session2": {
+    "session2": 1
+  },
+  "bm25": {
+    "bm25": 1
+  },
+  "window1": {
+    "window1": 1
+  },
+  "window2": {
+    "window2": 1
+  },
+  "coverage": {
+    "session1": 0.5,
+    "window1": 0.5
+  },
+  "rarity": {
+    "session2": 0.5,
+    "window2": 0.5
+  },
+  "hybrid": {
+    "session1": 0.35,
+    "window1": 0.35,
+    "bm25": 0.3
+  },
+  "rare_hybrid": {
+    "session2": 0.35,
+    "window2": 0.35,
+    "bm25": 0.3
+  },
+  "personal": {
+    "session1": 0.25,
+    "window1": 0.35,
+    "user1": 0.2,
+    "bm25": 0.2
+  },
+  "rare_personal": {
+    "session2": 0.25,
+    "window2": 0.35,
+    "user2": 0.2,
+    "bm25": 0.2
+  }
+}

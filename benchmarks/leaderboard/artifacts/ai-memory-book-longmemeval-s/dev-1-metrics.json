@@ -1,0 +1,379 @@
+{
+  "k": 20,
+  "scorer": "unchanged MemOS evaluateQueryAtK",
+  "reports": {
+    "native": {
+      "questionCount": 80,
+      "hitRate": 1,
+      "evidenceRecall": 0.996875,
+      "allEvidenceRecall": 0.9875,
+      "precision": 0.09564441862961595,
+      "mrr": 0.9305208333333332,
+      "ndcg": 0.9394796305775828,
+      "categories": {
+        "single-session-user": {
+          "questionCount": 70,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.08787933557670392,
+          "mrr": 0.9438095238095238,
+          "ndcg": 0.957650930308743
+        },
+        "multi-session": {
+          "questionCount": 10,
+          "hitRate": 1,
+          "evidenceRecall": 0.975,
+          "allEvidenceRecall": 0.9,
+          "precision": 0.15,
+          "mrr": 0.8375,
+          "ndcg": 0.8122805324594602
+        }
+      },
+      "failures": [
+        {
+          "questionId": "6d550036",
+          "category": "multi-session",
+          "hitRate": 1,
+          "evidenceRecall": 0.75,
+          "allEvidenceRecall": 0,
+          "precision": 0.15,
+          "mrr": 0.25,
+          "ndcg": 0.3764793684827606,
+          "scoredDepth": 20,
+          "relevantInTop": 3
+        }
+      ]
+    },
+    "session1": {
+      "questionCount": 80,
+      "hitRate": 1,
+      "evidenceRecall": 1,
+      "allEvidenceRecall": 1,
+      "precision": 0.10452390134375422,
+      "mrr": 0.8703125,
+      "ndcg": 0.9037123125018874,
+      "categories": {
+        "single-session-user": {
+          "questionCount": 70,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.09731303010714767,
+          "mrr": 0.8896428571428571,
+          "ndcg": 0.9167785116740784
+        },
+        "multi-session": {
+          "questionCount": 10,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.155,
+          "mrr": 0.735,
+          "ndcg": 0.8122489182965517
+        }
+      },
+      "failures": []
+    },
+    "session2": {
+      "questionCount": 80,
+      "hitRate": 1,
+      "evidenceRecall": 1,
+      "allEvidenceRecall": 1,
+      "precision": 0.10452390134375422,
+      "mrr": 0.8694791666666666,
+      "ndcg": 0.9027900891648619,
+      "categories": {
+        "single-session-user": {
+          "questionCount": 70,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.09731303010714767,
+          "mrr": 0.8872619047619047,
+          "ndcg": 0.9147243286327645
+        },
+        "multi-session": {
+          "questionCount": 10,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.155,
+          "mrr": 0.745,
+          "ndcg": 0.8192504128895441
+        }
+      },
+      "failures": []
+    },
+    "bm25": {
+      "questionCount": 80,
+      "hitRate": 1,
+      "evidenceRecall": 1,
+      "allEvidenceRecall": 1,
+      "precision": 0.10452390134375422,
+      "mrr": 0.9179166666666667,
+      "ndcg": 0.938644825481256,
+      "categories": {
+        "single-session-user": {
+          "questionCount": 70,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.09731303010714767,
+          "mrr": 0.9383333333333334,
+          "ndcg": 0.9531737819049783
+        },
+        "multi-session": {
+          "questionCount": 10,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.155,
+          "mrr": 0.775,
+          "ndcg": 0.8369421305151992
+        }
+      },
+      "failures": []
+    },
+    "window1": {
+      "questionCount": 80,
+      "hitRate": 1,
+      "evidenceRecall": 1,
+      "allEvidenceRecall": 1,
+      "precision": 0.10452390134375422,
+      "mrr": 0.9019791666666667,
+      "ndcg": 0.9286614644446398,
+      "categories": {
+        "single-session-user": {
+          "questionCount": 70,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.09731303010714767,
+          "mrr": 0.9201190476190476,
+          "ndcg": 0.9398234715707278
+        },
+        "multi-session": {
+          "questionCount": 10,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.155,
+          "mrr": 0.775,
+          "ndcg": 0.8505274145620249
+        }
+      },
+      "failures": []
+    },
+    "window2": {
+      "questionCount": 80,
+      "hitRate": 1,
+      "evidenceRecall": 1,
+      "allEvidenceRecall": 1,
+      "precision": 0.10452390134375422,
+      "mrr": 0.9009375000000001,
+      "ndcg": 0.9250683939185805,
+      "categories": {
+        "single-session-user": {
+          "questionCount": 70,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.09731303010714767,
+          "mrr": 0.9141666666666667,
+          "ndcg": 0.9349085285937272
+        },
+        "multi-session": {
+          "questionCount": 10,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.155,
+          "mrr": 0.8083333333333332,
+          "ndcg": 0.8561874511925532
+        }
+      },
+      "failures": []
+    },
+    "coverage": {
+      "questionCount": 80,
+      "hitRate": 1,
+      "evidenceRecall": 1,
+      "allEvidenceRecall": 1,
+      "precision": 0.10452390134375422,
+      "mrr": 0.8926041666666669,
+      "ndcg": 0.9216457508961129,
+      "categories": {
+        "single-session-user": {
+          "questionCount": 70,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.09731303010714767,
+          "mrr": 0.9105952380952381,
+          "ndcg": 0.9326806144278705
+        },
+        "multi-session": {
+          "questionCount": 10,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.155,
+          "mrr": 0.7666666666666667,
+          "ndcg": 0.8444017061738094
+        }
+      },
+      "failures": []
+    },
+    "rarity": {
+      "questionCount": 80,
+      "hitRate": 1,
+      "evidenceRecall": 1,
+      "allEvidenceRecall": 1,
+      "precision": 0.10452390134375422,
+      "mrr": 0.8849107142857143,
+      "ndcg": 0.9150476132784211,
+      "categories": {
+        "single-session-user": {
+          "questionCount": 70,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.09731303010714767,
+          "mrr": 0.9048979591836734,
+          "ndcg": 0.9280209351158358
+        },
+        "multi-session": {
+          "questionCount": 10,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.155,
+          "mrr": 0.745,
+          "ndcg": 0.8242343604165182
+        }
+      },
+      "failures": []
+    },
+    "hybrid": {
+      "questionCount": 80,
+      "hitRate": 1,
+      "evidenceRecall": 1,
+      "allEvidenceRecall": 1,
+      "precision": 0.10452390134375422,
+      "mrr": 0.9070833333333331,
+      "ndcg": 0.9315141655772073,
+      "categories": {
+        "single-session-user": {
+          "questionCount": 70,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.09731303010714767,
+          "mrr": 0.9247619047619046,
+          "ndcg": 0.9431814580327353
+        },
+        "multi-session": {
+          "questionCount": 10,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.155,
+          "mrr": 0.7833333333333333,
+          "ndcg": 0.8498431183885117
+        }
+      },
+      "failures": []
+    },
+    "rare_hybrid": {
+      "questionCount": 80,
+      "hitRate": 1,
+      "evidenceRecall": 1,
+      "allEvidenceRecall": 1,
+      "precision": 0.10452390134375422,
+      "mrr": 0.9158333333333333,
+      "ndcg": 0.9376820001418299,
+      "categories": {
+        "single-session-user": {
+          "questionCount": 70,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.09731303010714767,
+          "mrr": 0.9383333333333334,
+          "ndcg": 0.953173781904978
+        },
+        "multi-session": {
+          "questionCount": 10,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.155,
+          "mrr": 0.7583333333333333,
+          "ndcg": 0.8292395277997923
+        }
+      },
+      "failures": []
+    },
+    "personal": {
+      "questionCount": 80,
+      "hitRate": 1,
+      "evidenceRecall": 1,
+      "allEvidenceRecall": 1,
+      "precision": 0.10452390134375422,
+      "mrr": 0.9447916666666666,
+      "ndcg": 0.9562352330180574,
+      "categories": {
+        "single-session-user": {
+          "questionCount": 70,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.09731303010714767,
+          "mrr": 0.9535714285714286,
+          "ndcg": 0.9655046475132952
+        },
+        "multi-session": {
+          "questionCount": 10,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.155,
+          "mrr": 0.8833333333333332,
+          "ndcg": 0.8913493315513923
+        }
+      },
+      "failures": []
+    },
+    "rare_personal": {
+      "questionCount": 80,
+      "hitRate": 1,
+      "evidenceRecall": 1,
+      "allEvidenceRecall": 1,
+      "precision": 0.10452390134375422,
+      "mrr": 0.9333333333333333,
+      "ndcg": 0.9487107348289279,
+      "categories": {
+        "single-session-user": {
+          "questionCount": 70,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.09731303010714767,
+          "mrr": 0.9488095238095239,
+          "ndcg": 0.9617637974112538
+        },
+        "multi-session": {
+          "questionCount": 10,
+          "hitRate": 1,
+          "evidenceRecall": 1,
+          "allEvidenceRecall": 1,
+          "precision": 0.155,
+          "mrr": 0.825,
+          "ndcg": 0.8573392967526459
+        }
+      },
+      "failures": []
+    }
+  }
+}

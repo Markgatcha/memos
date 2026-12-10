@@ -1,0 +1,6 @@
+{
+  "reportedCpuModel": "AMD EPYC 9V74 80-Core Processor",
+  "logicalCpuCount": 9,
+  "architecture": "x86_64",
+  "hardwareDisclosure": "Shared container; host resources and allocation are not controlled. lscpu topology unavailable."
+}

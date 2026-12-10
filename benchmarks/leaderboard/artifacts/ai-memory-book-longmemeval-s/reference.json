@@ -1,0 +1,122 @@
+{
+  "url": "https://github.com/Markgatcha/memos/blob/aa01c7e9efddf81a2b0ab75747315ca7431a7ebc/docs/artifacts/longmemeval-s-full-500-retrieval.json",
+  "repositoryCommit": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
+  "benchmarkGit": {
+    "sha": "53a681f58f831aed6a3af3bc51511d0e68af8747",
+    "dirty": true
+  },
+  "dataset": {
+    "name": "longmemeval_s",
+    "path": "scripts/dataset/longmemeval/longmemeval_s.json",
+    "sha256": "08d8dad4be43ee2049a22ff5674eb86725d0ce5ff434cde2627e5e8e7e117894"
+  },
+  "mode": "retrieval-only",
+  "questions": 500,
+  "topK": 20,
+  "embedding": {
+    "requestedProvider": "ollama",
+    "resolvedProvider": "ollama",
+    "requestedModel": "nomic-embed-text",
+    "resolvedModel": "nomic-embed-text",
+    "modelRevision": null,
+    "requestedDimensions": 768,
+    "observedDimensions": null,
+    "fallbackActive": false,
+    "fallbackReason": null,
+    "providerKind": "ollama",
+    "queryPrefix": "",
+    "documentPrefix": ""
+  },
+  "retrieval": {
+    "candidateDepth": 80,
+    "keywordWeight": 0.5,
+    "semanticWeight": 0.5,
+    "rrfK": 60,
+    "rerank": null,
+    "contextual": true,
+    "embedText": "summary+content",
+    "ingestConcurrency": 16,
+    "sessionChunkMessages": 0,
+    "keyExpansion": false
+  },
+  "metricsAtK": {
+    "hitRate": 0.994,
+    "evidenceRecall": 0.9829666666666668,
+    "evidenceRecallMicro": 0.9789029535864979,
+    "allEvidenceRecall": 0.964,
+    "precision": 0.09280526315789507,
+    "precisionMicro": 0.0928092809280928,
+    "mrr": 0.9343499500499498,
+    "ndcg": 0.9291409805065446,
+    "questionCount": 500
+  },
+  "perCategoryAtK": {
+    "knowledge-update": {
+      "hitRate": 1,
+      "evidenceRecall": 1,
+      "evidenceRecallMicro": 1,
+      "allEvidenceRecall": 1,
+      "precision": 0.09999999999999985,
+      "precisionMicro": 0.1,
+      "mrr": 0.9711538461538461,
+      "ndcg": 0.969010637741784,
+      "questionCount": 78
+    },
+    "multi-session": {
+      "hitRate": 1,
+      "evidenceRecall": 0.9790726817042607,
+      "evidenceRecallMicro": 0.9767441860465116,
+      "allEvidenceRecall": 0.9398496240601504,
+      "precision": 0.12631578947368416,
+      "precisionMicro": 0.12631578947368421,
+      "mrr": 0.9597207303974221,
+      "ndcg": 0.9319421057494696,
+      "questionCount": 133
+    },
+    "single-session-assistant": {
+      "hitRate": 1,
+      "evidenceRecall": 1,
+      "evidenceRecallMicro": 1,
+      "allEvidenceRecall": 1,
+      "precision": 0.04999999999999997,
+      "precisionMicro": 0.05,
+      "mrr": 1,
+      "ndcg": 1,
+      "questionCount": 56
+    },
+    "single-session-preference": {
+      "hitRate": 0.9666666666666667,
+      "evidenceRecall": 0.9666666666666667,
+      "evidenceRecallMicro": 0.9666666666666667,
+      "allEvidenceRecall": 0.9666666666666667,
+      "precision": 0.04833333333333335,
+      "precisionMicro": 0.04833333333333333,
+      "mrr": 0.7507122507122508,
+      "ndcg": 0.802484516188883,
+      "questionCount": 30
+    },
+    "single-session-user": {
+      "hitRate": 0.9857142857142858,
+      "evidenceRecall": 0.9857142857142858,
+      "evidenceRecallMicro": 0.9857142857142858,
+      "allEvidenceRecall": 0.9857142857142858,
+      "precision": 0.04932330827067664,
+      "precisionMicro": 0.04932094353109364,
+      "mrr": 0.9046320346320347,
+      "ndcg": 0.92438996182825,
+      "questionCount": 70
+    },
+    "temporal-reasoning": {
+      "hitRate": 0.9924812030075187,
+      "evidenceRecall": 0.9719298245614034,
+      "evidenceRecallMicro": 0.9657534246575342,
+      "allEvidenceRecall": 0.9398496240601504,
+      "precision": 0.10601503759398478,
+      "precisionMicro": 0.10601503759398496,
+      "mrr": 0.9168158491466764,
+      "ndcg": 0.9041919370758623,
+      "questionCount": 133
+    }
+  },
+  "warning": "Published reference only; not independently rerun here. Official leaderboard table says3 runs; this pinned artifact is a single saved run."
+}

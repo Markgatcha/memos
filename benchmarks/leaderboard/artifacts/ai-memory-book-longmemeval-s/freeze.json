@@ -1,0 +1,52 @@
+{
+  "createdAtUtc": "2026-12-10T08:42:37.656742+00:00",
+  "candidateName": "personal",
+  "candidateConfig": {
+    "session1": 0.25,
+    "window1": 0.35,
+    "user1": 0.2,
+    "bm25": 0.2
+  },
+  "selection": "All 11 candidates tie at 100% hit/evidence/all-evidence on first80; choose highest MRR (0.9447916666666666).",
+  "devScope": {
+    "startOrdinal": 0,
+    "count": 80,
+    "types": [
+      "single-session-user",
+      "multi-session"
+    ],
+    "unseenUntilFreeze": 420
+  },
+  "codeSha256": {
+    "session_retrieval.py": "cca3dbea71e7d9ff41d195d65cb04d3221640dbf98b2c73106bfe9714dec2f70",
+    "run.py": "25aec21c2b323589eeeab943c78b7ae48ba7c46b565cef0f81a442f1cb61429a",
+    "score.mjs": "510615287b7b27e77bb085f99fb76c6feff3d7b803a458b058b4722d2f5f81de",
+    "bench-metrics.ts": "b057679e1e1b1376605f3ee3dd01b4881f134869fc70c4534469680546581dd8"
+  },
+  "source": {
+    "memoryBookCommit": "856775d4e0d7fde81fb7ccc922b9922dff2cdd7f",
+    "memoryBookVersion": "0.13.0",
+    "memosCommit": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
+    "memosMetricsSha256": "b057679e1e1b1376605f3ee3dd01b4881f134869fc70c4534469680546581dd8",
+    "dataset": {
+      "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval/resolve/2ec2a557f339b6c0369619b1ed5793734cc87533/longmemeval_s",
+      "sha256Uncompressed": "08d8dad4be43ee2049a22ff5674eb86725d0ce5ff434cde2627e5e8e7e117894",
+      "bytesUncompressed": 278025796,
+      "bytesGzip": 77871488,
+      "scope": "original LongMemEval-S, not cleaned"
+    }
+  },
+  "evaluation": {
+    "mode": "retrieval-only",
+    "topK": 20,
+    "retrievalUnit": "distinct original sessions",
+    "embeddingModel": null,
+    "readerModel": null,
+    "judgeModel": null,
+    "queryIdOrGoldUsedByEngine": false,
+    "rawSessionIdsUsedByEngine": false,
+    "nativeTextBackend": true,
+    "freshMemoryDatabasePerQuestion": true,
+    "repeatsIfGoodCandidate": 3
+  }
+}
