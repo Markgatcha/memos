@@ -101,7 +101,7 @@
   "helpers": [
     {
       "path": "ai-memory-book-evidence/pack.py",
-      "sha256": "a7d1240ad93c716e5557a758cd450da4003174d7322122d2cd10a3c781702f32",
+      "sha256": "c68648592cea0a7cec3704d748dcbfa0067e9d95ba95aa674b8dbeb376deb2d4",
       "python_ast_valid": true
     },
     {
@@ -111,12 +111,12 @@
     },
     {
       "path": "ai-memory-book-convomem-context025/pack.py",
-      "sha256": "146d735b9c2480c27d4483cac4b096b95171c29897ca67b8924a2ccd38ae8a7c",
+      "sha256": "8ced9c50b8213f9af70f1c7728336d8f0281d3f8919ff0a2569f3bbb2bcd68fb",
       "python_ast_valid": true
     },
     {
       "path": "ai-memory-book-convomem-context025/evidence.py",
-      "sha256": "89dbae4e8abe6daa6063698f448cdf652390a79ae26aa07acfb511bdf85f499a",
+      "sha256": "0a33bb7f99e6bf9163da92b479c7c7c3cd5a0b3e488684b41742ea75d3737e38",
       "python_ast_valid": true
     }
   ],
@@ -159,11 +159,16 @@
     }
   ],
   "prior_full_static_receipt": "pre-canonical-static-and-readable-scope.json.gz",
-  "note": "Earlier Ruff/shell observations remain in their preserved checkpoint; current representation checks cover executable pack/restore contracts, original-byte identity, helper ASTs and unchanged public launchers.",
+  "note": "The prior 33/18 full suites and 14 index controls remain preserved. Current changes rerun only the two actual review regressions; all index/payload/manifest bytes equal a595. All original scientific identities are unchanged.",
   "full_index_raw_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5",
   "index_encoding": "Pinned readable metadata summary plus byte-identical full inventory gzip",
   "index_boundary_controls_passed": 14,
   "full_original_index_bytes_identical_to": "82d7c2e51f5b64b07f5885f2e9c68814ae009631",
   "both_complete_inventory_objects_unchanged": true,
-  "independent_all559_original_records_verified": true
+  "independent_all559_original_records_verified": true,
+  "preceding_complete_contract_execution_commit": "a59516cc07e0630aec60be16b74ee18ec0d6b0c6",
+  "current_focused_compatibility_controls": [
+    "../ai-memory-book-convomem-context025/validation/checkout-mode-verification.json",
+    "validation/gzip-inventory-compatibility.json"
+  ]
 }

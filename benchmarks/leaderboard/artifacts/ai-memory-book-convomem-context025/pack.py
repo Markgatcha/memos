@@ -26,6 +26,14 @@ def require(condition: bool, message: str) -> None:
         raise ValueError(message)
 
 
+def canonical_gzip(data: bytes) -> bytes:
+    """Keep the published JSON gzip header across Python OS-byte defaults."""
+    payload = gzip.compress(data, compresslevel=9, mtime=0)
+    require(payload[:9] == bytes.fromhex("1f8b08000000000002"), "Unexpected gzip header")
+    # Published JSON payloads use OS=3; existing GzipFile tar archives retain OS=255.
+    return payload[:9] + b"\x03" + payload[10:]
+
+
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -210,7 +218,7 @@ def main() -> None:
     encoded += "\n  ]\n}\n"
     require(json.loads(encoded) == index, "Compact inventory changed its contents")
     raw_index = encoded.encode()
-    inventory = gzip.compress(raw_index, compresslevel=9, mtime=0)
+    inventory = canonical_gzip(raw_index)
     summary = dict(metadata)
     summary.update(
         inventory_format="gzip-json-v1",

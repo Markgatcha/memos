@@ -24,6 +24,14 @@ def require(condition: bool, message: str) -> None:
         raise ValueError(message)
 
 
+def canonical_gzip(data: bytes) -> bytes:
+    """Keep the published JSON gzip header across Python OS-byte defaults."""
+    payload = gzip.compress(data, compresslevel=9, mtime=0)
+    require(payload[:9] == bytes.fromhex("1f8b08000000000002"), "Unexpected gzip header")
+    # Published JSON payloads use OS=3; existing GzipFile tar archives retain OS=255.
+    return payload[:9] + b"\x03" + payload[10:]
+
+
 def duplicate_protocol_copy(path: Path) -> str | None:
     """Name the readable canonical file for exact repeated trial freeze copies."""
     if (
@@ -213,7 +221,7 @@ def build(source: Path, output: Path) -> dict:
     encoded += "\n  ]\n}\n"
     json.loads(encoded)
     raw_index = encoded.encode()
-    inventory = gzip.compress(raw_index, compresslevel=9, mtime=0)
+    inventory = canonical_gzip(raw_index)
     summary = dict(fields)
     summary.update(
         inventory_format="gzip-json-v1",

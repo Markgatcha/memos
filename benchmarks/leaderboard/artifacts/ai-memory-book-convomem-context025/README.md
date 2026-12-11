@@ -132,7 +132,10 @@ The destination must be new, outside the MemOS checkout, with an existing writab
 parent. Restoration verifies all stored bytes before creating the destination,
 accepts only indexed regular archive members, rejects aliases and traversal,
 and refuses to overwrite existing paths. It restores the exact source-relative
-layout and original modes. The restored tree contains three full runs, all seven
+layout and original modes. Readable Git checkout files are checked for their
+owner executable bit, which is the mode distinction Git records; local umask
+permissions do not change their identity. Archive members and restored copies
+still require their exact indexed modes. The restored tree contains three full runs, all seven
 development results, all independent audits, the earlier performance failures,
 and the complete scientific closure. This tree is evidence; the runtime uses a
 separate Git checkout with the pinned source closure, as required by the
@@ -142,7 +145,7 @@ The final package contains **160 original files (2,923,021 bytes)**. Its 38
 source/protocol/report files remain readable; 122 data files are losslessly
 stored in a 940,011-byte deterministic archive. The independent reconstruction
 checks every original Git blob, SHA-256 and mode, and a second build produces
-identical bytes for all 41 generated package files. All 18 bootstrap/restoration
+identical bytes for all 42 generated package files. All 18 bootstrap/restoration
 contracts pass under Python optimization, including protected output paths,
 read-only model/data mismatches and exact restoration. The earlier setup and
 test-fixture failures remain in `validation/` alongside the final passing records.
@@ -152,6 +155,11 @@ from this directory. The 14 additional index controls cover summary/payload
 tampering, compressed truncation, raw size/hash mismatches and unexpected
 payload paths; both complete restoration suites still pass. No source/protocol
 content or scientific outcome is removed.
+
+The [checkout-mode controls](validation/checkout-mode-verification.json) reproduce
+the previous rejection under actual Git umasks `0002` and `0077`, then verify and
+restore all 160 originals and complete zero-query prepared preflight. Incorrect
+executable bits still fail before writes. Complete machine records are preserved.
 
 The package is rebuilt deterministically with the readable `pack.py` from
 scientific commit `33b2dd4`, harness commit `8916d41`, and final portable-evidence

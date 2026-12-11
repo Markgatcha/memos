@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import gzip
 import hashlib
 import json
 import os
@@ -14,6 +13,8 @@ import sys
 import tempfile
 import urllib.request
 import uuid
+
+from pack import canonical_gzip
 
 from evidence import (
     REPOSITORY,
@@ -524,7 +525,7 @@ def main() -> None:
         files, ensure_ascii=False, sort_keys=True, separators=(",", ":")
     ).encode()
     (work / "preflight-runtime-files.json.gz").write_bytes(
-        gzip.compress(raw_files, compresslevel=9, mtime=0)
+        canonical_gzip(raw_files)
     )
     receipt = {
         "status": "PREPARED_WITH_ZERO_MODEL_CALLS",

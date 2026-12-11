@@ -1,5 +1,5 @@
 {
-  "status": "PASS_LOSSLESS_INDEX_ENCODING_BELOW_PRIOR_REVIEWED_DIFF_BYTES",
+  "status": "PASS_FOCUSED_REVIEW_COMPATIBILITY_REPAIRS",
   "upstream_base": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
   "measurement": "Complete staged PR diff with no color/external diff/renames; all current source, documentation and validation receipts included.",
   "previous_successful_review": {
@@ -15,15 +15,15 @@
     "added_lines": 25773
   },
   "after": {
-    "changed_files": 253,
-    "added_lines": 25235,
+    "changed_files": 259,
+    "added_lines": 25603,
     "deleted_lines": 0,
-    "binary_files": 56,
-    "full_text_patch_bytes": 1373203,
-    "full_text_patch_chars": 1372663
+    "binary_files": 58,
+    "full_text_patch_bytes": 1394806,
+    "full_text_patch_chars": 1394257
   },
-  "bytes_below_previous_successful_review": 22030,
-  "bytes_removed_since_previous_skipped_head": 221232,
+  "bytes_below_previous_successful_review": 427,
+  "bytes_removed_since_previous_skipped_head": 199629,
   "legacy_original_files": 399,
   "selected_original_files": 160,
   "all559_original_identities_and_all3_active_manifests_unchanged": true,
@@ -34,5 +34,14 @@
   "index_encoding_controls_passed": 14,
   "independent_original_byte_audit": true,
   "model_queries": 0,
-  "review_status": "No published exact review-size hard limit is assumed. This diff is measured below an actual previously reviewed checkpoint; current analysis must be observed after publication."
+  "review_status": "The preceding head completed actual Devin analysis. This repair awaits its own review; no published exact review-size hard limit is assumed.",
+  "preceding_completed_analysis": {
+    "head": "a59516cc07e0630aec60be16b74ee18ec0d6b0c6",
+    "full_text_patch_bytes": 1373203,
+    "review_id": 6296754227,
+    "potential_issues": 2,
+    "status": "Devin analyzed; two findings addressed by this repair."
+  },
+  "focused_compatibility_checks": "Actual umask0002/0077 and Python3.12/3.13 regressions; zero model queries.",
+  "prior_full_contract_execution_commit": "a59516cc07e0630aec60be16b74ee18ec0d6b0c6"
 }

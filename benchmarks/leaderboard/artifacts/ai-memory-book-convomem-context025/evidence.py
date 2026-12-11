@@ -173,8 +173,8 @@ def walk(index: dict, destination: Path | None = None) -> None:
         if entry["storage"] == "readable":
             path = source(entry["stored_at"])
             require(
-                stat.S_IMODE(path.stat().st_mode) == (int(entry["mode"], 8) & 0o777),
-                "Readable source mode changed",
+                bool(path.stat().st_mode & stat.S_IXUSR) == (entry["mode"] == "100755"),
+                "Readable source Git mode changed",
             )
             with path.open("rb") as stream:
                 copy_stream(

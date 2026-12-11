@@ -1,5 +1,5 @@
 {
-  "status": "PASS_LOSSLESS_FULL_INDEX_ENCODING",
+  "status": "PASS_FOCUSED_REVIEW_COMPATIBILITY_REPAIRS",
   "scientific_commit": "33b2dd402067dbedc42658830634a81fb6a18f99",
   "harness_commit": "8916d41abbe2022cbfa9bc631e580a66fbb230b9",
   "validation_commit": "b05c472e8bdfc3f58ad2df292a298e2596345bbc",
@@ -60,5 +60,11 @@
   "full_index_raw_bytes_unchanged": true,
   "index_boundary_controls_passed": 14,
   "previous_index_layout_receipt": "pre-index-gzip-package-verification.json.gz",
-  "index_summary_and_full_gzip_rebuild_identical": true
+  "index_summary_and_full_gzip_rebuild_identical": true,
+  "preceding_complete_contract_and_rebuild_commit": "a59516cc07e0630aec60be16b74ee18ec0d6b0c6",
+  "current_focused_compatibility_controls": [
+    "checkout-mode-verification.json",
+    "../../ai-memory-book-evidence/validation/gzip-inventory-compatibility.json"
+  ],
+  "current_inventory_payload_manifest_bytes_unchanged_from": "a59516cc07e0630aec60be16b74ee18ec0d6b0c6"
 }

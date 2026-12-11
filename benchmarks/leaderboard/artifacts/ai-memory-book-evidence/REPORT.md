@@ -6,7 +6,7 @@ Date: 11 December 2026. Evidence source: [6be63f38383aa838123ed2aa58f30be96070b1
 
 This change preserves all 399 original artifact files, their 21,613,631 bytes, original names and file modes. The five archives now contain 254 files; 145 originals stay directly readable or directly available in their original binary form. All 67 retained scientific-source, protocol and freeze records remain readable, including historical source snapshots with a .txt suffix. Eighteen identical per-trial/shard freeze copies are archived, with their unchanged complete canonical freeze directly readable and an explicit index mapping. Every distinct scientific-source/protocol/freeze content remains available for review. No active score manifest, frozen scientific source, experiment selection, question, failed attempt or historical record was changed or discarded.
 
-The new package keeps all evidence in the official artifacts directory, which the [submission guide](https://github.com/Markgatcha/memos/blob/aa01c7e9efddf81a2b0ab75747315ca7431a7ebc/docs/benchmark-leaderboard.md) requires. The original immutable commit and historical URLs remain valid. The [public Devin status](https://app.devin.ai/review/markgatcha/memos/pull/129) previously reported that the diff exceeded its size limit. This change reduces repeated text while retaining reviewable code and scientific decisions. No review tool was disabled, reconfigured or pinged. Whether automated review resumes must be observed after publication; packaging success does not establish official leaderboard acceptance.
+The new package keeps all evidence in the official artifacts directory, which the [submission guide](https://github.com/Markgatcha/memos/blob/aa01c7e9efddf81a2b0ab75747315ca7431a7ebc/docs/benchmark-leaderboard.md) requires. The original immutable commit and historical URLs remain valid. The [public Devin status](https://app.devin.ai/review/markgatcha/memos/pull/129) previously reported that the diff exceeded its size limit. This change reduces repeated text while retaining reviewable code and scientific decisions. No review tool was disabled, reconfigured or pinged. Actual analysis resumed at `a59516c`; the resulting compatibility findings and their fixes are recorded below. Packaging success does not establish official leaderboard acceptance.
 
 ## Entry-point repairs after automated review
 
@@ -129,6 +129,25 @@ and [14 encoding controls](validation/index-payload-verification.json) reject
 summary/payload tampering, truncation, raw-size/hash mismatch and unexpected
 payload paths before any restoration output. The [encoding proof](validation/index-encoding-verification.json)
 records the exact compressed/raw identities. No model inference is repeated.
+
+## Compatibility findings from the resumed review
+
+At `a59516c`, Devin completed analysis in 2m 44s and
+[reported two findings](https://github.com/Markgatcha/memos/pull/129#pullrequestreview-6296754227).
+Its success status did not mean zero findings. CodeRabbit skipped 187 files
+against its 100-file limit.
+
+The ConvoMem verifier now checks regular checkout files using Git's owner
+executable-bit semantics. Exact bytes and archive/restored modes remain required.
+[Actual Git controls](../ai-memory-book-convomem-context025/validation/checkout-mode-verification.json)
+under `0002` and `0077` reproduce the prior rejection, restore all 160 originals,
+complete zero-query prepared preflight, and reject incorrect executable bits.
+
+Both inventory builders and the bootstrap fix JSON gzip at level 9, mtime 0 and
+OS byte 3, preserving every compressed payload and summary/loader pin. Existing
+tar headers remain unchanged. [Cross-runtime results](validation/gzip-inventory-compatibility.json)
+retain actual Python/zlib versions and exact-byte comparisons in a complete
+compressed receipt. All frozen science and three active manifests stay unchanged.
 
 ## Validation performed
 
