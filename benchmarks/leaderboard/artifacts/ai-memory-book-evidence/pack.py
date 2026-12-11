@@ -24,8 +24,20 @@ def require(condition: bool, message: str) -> None:
         raise ValueError(message)
 
 
+def duplicate_protocol_copy(path: Path) -> str | None:
+    """Name the readable canonical file for exact repeated trial freeze copies."""
+    if (
+        path.parts[:2] == ("ai-memory-book-hybrid-dialogue", "trials")
+        and path.name == "hybrid-freeze.json"
+    ):
+        return "ai-memory-book-hybrid-dialogue/hybrid-freeze.json"
+    return None
+
+
 def should_pack(path: Path) -> bool:
     """Keep code, docs, licenses, canonical protocols, and existing binary archives readable."""
+    if duplicate_protocol_copy(path) is not None:
+        return True
     parts = path.parts
     payload = path.suffix in {".json", ".jsonl", ".log", ".txt"}
     license_file = "licenses" in parts or path.name == "SHA256SUMS" or "LICENSE" in path.name
@@ -112,6 +124,20 @@ def build(source: Path, output: Path) -> dict:
             "data": data,
         }
     require(len(original) == 399, "Expected all 399 original artifacts")
+    aliases = {
+        name: canonical
+        for name in original
+        if (canonical := duplicate_protocol_copy(Path(name))) is not None
+    }
+    require(len(aliases) == 18, "Expected all 18 exact repeated freeze copies")
+    for name, canonical in aliases.items():
+        require(
+            canonical in original
+            and not should_pack(Path(canonical))
+            and original[name]["data"] == original[canonical]["data"]
+            and original[name]["mode"] == original[canonical]["mode"],
+            "A repeated protocol differs from its readable canonical file: " + name,
+        )
     output.mkdir(parents=True, exist_ok=False)
     common = output / "ai-memory-book-evidence"
     (common / "payloads").mkdir(parents=True)
@@ -177,6 +203,8 @@ def build(source: Path, output: Path) -> dict:
             target.write_bytes(original_row["data"])
             target.chmod(int(row["mode"], 8) & 0o777)
             row.update(storage="retained", stored_at=stored.as_posix())
+        if name in aliases:
+            row["identical_readable_copy"] = aliases[name]
         index["files"].append(row)
     # One record per line keeps the complete SHA inventory easy to review.
     fields = {key: value for key, value in index.items() if key != "files"}

@@ -2,7 +2,7 @@
   "status": "PASS",
   "fresh_inference": false,
   "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
-  "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
+  "index_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5",
   "checks": [
     {
       "name": "all 399 original files equal their committed Git blobs",
@@ -105,15 +105,15 @@
       "receipt": {
         "status": "PASS",
         "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
-        "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
-        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/wrapper snapshots/ai-memory-book-restored-9b17f62224b24b0c8b1218a12d0d30de",
+        "index_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5",
+        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/wrapper snapshots/ai-memory-book-restored-62ca80c7916d4fd9b978819f398a82ea",
         "restored_files": 399,
         "restored_bytes": 21613631,
         "all_original_hashes_and_modes_match": true,
         "fresh_inference": false,
         "launch_command": [
           "bash",
-          "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/wrapper snapshots/ai-memory-book-restored-9b17f62224b24b0c8b1218a12d0d30de/ai-memory-book-convomem/reproduce.sh",
+          "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/wrapper snapshots/ai-memory-book-restored-62ca80c7916d4fd9b978819f398a82ea/ai-memory-book-convomem/reproduce.sh",
           "--route",
           "hybrid",
           "--prepared",
@@ -122,7 +122,7 @@
           "--output",
           "relative results with spaces"
         ],
-        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
         "launch_skipped_for_packaging_check": true
       }
     },
@@ -132,15 +132,15 @@
       "receipt": {
         "status": "PASS",
         "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
-        "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
-        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/wrapper snapshots/ai-memory-book-restored-d297d49590bb4c5eac179eeacba757c2",
+        "index_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5",
+        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/wrapper snapshots/ai-memory-book-restored-1e1b24feed074429bb0250552a384e7d",
         "restored_files": 399,
         "restored_bytes": 21613631,
         "all_original_hashes_and_modes_match": true,
         "fresh_inference": false,
         "launch_command": [
           "bash",
-          "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/wrapper snapshots/ai-memory-book-restored-d297d49590bb4c5eac179eeacba757c2/ai-memory-book-convomem/reproduce.sh",
+          "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/wrapper snapshots/ai-memory-book-restored-1e1b24feed074429bb0250552a384e7d/ai-memory-book-convomem/reproduce.sh",
           "--route",
           "hybrid",
           "--prepared",
@@ -149,7 +149,7 @@
           "--output",
           "relative results with spaces"
         ],
-        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
         "launch_skipped_for_packaging_check": true
       }
     },
@@ -169,18 +169,18 @@
       "receipt": {
         "status": "PASS",
         "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
-        "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
-        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/wrapper snapshots/ai-memory-book-restored-1a8a8af51f34431eb1a1edc1958ef8d5",
+        "index_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5",
+        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/wrapper snapshots/ai-memory-book-restored-fc134c4be24f4b949d14a8aeed663ff3",
         "restored_files": 399,
         "restored_bytes": 21613631,
         "all_original_hashes_and_modes_match": true,
         "fresh_inference": false,
         "launch_command": [
           "bash",
-          "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/wrapper snapshots/ai-memory-book-restored-1a8a8af51f34431eb1a1edc1958ef8d5/ai-memory-book-longmemeval-s/replay.sh",
+          "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/wrapper snapshots/ai-memory-book-restored-fc134c4be24f4b949d14a8aeed663ff3/ai-memory-book-longmemeval-s/replay.sh",
           "relative prepared output with spaces"
         ],
-        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
         "launch_skipped_for_packaging_check": true
       }
     },
@@ -201,9 +201,9 @@
       "passed": true,
       "entrypoint": "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-longmemeval-s/replay.sh",
       "arguments": [
-        "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/original LME alias/packaging-guard-output-must-not-exist"
+        "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/original LME alias/packaging-guard-output-must-not-exist"
       ],
-      "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+      "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
       "returncode": 1,
       "restored_snapshots": 0,
       "new_output_created": false
@@ -217,7 +217,7 @@
           "arguments": [
             "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -227,7 +227,7 @@
           "arguments": [
             "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-longmemeval-s/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -244,7 +244,7 @@
             "--output",
             "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-neural-dialogue/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -254,7 +254,7 @@
           "arguments": [
             "--output=/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-neural-dialogue/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -265,7 +265,7 @@
             "--out",
             "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-neural-dialogue/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -276,7 +276,7 @@
             "--work-dir",
             "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-neural-dialogue/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -286,7 +286,7 @@
           "arguments": [
             "--work-dir=/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-neural-dialogue/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -297,7 +297,7 @@
             "--work-d",
             "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-neural-dialogue/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -308,7 +308,7 @@
             "--output",
             "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-hybrid-dialogue/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -318,7 +318,7 @@
           "arguments": [
             "--output=/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-hybrid-dialogue/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -329,7 +329,7 @@
             "--out",
             "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-hybrid-dialogue/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -340,7 +340,7 @@
             "--work-dir",
             "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-hybrid-dialogue/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -350,7 +350,7 @@
           "arguments": [
             "--work-dir=/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-hybrid-dialogue/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -361,7 +361,7 @@
             "--work-d",
             "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-hybrid-dialogue/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -372,7 +372,7 @@
             "--output",
             "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-convomem/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -382,7 +382,7 @@
           "arguments": [
             "--output=/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-convomem/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -393,7 +393,7 @@
             "--out",
             "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-convomem/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -404,7 +404,7 @@
             "--work-dir",
             "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-convomem/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -414,7 +414,7 @@
           "arguments": [
             "--work-dir=/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-convomem/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -425,7 +425,7 @@
             "--work-d",
             "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-convomem/packaging-guard-output-must-not-exist"
           ],
-          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+          "caller_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
           "returncode": 1,
           "restored_snapshots": 0,
           "new_output_created": false
@@ -438,15 +438,15 @@
       "receipt": {
         "status": "PASS",
         "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
-        "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
-        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/wrapper snapshots/ai-memory-book-restored-10cfc4175bfe4fe290c46c536c2090af",
+        "index_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5",
+        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/wrapper snapshots/ai-memory-book-restored-025468f0bba541a5af6b8c036b972f0a",
         "restored_files": 399,
         "restored_bytes": 21613631,
         "all_original_hashes_and_modes_match": true,
         "fresh_inference": false,
         "launch_command": [
           "bash",
-          "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/wrapper snapshots/ai-memory-book-restored-10cfc4175bfe4fe290c46c536c2090af/ai-memory-book-convomem/reproduce.sh",
+          "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/wrapper snapshots/ai-memory-book-restored-025468f0bba541a5af6b8c036b972f0a/ai-memory-book-convomem/reproduce.sh",
           "--source",
           "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-neural-dialogue",
           "--input-cache",
@@ -454,11 +454,11 @@
           "--model-root",
           "/workspace/scratch/16a01906cc3e/memos-round5/benchmarks/leaderboard/artifacts/ai-memory-book-neural-dialogue/models",
           "--work-dir",
-          "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/external requested work",
+          "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/external requested work",
           "--output",
-          "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/external requested output"
+          "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/external requested output"
         ],
-        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
         "launch_skipped_for_packaging_check": true
       }
     },
@@ -472,18 +472,18 @@
       "receipt": {
         "status": "PASS",
         "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
-        "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
-        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/wrapper snapshots/ai-memory-book-restored-459c99bc5f544ad78979ba9725b9c6d8",
+        "index_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5",
+        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/wrapper snapshots/ai-memory-book-restored-eb51ca2be92e444faa5460dfaba006af",
         "restored_files": 399,
         "restored_bytes": 21613631,
         "all_original_hashes_and_modes_match": true,
         "fresh_inference": false,
         "launch_command": [
           "bash",
-          "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/wrapper snapshots/ai-memory-book-restored-459c99bc5f544ad78979ba9725b9c6d8/ai-memory-book-longmemeval-s/replay.sh",
+          "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/wrapper snapshots/ai-memory-book-restored-eb51ca2be92e444faa5460dfaba006af/ai-memory-book-longmemeval-s/replay.sh",
           "relative prepared output with spaces"
         ],
-        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
         "launch_skipped_for_packaging_check": true
       }
     },
@@ -497,18 +497,18 @@
       "receipt": {
         "status": "PASS",
         "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
-        "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
-        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/wrapper snapshots/ai-memory-book-restored-2d3a59a773c0463399ae293dd550fa8c",
+        "index_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5",
+        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/wrapper snapshots/ai-memory-book-restored-b6ce123445214a62bf9cac417118904a",
         "restored_files": 399,
         "restored_bytes": 21613631,
         "all_original_hashes_and_modes_match": true,
         "fresh_inference": false,
         "launch_command": [
           "bash",
-          "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/wrapper snapshots/ai-memory-book-restored-2d3a59a773c0463399ae293dd550fa8c/ai-memory-book-longmemeval-s/replay.sh",
+          "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/wrapper snapshots/ai-memory-book-restored-b6ce123445214a62bf9cac417118904a/ai-memory-book-longmemeval-s/replay.sh",
           "relative prepared output with spaces"
         ],
-        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
         "launch_skipped_for_packaging_check": true
       }
     },
@@ -525,7 +525,7 @@
         "originalFreezeSha256": "3425e7d3206af46a7bf3e536356a66e9e584b5ecab082ec74a532c268ae36628",
         "packagingProvenanceSha256": "e796c3a9039c930b258b406ea30d199ee71041dd20945dab7e7fa6dc2ac4f643"
       },
-      "deliberately_missing_input": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/deliberately-absent-input.json.gz",
+      "deliberately_missing_input": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/deliberately-absent-input.json.gz",
       "expected_stop_before_queries": true,
       "returncode": 1
     },
@@ -535,19 +535,19 @@
       "receipt": {
         "status": "PASS",
         "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
-        "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
-        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/writable temp root/ai-memory-book-restored-fffab38bb86b41c7a08d2edc11315cbe",
+        "index_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5",
+        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/writable temp root/ai-memory-book-restored-f129c52e7bcf4a26afb955e6e49ae42f",
         "restored_files": 399,
         "restored_bytes": 21613631,
         "all_original_hashes_and_modes_match": true,
         "fresh_inference": false,
         "launch_command": [
           "bash",
-          "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/writable temp root/ai-memory-book-restored-fffab38bb86b41c7a08d2edc11315cbe/ai-memory-book-convomem/reproduce.sh",
+          "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/writable temp root/ai-memory-book-restored-f129c52e7bcf4a26afb955e6e49ae42f/ai-memory-book-convomem/reproduce.sh",
           "--work-dir",
-          "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/requested writable work"
+          "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/requested writable work"
         ],
-        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/caller with spaces",
+        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-canonical-copy-controls/caller with spaces",
         "launch_skipped_for_packaging_check": true
       }
     },

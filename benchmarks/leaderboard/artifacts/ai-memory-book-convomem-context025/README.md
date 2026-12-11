@@ -110,7 +110,8 @@ The [index](evidence-index.json) records every original path, byte length,
 SHA-256, Git blob, Git mode and immutable per-file source URL. New scientific
 and portable source files, unique freezes, plans and reports are also present
 under `readable/`. Repeated result data and the complete original 87-file source
-closure are preserved in `evidence.tar.gz`. The index pin is embedded in the
+closure are preserved in `evidence.tar.gz`. The index has one complete original-file identity per line; the parsed contents
+are unchanged from the immutable submission. Its pin is embedded in the
 readable [verifier](evidence.py). No archived file is removed from the reconstruction.
 Byte-identical reports retain their original source-relative links. Restore the
 complete tree, or use each immutable source URL in the index, to follow links

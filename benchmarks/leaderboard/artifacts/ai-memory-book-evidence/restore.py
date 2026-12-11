@@ -21,7 +21,7 @@ PACKAGE = Path(__file__).resolve().parent
 ARTIFACTS = PACKAGE.parent
 REPOSITORY = ARTIFACTS.parents[2]
 SOURCE_COMMIT = "6be63f38383aa838123ed2aa58f30be96070b1bc"
-INDEX_SHA256 = "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c"
+INDEX_SHA256 = "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5"
 BUNDLES = (
     "ai-memory-book",
     "ai-memory-book-neural-dialogue",

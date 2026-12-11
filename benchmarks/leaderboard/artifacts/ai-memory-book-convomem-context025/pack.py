@@ -200,7 +200,16 @@ def main() -> None:
         "separate_portable_validation": bool(args.validation_commit),
         "files": entries,
     }
-    raw_index = (json.dumps(index, indent=2, ensure_ascii=False) + "\n").encode()
+    # Keep the inventory navigable: one complete original-file identity per line.
+    metadata = {key: value for key, value in index.items() if key != "files"}
+    encoded = json.dumps(metadata, indent=2, ensure_ascii=False)[:-2] + ',\n  "files": [\n'
+    encoded += ",\n".join(
+        "    " + json.dumps(entry, separators=(",", ":"), ensure_ascii=False)
+        for entry in index["files"]
+    )
+    encoded += "\n  ]\n}\n"
+    require(json.loads(encoded) == index, "Compact inventory changed its contents")
+    raw_index = encoded.encode()
     replace(PACKAGE / "evidence.tar.gz", payload)
     replace(PACKAGE / "evidence-index.json", raw_index)
     verifier = PACKAGE / "evidence.py"

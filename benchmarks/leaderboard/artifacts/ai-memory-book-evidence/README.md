@@ -16,15 +16,22 @@ All **399 original artifact files / 21,613,631 bytes** are represented in
 Git blob, SHA-256, byte count, file mode and current storage location.
 The index itself is hash-pinned in the readable [restore.py](restore.py).
 
-The five `.tar.gz` payloads contain 236 original result, diagnostic and log
-files. Every original file byte is retained, including all question rows,
+The five `.tar.gz` payloads contain 254 originals: 236 result, diagnostic and
+log files plus 18 byte-identical copies of one trial freeze. Every original file byte is retained, including all question rows,
 native baselines, selected and rejected experiments, earlier submissions,
 independent audits, actual runtimes and losses. No row or result is summarized
 away. Existing scored gzip files and original hosted ZIPs remain directly
 available in their original folders.
 
-Scientific Python/JavaScript/TypeScript, all freeze/protocol/model/source
-manifests, licenses and reports remain readable in the checkout. Each original
+Scientific Python/JavaScript/TypeScript, every distinct freeze/protocol/model/
+source manifest, licenses and reports remain readable in the checkout. The 18
+trial/shard copies of `hybrid-freeze.json` are identical in bytes and mode to the
+readable [canonical freeze](../ai-memory-book-hybrid-dialogue/hybrid-freeze.json).
+Each index row names that `identical_readable_copy`; restoration puts every copy
+back at its exact original path. The builder requires equality before packing.
+There are 67 directly readable scientific-source/protocol/freeze records after
+removing those 18 repeated displays. The [equivalence receipt](validation/canonical-copy-equivalence.json)
+retains every duplicate path, hash, byte count and mode. Each original
 launcher is retained as `reproduce.original.sh`; original top-level READMEs are
 retained as `README.original.md`. Restoration puts those exact bytes back at
 their original names, so the original package inventories and frozen checks
@@ -33,7 +40,9 @@ continue to apply without amendments.
 The three active leaderboard score manifests are unchanged by this packaging
 operation. Their historical immutable artifact URLs continue to resolve.
 Packaging verification and decompression are not new benchmark runs, ranking
-improvements or external acceptance.
+improvements or external acceptance. The separately selected ConvoMem context
+calibration has its [own immutable evidence and entrypoint](../ai-memory-book-convomem-context025/README.md);
+this representation repair changes none of its published scientific results.
 
 ## Restore and inspect every original byte
 
@@ -74,7 +83,7 @@ describe this restored original layout.
 
 ## Existing reproduction commands keep working
 
-The paths in the current manifests still invoke `reproduce.sh`. Each small
+The preserved original routes still invoke `reproduce.sh`. Each small
 wrapper restores all original evidence into a uniquely named external directory
 and then calls its exact original launcher with the same arguments and original
 working directory. The default first tries the checkout's parent and falls back
