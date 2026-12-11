@@ -1,0 +1,114 @@
+{
+  "status": "PASS",
+  "checks": [
+    {
+      "name": "every_indexed_byte_matches_its_immutable_git_blob",
+      "passed": true,
+      "details": 160
+    },
+    {
+      "name": "optimized_python_verifies_complete_evidence",
+      "passed": true,
+      "details": {
+        "status": "PASS",
+        "verified_files": 160,
+        "fresh_inference": false
+      }
+    },
+    {
+      "name": "complete_restoration_has_exact_population_hashes_and_modes",
+      "passed": true,
+      "details": 160
+    },
+    {
+      "name": "existing_restoration_is_never_overwritten",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "restoration_rejects_original_artifacts",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "corrupt_payload_fails_before_any_restoration",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "executable_and_symlink_launchers_resolve_the_same_bundle",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "direct_original_artifact_output_rejects_before_preparation",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "symlink_original_artifact_output_rejects_before_preparation",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "relative_original_artifact_output_rejects_before_preparation",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "input_cache_output_rejects_before_preparation",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "model_cache_output_rejects_before_preparation",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "prepared_runtime_output_rejects_before_preparation",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "original_artifact_workspace_rejects_before_preparation",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "existing_preparation_workspace_is_never_overwritten",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "mismatched_input_cache_is_rejected_read_only_before_queries",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "mismatched_model_cache_is_rejected_read_only_before_queries",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "real_prepared_source_model_and_rebuilt_runtime_preflight_with_zero_queries",
+      "passed": true,
+      "details": {
+        "receipt_sha256": "699cb7cac4266a30443143aaf21e42f9b076e0472853699a37205d51189ada25",
+        "source_files": 63,
+        "native_binary_sha256": "dde96c48fe5b3682a95611080dd4de6d5775ad9e397f995875720b43d3dcdba9",
+        "runtime_differences": {
+          "nativeBinarySha256": {
+            "parent": "e31e3bbed69978328b80b1f2dc27589b3833153dcdf3c31388d4ee231b2ca243",
+            "actual": "dde96c48fe5b3682a95611080dd4de6d5775ad9e397f995875720b43d3dcdba9"
+          }
+        }
+      }
+    }
+  ],
+  "checks_passed": 18,
+  "index_sha256": "32d51a887e20923a113d6ebee070e0e4b32ae29f339bfb817433c60b442f1b40",
+  "original_files": 160,
+  "fresh_inference": false,
+  "model_queries": 0
+}

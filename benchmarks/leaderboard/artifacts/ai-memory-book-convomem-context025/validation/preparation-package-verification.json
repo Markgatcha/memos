@@ -1,0 +1,19 @@
+{
+  "status": "PASS_PREPARATION_PENDING_PORTABLE_EVIDENCE",
+  "deterministic_rebuild_byte_identical": true,
+  "compared_package_files": 33,
+  "immutable_git_modes_and_blob_ids_verified": 135,
+  "index_sha256": "f7c4618c01e412a39c859388ecf960e6c6046f34badbe8930569b1d21c78fc51",
+  "archive_sha256": "2c7c4500e3686361d4f8409d5666bd85658a5f489f9f53ee3d0878c85a988bf3",
+  "original_files": 135,
+  "raw_bytes": 2447613,
+  "readable_files": 32,
+  "packed_files": 103,
+  "active_score_manifests_byte_identical_to_612079": {
+    "ai-memory-book-retrieval.json": "26cf73bc056039f1b5ebb4fa94940a2ca0f575a654d37d943f3a9e9d601b6b25",
+    "ai-memory-book-convomem-retrieval.json": "aec5b97c696ed2838a2b2aeac41226637c42fdd7f6e0873b6366f46899b8d60b",
+    "ai-memory-book-longmemeval-s-retrieval.json": "cb51563ffd412cded9b74ef910095522c952f3136cc28fdb8383829f6db104ff"
+  },
+  "fresh_inference": false,
+  "complete_portable_validation_included": false
+}

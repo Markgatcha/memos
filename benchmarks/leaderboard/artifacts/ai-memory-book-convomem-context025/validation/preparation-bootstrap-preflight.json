@@ -1,0 +1,110 @@
+{
+  "status": "PREPARED_WITH_ZERO_MODEL_CALLS",
+  "scientificSourceCommit": "33b2dd402067dbedc42658830634a81fb6a18f99",
+  "portableSourceCommit": "8916d41abbe2022cbfa9bc631e580a66fbb230b9",
+  "parentFreezeSha256": "5bb2a941570d6f6a914fc8b663205eebd62b43c501c1069d8350282bb201384c",
+  "portableFreezeSha256": "39b2c2309188dc437617f9ea34c637e6674ed1b69d98240e22ee37ca16672f6e",
+  "evidenceFilesVerified": 135,
+  "work": "/workspace/scratch/16a01906cc3e/memos-round5-context025-preflight",
+  "output": "/workspace/scratch/16a01906cc3e/memos-round5-context025-unused-output",
+  "source": "/workspace/scratch/16a01906cc3e/r5-portable-source",
+  "harness": "/workspace/scratch/16a01906cc3e/memos-round5-context025-harness",
+  "python": "/workspace/scratch/16a01906cc3e/r5-portable-env/bin/python",
+  "inputCache": "/workspace/scratch/16a01906cc3e/r5-convomem-inputs",
+  "modelRoot": "/workspace/scratch/16a01906cc3e/r5-models",
+  "runtime": {
+    "status": "PASS_WITH_ZERO_MODEL_CALLS",
+    "parentSourceFilesVerified": 63,
+    "actualRuntime": {
+      "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+      "pythonExecutableSha256": "23bc148d2b48964b621c5561ff2b81c1d9c7b717967a7491efbf12f4304882b5",
+      "pythonImplementation": "CPython",
+      "pythonCacheTag": "cpython-312",
+      "nativeBinarySha256": "dde96c48fe5b3682a95611080dd4de6d5775ad9e397f995875720b43d3dcdba9",
+      "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+      "cpu": {
+        "machine": "x86_64",
+        "processor": "",
+        "logicalCpuCount": 9,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "firstProcessor": {
+          "vendor_id": "AuthenticAMD",
+          "cpu family": "25",
+          "model": "17",
+          "model name": "AMD EPYC 9V74 80-Core Processor",
+          "stepping": "1",
+          "microcode": "0x1000065",
+          "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid extd_apicid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm cmp_legacy cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw topoext cpuid_fault vmmcall fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves avx512_bf16 clzero xsaveerptr arat npt nrip_save tsc_scale vmcb_clean flushbyasid pausefilter pfthreshold v_vmsave_vmload avx512vbmi umip avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq rdpid fsrm arch_capabilities"
+        }
+      },
+      "sqliteVersion": "3.53.1",
+      "numericVersions": {
+        "numpy": "2.4.3",
+        "onnxruntime": "1.24.3",
+        "tokenizers": "0.22.2"
+      },
+      "packageFingerprints": {
+        "numpy": {
+          "version": "2.4.3",
+          "files": 917,
+          "bytes": 56493459,
+          "installedFilesSha256": "2a3ceaecc8215e71d5d13b551b99c899a56b4a08b43eb75a555d273a0d7cb880"
+        },
+        "onnxruntime": {
+          "version": "1.24.3",
+          "files": 323,
+          "bytes": 49738841,
+          "installedFilesSha256": "030dbefbe1907879dcc70307180de07515f246c16bee31eec511e3a03f95a5d4"
+        },
+        "tokenizers": {
+          "version": "0.22.2",
+          "files": 31,
+          "bytes": 10322229,
+          "installedFilesSha256": "df2c82feee48268e0a8f4b32f085cf1856b39bcc017a149bdde6f117b6b2fc76"
+        },
+        "tiktoken": {
+          "version": "0.12.0",
+          "files": 16,
+          "bytes": 3579147,
+          "installedFilesSha256": "8a34e51d21bb34deb8a6331287ddb96ff5cecbf30b5740b74e10a4dba2975184"
+        },
+        "ai-memory-book": {
+          "version": "0.13.0",
+          "files": 13,
+          "bytes": 32085,
+          "installedFilesSha256": "aa7012b86c5bad78c147ceb3f1372a67cdefd890c928895c01fec8e0e14755c6"
+        }
+      },
+      "onnxBuildInfo": "ORT Build Info: git-branch=HEAD, git-commit-id=3a728b7506, build type=Release",
+      "availableProviders": [
+        "AzureExecutionProvider",
+        "CPUExecutionProvider"
+      ]
+    },
+    "runtimeLocations": {
+      "pythonExecutable": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python3.12",
+      "nativeBinary": "/workspace/scratch/16a01906cc3e/r5-portable-source/src/memory_book/_native.cpython-312-x86_64-linux-gnu.so"
+    },
+    "runtimeDifferencesFromParent": {
+      "nativeBinarySha256": {
+        "parent": "e31e3bbed69978328b80b1f2dc27589b3833153dcdf3c31388d4ee231b2ca243",
+        "actual": "dde96c48fe5b3682a95611080dd4de6d5775ad9e397f995875720b43d3dcdba9"
+      }
+    }
+  },
+  "preflightRuntimeFilesSha256": "738719314b0edaf2549a4d1837a78e4793b8df9082ce230fb7679bb777dad1c2",
+  "preparedEnvironmentReused": true,
+  "freshInference": false,
+  "countsTowardOriginalFrozenTrials": false,
+  "originalFrozenTrialCount": 3
+}
