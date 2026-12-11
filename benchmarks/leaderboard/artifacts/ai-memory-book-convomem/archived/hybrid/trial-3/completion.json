@@ -1,0 +1,21 @@
+{
+  "trial": 3,
+  "executionId": "6516aa58-69e3-4830-ba0f-7f707276fb0e",
+  "pid": 35,
+  "startedAt": "2026-12-11T05:10:14.702937+00:00",
+  "freezeSha256": "7e26fd7ab6c30a689a1ed0f6d1911ca319a4dc18734f3610ae2134065f0f9597",
+  "sourceOnlySha256": "1a4292d7e4a419d84c4b3f3a5c120f7320e5efe5889024b1d2f70410cbfc31c8",
+  "modelLoadMs": 1514.073389999794,
+  "runtime": {
+    "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "onnxruntime": "1.24.3",
+    "tokenizers": "0.22.2",
+    "numpy": "2.4.3"
+  },
+  "completedAt": "2026-12-11T05:22:19.251804+00:00",
+  "inputQuestions": 525,
+  "durationMs": 724535.2062350003,
+  "rawSha256": "24341984e3c0a8a3cc701eed0cfb09a7ae51353a628e5ba2e27408ec1338d850",
+  "status": "complete: all 525 fresh source-only hybrid queries"
+}

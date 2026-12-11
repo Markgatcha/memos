@@ -1,0 +1,51 @@
+{
+  "status": "Complete three fresh untuned transfer trials",
+  "metrics": {
+    "hitRate": {
+      "mean": 0.896640826873385,
+      "sampleStandardDeviation": 0
+    },
+    "evidenceRecall": {
+      "mean": 0.8798449612403102,
+      "sampleStandardDeviation": 1.3597399555105182e-16
+    },
+    "evidenceRecallMicro": {
+      "mean": 0.8795454545454545,
+      "sampleStandardDeviation": 0
+    },
+    "allEvidenceRecall": {
+      "mean": 0.8630490956072352,
+      "sampleStandardDeviation": 0
+    },
+    "precision": {
+      "mean": 0.10059164923506048,
+      "sampleStandardDeviation": 0
+    },
+    "precisionMicro": {
+      "mean": 0.10049337834328746,
+      "sampleStandardDeviation": 0
+    },
+    "mrr": {
+      "mean": 0.7170963044994051,
+      "sampleStandardDeviation": 0
+    },
+    "ndcg": {
+      "mean": 0.7435458328763284,
+      "sampleStandardDeviation": 1.3597399555105182e-16
+    },
+    "questionCount": {
+      "mean": 387,
+      "sampleStandardDeviation": 0
+    }
+  },
+  "nativeDelta": {
+    "hitRate": 0.007751937984496138,
+    "evidenceRecall": 0.006459948320413522,
+    "allEvidenceRecall": 0.0051679586563307955
+  },
+  "publishedDelta": {
+    "hitRate": -0.012919896640826933,
+    "evidenceRecall": -0.014211886304909438,
+    "allEvidenceRecall": -0.015503875968992165
+  }
+}

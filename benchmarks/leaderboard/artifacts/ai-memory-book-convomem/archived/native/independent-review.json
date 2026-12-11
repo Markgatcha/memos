@@ -1,0 +1,20 @@
+{
+  "reviewType": "Independent internal agent read-only review; not upstream acceptance",
+  "reviewer": "legal_improvement",
+  "native": {
+    "freezeSha256": "894e94fde21b36823db8fcc7fd1b1695e8492d686990675dbf3002cb01e7ee32",
+    "sourcePinsVerified": 7,
+    "sourceOnlyInputsInspected": 525,
+    "sourceMessagesVerified": 24696,
+    "scoreableQuestionsVerified": 387,
+    "emptyGoldQuestionsVerified": 138,
+    "finding": "No concrete source-scope, denominator or scorer-leakage blocker found. Fresh stores, exact original messages, reversible coordinate mapping and source-count-only cap verified. Reference budget and historical artifact differences disclosed."
+  },
+  "hybridTransfer": {
+    "freezeSha256": "7e26fd7ab6c30a689a1ed0f6d1911ca319a4dc18734f3610ae2134065f0f9597",
+    "sourcePinsVerified": 19,
+    "referencePinsVerified": 7,
+    "finding": "No concrete source-scope, gold-leakage, cap or scorer/denominator blocker found. Selection exactly equals the prior LoCoMo freeze. Each query creates fresh store/vector state; models receive only raw speaker/text and question. All 525/387/138 counts and the independent cap check are retained. Trial2/3 continuation binds trial1 gate, freeze and raw receipt hash; the summary retains all allowed repeats and declared concurrency."
+  },
+  "reviewLimit": "Reviewer made no edits and did not rerun model inference. Actual execution and scoring receipts are recorded separately."
+}

@@ -1,0 +1,70 @@
+{
+  "status": "Post-result source-count diagnostic only; headline and original reference unchanged",
+  "groups": {
+    "N_gt_10": {
+      "inputQuestions": 496,
+      "scoreableQuestions": 373,
+      "nativeAt10": {
+        "hitRate": 0.8847184986595175,
+        "evidenceRecall": 0.868632707774799,
+        "evidenceRecallMicro": 0.863849765258216,
+        "allEvidenceRecall": 0.8525469168900804,
+        "precision": 0.11550597897782927,
+        "precisionMicro": 0.10753945061367622,
+        "mrr": 0.6110781309842969,
+        "ndcg": 0.6688879449014687,
+        "questionCount": 373
+      },
+      "publishedReferenceAt10": {
+        "hitRate": 0.9061662198391421,
+        "evidenceRecall": 0.8900804289544236,
+        "evidenceRecallMicro": 0.8802816901408451,
+        "allEvidenceRecall": 0.8739946380697051,
+        "precision": 0.10053619302949106,
+        "precisionMicro": 0.10053619302949061,
+        "mrr": 0.6528490574066979,
+        "ndcg": 0.7029417719344976,
+        "questionCount": 373
+      },
+      "delta": {
+        "hitRate": -0.02144772117962468,
+        "evidenceRecall": -0.02144772117962468,
+        "allEvidenceRecall": -0.02144772117962468
+      }
+    },
+    "N_le_10": {
+      "inputQuestions": 29,
+      "scoreableQuestions": 14,
+      "nativeAt10": {
+        "hitRate": 1,
+        "evidenceRecall": 1,
+        "evidenceRecallMicro": 1,
+        "allEvidenceRecall": 1,
+        "precision": 0.18123582766439908,
+        "precisionMicro": 0.175,
+        "mrr": 0.6333333333333334,
+        "ndcg": 0.7266022377616634,
+        "questionCount": 14
+      },
+      "publishedReferenceAt10": {
+        "hitRate": 1,
+        "evidenceRecall": 1,
+        "evidenceRecallMicro": 1,
+        "allEvidenceRecall": 1,
+        "precision": 0.10694444444444447,
+        "precisionMicro": 0.10606060606060606,
+        "mrr": 0.6726190476190476,
+        "ndcg": 0.7560946661379058,
+        "questionCount": 14
+      },
+      "delta": {
+        "hitRate": 0,
+        "evidenceRecall": 0,
+        "allEvidenceRecall": 0
+      }
+    }
+  },
+  "interpretation": "Groups depend only on original source-message count. They are not selected for tuning or new headline claims.",
+  "sourceSha256": "7efb96a96ef52ef62c3a6a87c3b87987c70224a2e7230b84d19462ff12cca9b9",
+  "nativeBaselineSha256": "b014fdc0cffb43c826e12f5be17a948ab8bec8c6a0805e14fb8b3413b2b2c0e2"
+}

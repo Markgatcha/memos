@@ -1,0 +1,89 @@
+{
+  "variant": "hybrid",
+  "status": "pass",
+  "tests": 11,
+  "checks": [
+    {
+      "name": "actual_complete_positive_control",
+      "status": "pass",
+      "expectedRejection": null,
+      "exitCode": 0,
+      "seconds": 0.46901236200028507
+    },
+    {
+      "name": "corrupt_raw_receipt",
+      "status": "pass",
+      "expectedRejection": "Raw receipt hash changed",
+      "exitCode": 1,
+      "seconds": 0.17615674199987552
+    },
+    {
+      "name": "incomplete_trial_with_rehashed_receipt",
+      "status": "pass",
+      "expectedRejection": "Partial trials",
+      "exitCode": 1,
+      "seconds": 0.18319751099988935
+    },
+    {
+      "name": "duplicate_source_coordinate",
+      "status": "pass",
+      "expectedRejection": "Duplicate/cross-scope",
+      "exitCode": 1,
+      "seconds": 0.1536890739998853
+    },
+    {
+      "name": "cross_scope_coordinate",
+      "status": "pass",
+      "expectedRejection": "Duplicate/cross-scope",
+      "exitCode": 1,
+      "seconds": 0.15890097800001968
+    },
+    {
+      "name": "source_audit_false",
+      "status": "pass",
+      "expectedRejection": "Source audit or cap invalid",
+      "exitCode": 1,
+      "seconds": 0.151397413000268
+    },
+    {
+      "name": "forged_effective_cap",
+      "status": "pass",
+      "expectedRejection": "Source audit or cap invalid",
+      "exitCode": 1,
+      "seconds": 0.15030190400011634
+    },
+    {
+      "name": "wrong_indexed_source_count",
+      "status": "pass",
+      "expectedRejection": "Original/semantic source count",
+      "exitCode": 1,
+      "seconds": 0.14567115299996658
+    },
+    {
+      "name": "query_order_changed",
+      "status": "pass",
+      "expectedRejection": "Original/semantic source count",
+      "exitCode": 1,
+      "seconds": 0.3867494350006382
+    },
+    {
+      "name": "frozen_algorithm_source_changed",
+      "status": "pass",
+      "expectedRejection": "Frozen source changed",
+      "exitCode": 1,
+      "seconds": 0.06706974299959256
+    },
+    {
+      "name": "copied_execution_identity",
+      "status": "pass",
+      "expectedRejection": "fresh trial",
+      "exitCode": 1,
+      "seconds": 0.3550986879999982
+    }
+  ],
+  "originalEvidenceUnchanged": true,
+  "sourceDataUnchanged": true,
+  "freezeSha256": "7e26fd7ab6c30a689a1ed0f6d1911ca319a4dc18734f3610ae2134065f0f9597",
+  "testSourceSha256": "5bfc083a6a6adfcd351df3b6d25648bd12f01d0ef517a3352507170c247153b9",
+  "note": "Only disposable copies were tampered. No model loading or inference occurred."
+}

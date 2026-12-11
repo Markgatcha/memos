@@ -1,0 +1,102 @@
+{
+  "status": "PASS: source-unit, question-order, exact original gold-ID and historical selected-file parity before retrieval",
+  "datasetRevision": "e3e9b39115b02346824c70d349350de738f8be41",
+  "officialCommit": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
+  "inputQuestions": 525,
+  "scoreableQuestions": 387,
+  "emptyGoldQuestions": 138,
+  "originalMessages": 24696,
+  "scoreableMessages": 19859,
+  "referenceReportedMessages": 24696,
+  "emptyConversations": 0,
+  "smallCorpusQuestions": 29,
+  "smallCorpusScoreableQuestions": 14,
+  "referenceRowsExceedingOurCap": 24,
+  "categories": {
+    "abstention_evidence": {
+      "inputQuestions": 100,
+      "scoreableQuestions": 64,
+      "sourceMessages": 4276,
+      "smallCorpusQuestions": 1
+    },
+    "assistant_facts_evidence": {
+      "inputQuestions": 100,
+      "scoreableQuestions": 87,
+      "sourceMessages": 3314,
+      "smallCorpusQuestions": 17
+    },
+    "changing_evidence": {
+      "inputQuestions": 100,
+      "scoreableQuestions": 77,
+      "sourceMessages": 6471,
+      "smallCorpusQuestions": 0
+    },
+    "implicit_connection_evidence": {
+      "inputQuestions": 36,
+      "scoreableQuestions": 18,
+      "sourceMessages": 1355,
+      "smallCorpusQuestions": 8
+    },
+    "preference_evidence": {
+      "inputQuestions": 89,
+      "scoreableQuestions": 83,
+      "sourceMessages": 5093,
+      "smallCorpusQuestions": 0
+    },
+    "user_evidence": {
+      "inputQuestions": 100,
+      "scoreableQuestions": 58,
+      "sourceMessages": 4187,
+      "smallCorpusQuestions": 3
+    }
+  },
+  "selectedFiles": [
+    {
+      "category": "abstention_evidence",
+      "rows": 100,
+      "bytes": 866742,
+      "sha256": "d916381dba1ab2d93dbfbcb7bba94ca2668ee2e88ddafba7afb1040f8844fdef"
+    },
+    {
+      "category": "assistant_facts_evidence",
+      "rows": 100,
+      "bytes": 716644,
+      "sha256": "c1c9c9aee1fa1f75bb3cbea8d76378e9b06058062c4e2471a911b16bc311b177"
+    },
+    {
+      "category": "changing_evidence",
+      "rows": 100,
+      "bytes": 1216841,
+      "sha256": "8dcc37af8b6adbc8ed572679dc0b9deb18f1e0d108eeae4010284efa0a7ad59a"
+    },
+    {
+      "category": "implicit_connection_evidence",
+      "rows": 36,
+      "bytes": 293230,
+      "sha256": "d08eeb15eb27830732086e1695b69df138c3085203367969856eb1fe5debb1b4"
+    },
+    {
+      "category": "preference_evidence",
+      "rows": 89,
+      "bytes": 1085106,
+      "sha256": "6fe1d154b416971d4fbc818a739fa26c634e6e1672a5deac72dc77c493792bd9"
+    },
+    {
+      "category": "user_evidence",
+      "rows": 100,
+      "bytes": 816980,
+      "sha256": "b3676e65d8716cd33c82dae7ab0aa3316625b40fc4d3159278fa825424844a1e"
+    }
+  ],
+  "sourceOnly": {
+    "bytes": 3665363,
+    "sha256": "1a4292d7e4a419d84c4b3f3a5c120f7320e5efe5889024b1d2f70410cbfc31c8"
+  },
+  "evaluationOnly": {
+    "bytes": 1280128,
+    "sha256": "f8a884610c9d66920c411449b8a12a25b2728972a350331bf2e9a83041bac421"
+  },
+  "sourceManifestSha256": "95652a12670bbf16e3f5518981406529d7ad0327d58fde4efba693156f3f1ec6",
+  "officialGoldHelperSha256": "e061693731fe825930b7fe5b3d86f1d6a28d1e065c48ed2a3df3dbf843f54f00",
+  "note": "No candidate retrieval or scoring. The original helper is executed unchanged; only TypeScript types are stripped. Empty-gold rows are preserved."
+}

@@ -1,0 +1,173 @@
+From https://github.com/Afloat16/AI-Memory-Book
+ * branch            7f0c51499cdb6cac509150d5272edbd6a1effa75 -> FETCH_HEAD
+HEAD is now at 7f0c514 test: freeze ConvoMem transfer and preserve native regression results
+From https://github.com/Afloat16/AI-Memory-Book
+ * branch            856775d4e0d7fde81fb7ccc922b9922dff2cdd7f -> FETCH_HEAD
+HEAD is now at 856775d Merge pull request #5 from Afloat16/validation/memory-leaderboard-evaluation-20261208
+From https://github.com/Markgatcha/memos
+ * branch            aa01c7e9efddf81a2b0ab75747315ca7431a7ebc -> FETCH_HEAD
+HEAD is now at aa01c7e chore(website): update next.js to 16.5.0
+Processing /workspace/scratch/16a01906cc3e/convomem-clean-bootstrap-20261211/core
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Getting requirements to build wheel: started
+  Getting requirements to build wheel: finished with status 'done'
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Building wheels for collected packages: ai-memory-book
+  Building wheel for ai-memory-book (pyproject.toml): started
+  Building wheel for ai-memory-book (pyproject.toml): finished with status 'done'
+  Created wheel for ai-memory-book: filename=ai_memory_book-0.13.0-cp312-cp312-linux_x86_64.whl size=491081 sha256=0fea20f50a9107e5b7d24713ae35ee115eeb3440e6401237b3ca6ad6b897b364
+  Stored in directory: /workspace/scratch/16a01906cc3e/convomem-clean-bootstrap-20261211/temporary/pip-ephem-wheel-cache-l3zn8esk/wheels/cd/9c/10/175c44f59caa53ef49a81cc90af5b5b5a78e845c911c8a498c
+Successfully built ai-memory-book
+Installing collected packages: ai-memory-book
+Successfully installed ai-memory-book-0.13.0
+
+[notice] A new release of pip is available: 26.2.2 -> 26.3.1
+[notice] To update, run: /workspace/scratch/16a01906cc3e/convomem-clean-bootstrap-20261211/venv/bin/python -m pip install --upgrade pip
+verified user_evidence: 963691 bytes
+verified assistant_facts_evidence: 835480 bytes
+verified changing_evidence: 1443501 bytes
+verified abstention_evidence: 1016458 bytes
+verified preference_evidence: 1259473 bytes
+verified implicit_connection_evidence: 341658 bytes
+{
+  "status": "PASS: source-unit, question-order, exact original gold-ID and historical selected-file parity before retrieval",
+  "datasetRevision": "e3e9b39115b02346824c70d349350de738f8be41",
+  "officialCommit": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
+  "inputQuestions": 525,
+  "scoreableQuestions": 387,
+  "emptyGoldQuestions": 138,
+  "originalMessages": 24696,
+  "scoreableMessages": 19859,
+  "referenceReportedMessages": 24696,
+  "emptyConversations": 0,
+  "smallCorpusQuestions": 29,
+  "smallCorpusScoreableQuestions": 14,
+  "referenceRowsExceedingOurCap": 24,
+  "categories": {
+    "abstention_evidence": {
+      "inputQuestions": 100,
+      "scoreableQuestions": 64,
+      "sourceMessages": 4276,
+      "smallCorpusQuestions": 1
+    },
+    "assistant_facts_evidence": {
+      "inputQuestions": 100,
+      "scoreableQuestions": 87,
+      "sourceMessages": 3314,
+      "smallCorpusQuestions": 17
+    },
+    "changing_evidence": {
+      "inputQuestions": 100,
+      "scoreableQuestions": 77,
+      "sourceMessages": 6471,
+      "smallCorpusQuestions": 0
+    },
+    "implicit_connection_evidence": {
+      "inputQuestions": 36,
+      "scoreableQuestions": 18,
+      "sourceMessages": 1355,
+      "smallCorpusQuestions": 8
+    },
+    "preference_evidence": {
+      "inputQuestions": 89,
+      "scoreableQuestions": 83,
+      "sourceMessages": 5093,
+      "smallCorpusQuestions": 0
+    },
+    "user_evidence": {
+      "inputQuestions": 100,
+      "scoreableQuestions": 58,
+      "sourceMessages": 4187,
+      "smallCorpusQuestions": 3
+    }
+  },
+  "selectedFiles": [
+    {
+      "category": "abstention_evidence",
+      "rows": 100,
+      "bytes": 866742,
+      "sha256": "d916381dba1ab2d93dbfbcb7bba94ca2668ee2e88ddafba7afb1040f8844fdef"
+    },
+    {
+      "category": "assistant_facts_evidence",
+      "rows": 100,
+      "bytes": 716644,
+      "sha256": "c1c9c9aee1fa1f75bb3cbea8d76378e9b06058062c4e2471a911b16bc311b177"
+    },
+    {
+      "category": "changing_evidence",
+      "rows": 100,
+      "bytes": 1216841,
+      "sha256": "8dcc37af8b6adbc8ed572679dc0b9deb18f1e0d108eeae4010284efa0a7ad59a"
+    },
+    {
+      "category": "implicit_connection_evidence",
+      "rows": 36,
+      "bytes": 293230,
+      "sha256": "d08eeb15eb27830732086e1695b69df138c3085203367969856eb1fe5debb1b4"
+    },
+    {
+      "category": "preference_evidence",
+      "rows": 89,
+      "bytes": 1085106,
+      "sha256": "6fe1d154b416971d4fbc818a739fa26c634e6e1672a5deac72dc77c493792bd9"
+    },
+    {
+      "category": "user_evidence",
+      "rows": 100,
+      "bytes": 816980,
+      "sha256": "b3676e65d8716cd33c82dae7ab0aa3316625b40fc4d3159278fa825424844a1e"
+    }
+  ],
+  "sourceOnly": {
+    "bytes": 3665363,
+    "sha256": "1a4292d7e4a419d84c4b3f3a5c120f7320e5efe5889024b1d2f70410cbfc31c8"
+  },
+  "evaluationOnly": {
+    "bytes": 1280128,
+    "sha256": "f8a884610c9d66920c411449b8a12a25b2728972a350331bf2e9a83041bac421"
+  },
+  "sourceManifestSha256": "95652a12670bbf16e3f5518981406529d7ad0327d58fde4efba693156f3f1ec6",
+  "officialGoldHelperSha256": "e061693731fe825930b7fe5b3d86f1d6a28d1e065c48ed2a3df3dbf843f54f00",
+  "note": "No candidate retrieval or scoring. The original helper is executed unchanged; only TypeScript types are stripped. Empty-gold rows are preserved."
+}
+(node:133) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Input parity complete; no candidate retrieval has run.
+{
+  "sourceCommit": "7f0c51499cdb6cac509150d5272edbd6a1effa75",
+  "coreCommit": "856775d4e0d7fde81fb7ccc922b9922dff2cdd7f",
+  "upstreamCommit": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
+  "originalFreezeSha256": {
+    "native": "894e94fde21b36823db8fcc7fd1b1695e8492d686990675dbf3002cb01e7ee32",
+    "hybrid": "7e26fd7ab6c30a689a1ed0f6d1911ca319a4dc18734f3610ae2134065f0f9597"
+  },
+  "runtime": {
+    "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "machine": "x86_64",
+    "memoryBookVersion": "0.13.0",
+    "nativeBinary": "/workspace/scratch/16a01906cc3e/convomem-clean-bootstrap-20261211/venv/lib/python3.12/site-packages/memory_book/_native.cpython-312-x86_64-linux-gnu.so",
+    "nativeBinarySha256": "c6490afe05ede0b79ebb9e924ec9e093199bb0c7a6c125cdb288d8750ca5d87a",
+    "coreSourceHashesVerified": 32,
+    "node": "v24.24.0"
+  },
+  "bindings": {
+    "native": {
+      "originalFreezeSha256": "894e94fde21b36823db8fcc7fd1b1695e8492d686990675dbf3002cb01e7ee32",
+      "localExecutionFreezeSha256": "cfeefa453c34e1d9d953e174e6799644046564bb26c27c1a462336bd2c479e75",
+      "originalNativeBinarySha256": "e31e3bbed69978328b80b1f2dc27589b3833153dcdf3c31388d4ee231b2ca243",
+      "actualNativeBinarySha256": "c6490afe05ede0b79ebb9e924ec9e093199bb0c7a6c125cdb288d8750ca5d87a",
+      "directory": "/workspace/scratch/16a01906cc3e/convomem-clean-preflight-20261211/native/benchmarks/reports/round4-20261211/convomem"
+    }
+  },
+  "status": "preflight only; no queries",
+  "preparedRuntimeReused": false,
+  "inputCache": "/workspace/scratch/16a01906cc3e/convomem-clean-bootstrap-20261211/inputs",
+  "sourceManifestSha256": "95652a12670bbf16e3f5518981406529d7ad0327d58fde4efba693156f3f1ec6",
+  "datasetRevision": "e3e9b39115b02346824c70d349350de738f8be41",
+  "freshInferenceCompleted": false,
+  "hybridGateReference": "Preserved archived native baseline; fresh native replays do not replace or rewrite that reference"
+}

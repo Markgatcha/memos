@@ -1,0 +1,21 @@
+{
+  "trial": 2,
+  "executionId": "61403a82-320f-4ea4-b1ae-8ecae6cf4571",
+  "pid": 6,
+  "startedAt": "2026-12-11T04:49:31.213568+00:00",
+  "freezeSha256": "894e94fde21b36823db8fcc7fd1b1695e8492d686990675dbf3002cb01e7ee32",
+  "sourceOnlySha256": "1a4292d7e4a419d84c4b3f3a5c120f7320e5efe5889024b1d2f70410cbfc31c8",
+  "runtime": {
+    "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "machine": "x86_64",
+    "memoryBookVersion": "0.13.0",
+    "nativeBinarySha256": "e31e3bbed69978328b80b1f2dc27589b3833153dcdf3c31388d4ee231b2ca243",
+    "coreSourceHashesVerified": 32
+  },
+  "completedAt": "2026-12-11T04:49:34.619490+00:00",
+  "inputQuestions": 525,
+  "rawSha256": "2768220ae545413acc6add3444b951a75ca401a5bb34b8358d7d76407bfad14a",
+  "durationMs": 3403.7296759997844,
+  "status": "complete: all 525 fresh source-only queries retrieved"
+}

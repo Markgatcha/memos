@@ -1,0 +1,13 @@
+test_cap_never_returns_whole_nonempty_corpus (__main__.NativeTransferContract.test_cap_never_returns_whole_nonempty_corpus) ... ok
+test_duplicate_original_messages_keep_distinct_coordinates (__main__.NativeTransferContract.test_duplicate_original_messages_keep_distinct_coordinates) ... ok
+test_empty_and_singleton_cases_are_retained (__main__.NativeTransferContract.test_empty_and_singleton_cases_are_retained) ... ok
+test_empty_session_coordinates_remain_original (__main__.NativeTransferContract.test_empty_session_coordinates_remain_original) ... ok
+test_original_unicode_whitespace_survives_source_audit (__main__.NativeTransferContract.test_original_unicode_whitespace_survives_source_audit) ... ok
+test_query_scope_does_not_retain_prior_store (__main__.NativeTransferContract.test_query_scope_does_not_retain_prior_store) ... ok
+test_sessions_do_not_merge_identical_turn_positions (__main__.NativeTransferContract.test_sessions_do_not_merge_identical_turn_positions) ... ok
+test_source_only_schema_rejects_annotations (__main__.NativeTransferContract.test_source_only_schema_rejects_annotations) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.100s
+
+OK

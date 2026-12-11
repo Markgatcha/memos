@@ -1,0 +1,25 @@
+{
+  "trial": 1,
+  "nativeNonRegression": true,
+  "at10": {
+    "hitRate": 0.896640826873385,
+    "evidenceRecall": 0.8798449612403101,
+    "evidenceRecallMicro": 0.8795454545454545,
+    "allEvidenceRecall": 0.8630490956072352,
+    "precision": 0.10059164923506048,
+    "precisionMicro": 0.10049337834328746,
+    "mrr": 0.7170963044994051,
+    "ndcg": 0.7435458328763282,
+    "questionCount": 387
+  },
+  "deltaAgainstNative": {
+    "hitRate": 0.007751937984496138,
+    "evidenceRecall": 0.006459948320413411,
+    "allEvidenceRecall": 0.0051679586563307955
+  },
+  "deltaAgainstPublished": {
+    "hitRate": -0.012919896640826933,
+    "evidenceRecall": -0.014211886304909549,
+    "allEvidenceRecall": -0.015503875968992165
+  }
+}

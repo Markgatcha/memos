@@ -1,0 +1,12 @@
+test_empty_and_singleton_are_retained_without_returning_corpus (__main__.FrozenTransferContract.test_empty_and_singleton_are_retained_without_returning_corpus) ... ok
+test_exact_frozen_selection_is_used_for_small_corpus (__main__.FrozenTransferContract.test_exact_frozen_selection_is_used_for_small_corpus) ... ok
+test_gold_and_ids_are_rejected_before_model_calls (__main__.FrozenTransferContract.test_gold_and_ids_are_rejected_before_model_calls) ... ok
+test_original_duplicate_messages_remain_separate (__main__.FrozenTransferContract.test_original_duplicate_messages_remain_separate) ... ok
+test_serial_calls_do_not_mutate_previous_source_result (__main__.FrozenTransferContract.test_serial_calls_do_not_mutate_previous_source_result) ... ok
+test_source_and_context_never_cross_fresh_question_scope (__main__.FrozenTransferContract.test_source_and_context_never_cross_fresh_question_scope) ... ok
+test_source_coordinates_survive_empty_conversation (__main__.FrozenTransferContract.test_source_coordinates_survive_empty_conversation) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.288s
+
+OK
