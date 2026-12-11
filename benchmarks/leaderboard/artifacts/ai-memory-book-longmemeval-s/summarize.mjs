@@ -85,4 +85,4 @@ function main() {
   atomicJson(output,measurement,allInputs);
   console.log(JSON.stringify({runs:runs.length,full:Object.fromEntries(Object.entries(runs[0].methods).map(([n,r])=>[n,r.full])),abstentionCount:runs[0].methods.native.abstentions.questionCount,repeats}));
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) main();

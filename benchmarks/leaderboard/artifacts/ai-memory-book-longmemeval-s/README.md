@@ -204,6 +204,21 @@ the exact pre-evaluation wrapper bytes named in the original freeze. These
 archived wrappers document provenance; use the current commands above for
 safe reproduction. No historical receipt or measurement was rewritten.
 
+The December 11 CLI correction also supports replay through a symlinked
+checkout. The summarizer compares canonical entry paths so Node's module
+resolution cannot silently skip summary generation. The regression check
+uses three copied historical receipts and checks exact metric/ranking
+agreement, normal and symlinked paths, invalid arguments, and import behavior:
+
+```bash
+python3 -B benchmarks/leaderboard/artifacts/ai-memory-book-longmemeval-s/summarize_cli_tests.py \
+  --work-dir /absolute/path/to/external-test-scratch
+```
+
+All four checks pass; `packaging-audit/symlink-cli-20261211.json` retains the
+two reproduced failures before the fix and the passing result after it. This
+is packaging regression evidence, with no new retrieval or model inference.
+
 ### Completed fresh bootstrap verification
 
 The pinned wrapper was executed against MemOS artifact commit

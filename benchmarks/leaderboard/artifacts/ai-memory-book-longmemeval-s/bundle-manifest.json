@@ -3,7 +3,7 @@
   "allOutputFilesSha256": {
     ".gitignore": "d0c54572bbdcaf2b17853b602bd00ca50d2db5a42be1ae1c8037f0386198ca3e",
     "LICENSE.memos": "16adfb82a7dd014fc6282abfd47b9c2dbcae31c5a3400deb1aeb950166cec61e",
-    "README.md": "2a87d2b3594403badb1d9512a43dea71e965c5c56a51c6bcdfee6da383f1c732",
+    "README.md": "758352110b27f6e2194a34b71ab1c5663bf2434a6239f886a70d5dcbe3a10b54",
     "SUBMISSION.md": "c8828a81614c49f09c8540983c42cdc5aff57c5abedf34e790f171bf7c59cf58",
     "ai-memory-book-longmemeval-s-retrieval.json": "c9fa0417342fc535f30b50886f96613e97c5922f24eb8348de1ab9cf51cb7b88",
     "artifact_io.mjs": "602cd822744cc052df2031d7172103e4fed278d2a61c088cad9acbe5ce3234a4",
@@ -33,8 +33,9 @@
     "packaging-audit/independent-review.json": "35b575557556fd2502cd760e514cf955accefb0ee23d671b394577f47e6be93e",
     "packaging-audit/independent-review.log": "96ca3d7dcbe1bcb8317114de1d08142a5bfc18158b0d88b1d8427a089eb831b0",
     "packaging-audit/independent-review.py.txt": "1edb840284e6c745ef87003d8ea6db6c564e27cfac4596470ff5b0b38dd2df5d",
+    "packaging-audit/symlink-cli-20261211.json": "47c8306ce9d2cc7ce38d420abe15c206f936568e6a4f8241fa0411e141ace18b",
     "packaging-audit/transaction-and-rescore-tests.json": "dcd6ff6c55422f6474435b81edcc6d88bf9161ca87e70727dbf6f88db53f39d1",
-    "packaging-provenance.json": "07d15691819d29fc1065ef1282a2923ff0027b6a8f612b5a4ef19496b94d529c",
+    "packaging-provenance.json": "e796c3a9039c930b258b406ea30d199ee71041dd20945dab7e7fa6dc2ac4f643",
     "packaging-review.md": "0314c31672f9d11da014a8d1869f10f4055f25c0565d5987732b9c65a916aff1",
     "packaging-validation.json": "2c8c8e3e1e8213989f195c44afae878a23bc8dc449f10d8d0b6bc5c32d51e1d4",
     "packaging_tests.py": "63478ade5de646abf43882e4a396712e8552feff258b454e3d86b0ee503ea883",
@@ -46,7 +47,8 @@
     "score.mjs": "2e00df32e158add1ec2dad6e6c4128b23db4daa0563ef11e036c8a6511c602bb",
     "session_retrieval.py": "cca3dbea71e7d9ff41d195d65cb04d3221640dbf98b2c73106bfe9714dec2f70",
     "source-hashes.json": "f5609b7f04302419a76eee8f8dd6c3726fa8f0eb639eb9a77d66ffdf7810b858",
-    "summarize.mjs": "c1c52c5dc3ea018309b92c73770545ff280f2dfa29c68098a8521f5df0bc0768",
+    "summarize.mjs": "c0271328becc2706c19ef2f4004933cbeb11d0be8138eae60c221fe4e8081859",
+    "summarize_cli_tests.py": "b3f729ca31e00db1290809e953889161fa130ba885a7d5b0f22f9ca916ae2007",
     "verify.py": "16d200712ce872b54a1baf74b4ecfc671ea62fcf6bde28ce565f46682bd95d05"
   },
   "excludedDataset": {
@@ -69,5 +71,13 @@
   "packagingValidation": "packaging-validation.json",
   "packagingRegressionCasesPassed": 28,
   "packagingValidationScope": "Synthetic transaction/cache/CLI tests and unchanged historical receipt rescoring; no new benchmark inference or new network bootstrap.",
-  "originalFrozenHarnessArchived": true
+  "originalFrozenHarnessArchived": true,
+  "symlinkCliRegression": {
+    "report": "packaging-audit/symlink-cli-20261211.json",
+    "testsRun": 4,
+    "passed": true,
+    "historicalReceiptsRescored": 3,
+    "questionsPerReceipt": 500,
+    "scope": "CLI regression only; no new inference."
+  }
 }

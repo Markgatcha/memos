@@ -1,0 +1,45 @@
+{
+  "classification": "Post-evaluation CLI repair and historical receipt rescoring; no new retrieval, inference, or ranking result.",
+  "reviewDateAsiaShanghai": "2026-12-11",
+  "sourceCommit": "5008ac9697259529ff291b2d5f44595613468a5a",
+  "reviewUrl": "https://github.com/Markgatcha/memos/pull/129#discussion_r4870611591",
+  "before": {
+    "testsRun": 4,
+    "failures": 2,
+    "errors": 0,
+    "passed": false,
+    "referenceArtifactsUnchanged": true,
+    "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+    "node": "v24.24.0",
+    "scope": "CLI path handling and unchanged rescoring of three historical 500-question receipts; no fresh retrieval or model inference."
+  },
+  "after": {
+    "testsRun": 4,
+    "failures": 0,
+    "errors": 0,
+    "passed": true,
+    "referenceArtifactsUnchanged": true,
+    "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+    "node": "v24.24.0",
+    "scope": "CLI path handling and unchanged rescoring of three historical 500-question receipts; no fresh retrieval or model inference."
+  },
+  "summarizeBeforeSha256": "c1c52c5dc3ea018309b92c73770545ff280f2dfa29c68098a8521f5df0bc0768",
+  "summarizeAfterSha256": "c0271328becc2706c19ef2f4004933cbeb11d0be8138eae60c221fe4e8081859",
+  "testSource": "summarize_cli_tests.py",
+  "testSourceSha256": "b3f729ca31e00db1290809e953889161fa130ba885a7d5b0f22f9ca916ae2007",
+  "frozenSourceAndHistoricalResultsUnchanged": {
+    "session_retrieval.py": true,
+    "bench-metrics.ts": true,
+    "measurement.json": true,
+    "full-1.jsonl.gz": true,
+    "full-2.jsonl.gz": true,
+    "full-3.jsonl.gz": true,
+    "full-1-metrics.json": true,
+    "full-2-metrics.json": true,
+    "full-3-metrics.json": true,
+    "dev-1.jsonl.gz": true,
+    "dev-1-features.jsonl.gz": true,
+    "dev-1-metrics.json": true
+  },
+  "originalFreezeSha256": "3425e7d3206af46a7bf3e536356a66e9e584b5ecab082ec74a532c268ae36628"
+}

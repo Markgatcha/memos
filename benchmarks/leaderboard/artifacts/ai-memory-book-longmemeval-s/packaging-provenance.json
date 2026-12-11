@@ -22,7 +22,7 @@
     "download.py": "0a7276f4c6a15957113744800cb834a75828367d7cd23ee02aa27653b14f553b",
     "run.py": "a6188433ae03d20b475e6d28946ab4360641c0bd7ab581407a9557db812a1399",
     "score.mjs": "2e00df32e158add1ec2dad6e6c4128b23db4daa0563ef11e036c8a6511c602bb",
-    "summarize.mjs": "c1c52c5dc3ea018309b92c73770545ff280f2dfa29c68098a8521f5df0bc0768",
+    "summarize.mjs": "c0271328becc2706c19ef2f4004933cbeb11d0be8138eae60c221fe4e8081859",
     "check_replay.py": "fbf0a5330dccf06ff8a510c073c1da13372c0e6186715a1f0e8a7ff6a1c53eba",
     "replay.sh": "252540106b3e95aa8871f706f97cf3bf986688cdaf30f4fcf4bc55f59761cc70",
     "reproduce.sh": "5a9fa8dc37024a006089634f890652b21e736a81d040d32dc36ffd594c9a32a0"
@@ -37,7 +37,8 @@
     "Unique staged temporary files and atomic no-clobber publication prevent truncation, aliasing, and shared temporary-file collisions.",
     "Explicit exceptions retain source, receipt, and metric validation under Python optimization.",
     "Empty pooled retrieval depth reports precision zero, matching the official evaluator; all historical nonempty-case formulas and metrics are unchanged.",
-    "Documentation describes exact surface-token deduplication followed by Porter matching; no stemming or retrieval implementation changes."
+    "Documentation describes exact surface-token deduplication followed by Porter matching; no stemming or retrieval implementation changes.",
+    "Canonical CLI entry paths preserve summary generation through symlinked checkouts, including Node --preserve-symlinks-main; frozen retrieval and historical scores are unchanged."
   ],
   "historicalResultsSha256": {
     "measurement.json": "ab30e32a308268825039faafd26d6f1f3fd0da0b9d5b7e1f49ac294fd2213e8e",
