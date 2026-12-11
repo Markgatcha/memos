@@ -1,0 +1,28 @@
+{
+  "status": "PASS",
+  "regression_baseline_commit": "a59516cc07e0630aec60be16b74ee18ec0d6b0c6",
+  "umasks": [
+    "0002",
+    "0077"
+  ],
+  "actual_clean_git_checkouts": 2,
+  "each_checkout": {
+    "old_verifier_failure_reproduced": true,
+    "readable_files_verified": 38,
+    "restored_original_files_exact_bytes_and_modes": 160,
+    "prepared_source_files_verified": 63,
+    "incorrect_executable_bit_rejected_before_output": true,
+    "model_queries": 0
+  },
+  "complete_records": {
+    "path": "checkout-mode-verification.full.json.gz",
+    "bytes": 75529,
+    "sha256": "66b07fb5b15cabd5809a3338c7fc9ee47a7ee3987f9ddbaa9267f0bc9f150308",
+    "raw_bytes": 105284,
+    "raw_sha256": "d06cffb65f02eccd080bd98dfff89fec6bf56cd1cd22cce54fc09c35e737a8ad",
+    "format": "base64-records-v1",
+    "files": 5,
+    "unique_file_contents": 4
+  },
+  "scope": "Two actual Git checkout/restore/prepared checks; no model queries."
+}

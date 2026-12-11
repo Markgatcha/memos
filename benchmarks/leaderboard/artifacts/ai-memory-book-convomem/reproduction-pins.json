@@ -1,0 +1,18 @@
+{
+  "status": "Three complete native trials and three complete untuned hybrid transfer trials; original reports, audits and raw receipts retained",
+  "sourceCommit": "7f0c51499cdb6cac509150d5272edbd6a1effa75",
+  "coreCommit": "856775d4e0d7fde81fb7ccc922b9922dff2cdd7f",
+  "upstreamCommit": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
+  "datasetRevision": "e3e9b39115b02346824c70d349350de738f8be41",
+  "immutableSetupDependencyCommit": "3a6d21097fe7303fe6506f910199a19c5eddb61a",
+  "runtimePortability": "Original freezes are never modified. Separate generated execution freezes retain all scientific source/model/config/data/reference hashes and bind the actual local native binary.",
+  "resultEvidence": "All final evidence is vendored byte-for-byte under archived and bound by package-files.json; scientific source is independently pinned before first complete hybrid score",
+  "metricsBasis": "All completed runs, never best-run selection; sample standard deviation n-1",
+  "includedFinalEvidence": {
+    "archived/native/summary.json": "3f0e26e34e168e2a729e213ff00e25beaf898bfa779c74d98fe214075d91eb76",
+    "archived/hybrid/summary.json": "c56b2a1fae1b7d2ab56e11895a30a3b14cb2d349731c189d578956e3a5e54d36",
+    "archived/hybrid/README.md": "8b6e2115d35fd726a9e953fe89e99a6ef0ed17f4bdd886f73ca32926d299789f",
+    "archived/hybrid/INDEPENDENT-AUDIT.md": "2abb226f8e896d4004ea1bb5c3a34dc5f0f414c32fc763b79c632de3bf89b7ce",
+    "archived/hybrid/independent-three-trial-verification.json": "a98adbc4f60ccf3abbb28bb374d144e6fffabec26d2ec91a1717f1ef83c0f8dd"
+  }
+}

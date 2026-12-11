@@ -1,0 +1,7 @@
+{
+  "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval/resolve/2ec2a557f339b6c0369619b1ed5793734cc87533/longmemeval_s",
+  "sha256Uncompressed": "08d8dad4be43ee2049a22ff5674eb86725d0ce5ff434cde2627e5e8e7e117894",
+  "bytesUncompressed": 278025796,
+  "bytesGzip": 77871488,
+  "scope": "original LongMemEval-S, not cleaned"
+}
