@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
+  "index_sha256": "097aa8c28f9bec9fc5109852d67e3efee5de604743a1902061e39c42b928b87d",
+  "destination": "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/restored",
+  "restored_files": 399,
+  "restored_bytes": 21613631,
+  "all_original_hashes_and_modes_match": true,
+  "fresh_inference": false
+}

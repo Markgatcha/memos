@@ -1,9 +1,0 @@
-{
-  "emptyConversation": true,
-  "rawSourceCoordinates": true,
-  "maxTenUniqueUtterances": true,
-  "repeatedQueriesStable": true,
-  "incrementalIngestionRebuildsQuestionIndex": true,
-  "flushStable": true,
-  "pythonSyntax": true
-}

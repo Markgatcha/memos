@@ -1,0 +1,28 @@
+{
+  "status": "PASS",
+  "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
+  "upstream_base": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
+  "measurement": "git diff --numstat against the current upstream base; a separate temporary index includes all untracked new deliverables without changing the real checkout index",
+  "before": {
+    "changed_files": 402,
+    "added_text_lines": 122748,
+    "deleted_text_lines": 0,
+    "binary_files": 32
+  },
+  "after": {
+    "changed_files": 194,
+    "added_text_lines": 24217,
+    "deleted_text_lines": 0,
+    "binary_files": 38
+  },
+  "text_line_reduction_percent": 80.27,
+  "artifacts": {
+    "original_files": 399,
+    "original_bytes": 21613631,
+    "retained_original_files": 163,
+    "packed_original_files": 236,
+    "packed_original_bytes": 18551980,
+    "compressed_payload_bytes": 2987939,
+    "index_sha256": "097aa8c28f9bec9fc5109852d67e3efee5de604743a1902061e39c42b928b87d"
+  }
+}

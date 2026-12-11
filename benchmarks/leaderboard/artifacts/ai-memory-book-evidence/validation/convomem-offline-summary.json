@@ -1,0 +1,85 @@
+{
+  "status": "PASS",
+  "fresh_inference": false,
+  "reference_freeze_unchanged": true,
+  "source_commit": "7f0c51499cdb6cac509150d5272edbd6a1effa75",
+  "evidence_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
+  "index_sha256": "097aa8c28f9bec9fc5109852d67e3efee5de604743a1902061e39c42b928b87d",
+  "raw_receipt_sha256": "a575eade365a7e0e37751aed933bdb04e16953b84c3bcf062970854ee5b7bf5f",
+  "raw_receipt_bytes": 59131,
+  "compressed_receipt_sha256": "6b10815f3c9c17cf4b913dbaaca85b2b0193a57dc56e72e2782f590b499080f6",
+  "variants": {
+    "native": {
+      "complete_trials": 3,
+      "original_freeze_sha256": "894e94fde21b36823db8fcc7fd1b1695e8492d686990675dbf3002cb01e7ee32",
+      "trials": [
+        {
+          "trial": "trial-1",
+          "rawSha256": "f7d5e048d440ae8a4f58f8249c2bc7715ab83b9b665f5f31dbad5da048101a8d",
+          "archivedScoredSha256": "b014fdc0cffb43c826e12f5be17a948ab8bec8c6a0805e14fb8b3413b2b2c0e2",
+          "rescoredSha256": "b014fdc0cffb43c826e12f5be17a948ab8bec8c6a0805e14fb8b3413b2b2c0e2",
+          "compressedBytesIdentical": true,
+          "uncompressedScoreContentIdentical": true
+        },
+        {
+          "trial": "trial-2",
+          "rawSha256": "2768220ae545413acc6add3444b951a75ca401a5bb34b8358d7d76407bfad14a",
+          "archivedScoredSha256": "a9ddb19b07bc414e16c48d69849439a42d8dd46a951e6ad96c4817270d412514",
+          "rescoredSha256": "a9ddb19b07bc414e16c48d69849439a42d8dd46a951e6ad96c4817270d412514",
+          "compressedBytesIdentical": true,
+          "uncompressedScoreContentIdentical": true
+        },
+        {
+          "trial": "trial-3",
+          "rawSha256": "1e62d31532a8bc7db6d31670059218ab0155bbe31d204aa12dfd693876f0b055",
+          "archivedScoredSha256": "c0f462fd9ff8e022a5d45ea1c2b30fa2b839dc8a049d8a68191c187d29f8a9da",
+          "rescoredSha256": "c0f462fd9ff8e022a5d45ea1c2b30fa2b839dc8a049d8a68191c187d29f8a9da",
+          "compressedBytesIdentical": true,
+          "uncompressedScoreContentIdentical": true
+        }
+      ]
+    },
+    "hybrid": {
+      "complete_trials": 3,
+      "original_freeze_sha256": "7e26fd7ab6c30a689a1ed0f6d1911ca319a4dc18734f3610ae2134065f0f9597",
+      "trials": [
+        {
+          "trial": "trial-1",
+          "rawSha256": "a7f6fcf0d4ca623041aa083c630eaf34476ce8954a3fbbb01f0f7c3a8f33e2b1",
+          "archivedScoredSha256": "242dbff68ddb5bcfddd12a5b6843357677a15464e62db7e42cb1814b5b4bb60e",
+          "rescoredSha256": "242dbff68ddb5bcfddd12a5b6843357677a15464e62db7e42cb1814b5b4bb60e",
+          "compressedBytesIdentical": true,
+          "uncompressedScoreContentIdentical": true
+        },
+        {
+          "trial": "trial-2",
+          "rawSha256": "df45da41011625f8f32e2334a90f61f73c9e0f4bb72c3c6b63e8c4bfa4b3ab99",
+          "archivedScoredSha256": "4856d70f57c3bc58d601cbe1f17c5ce9333246c3c2db5f520323436a098f3ca4",
+          "rescoredSha256": "4856d70f57c3bc58d601cbe1f17c5ce9333246c3c2db5f520323436a098f3ca4",
+          "compressedBytesIdentical": true,
+          "uncompressedScoreContentIdentical": true
+        },
+        {
+          "trial": "trial-3",
+          "rawSha256": "24341984e3c0a8a3cc701eed0cfb09a7ae51353a628e5ba2e27408ec1338d850",
+          "archivedScoredSha256": "149158d4c2f219e9b14c0d994517e90f5fc131d50aa7d66c0e7fcc020f9143e2",
+          "rescoredSha256": "149158d4c2f219e9b14c0d994517e90f5fc131d50aa7d66c0e7fcc020f9143e2",
+          "compressedBytesIdentical": true,
+          "uncompressedScoreContentIdentical": true
+        }
+      ]
+    }
+  },
+  "command": [
+    "/workspace/scratch/16a01906cc3e/r5-env/bin/python",
+    "-B",
+    "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/restored/ai-memory-book-convomem/audit_archived.py",
+    "--source",
+    "/workspace/scratch/16a01906cc3e/r5-convomem-audit-source",
+    "--cache",
+    "/workspace/scratch/16a01906cc3e/r5-convomem-inputs",
+    "--output",
+    "/workspace/scratch/16a01906cc3e/memos-round5-final-convomem-rescore"
+  ],
+  "setup_note": "An earlier sparse source checkout omitted tests and the audit stopped before creating output. Including the original pinned tests corrected that setup. No source, protocol, score, or benchmark input was altered."
+}

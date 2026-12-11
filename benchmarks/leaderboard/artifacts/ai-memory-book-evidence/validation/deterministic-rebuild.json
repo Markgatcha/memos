@@ -1,0 +1,43 @@
+{
+  "status": "PASS",
+  "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
+  "index_and_five_archives_identical": true,
+  "files": [
+    {
+      "path": "ai-memory-book-evidence/evidence-index.json",
+      "sha256": "097aa8c28f9bec9fc5109852d67e3efee5de604743a1902061e39c42b928b87d",
+      "bytes": 135509,
+      "identical": true
+    },
+    {
+      "path": "ai-memory-book-evidence/payloads/ai-memory-book.tar.gz",
+      "sha256": "02861462e346ba9794d5f209e1b3da7660ee8f5d98965b2ddeabea8e9e07abf5",
+      "bytes": 3276,
+      "identical": true
+    },
+    {
+      "path": "ai-memory-book-evidence/payloads/ai-memory-book-convomem.tar.gz",
+      "sha256": "7c4aa08fc07d3dd56213207f89b2f79c9f399dc56ec1c6c6f4261ecf384144bd",
+      "bytes": 175141,
+      "identical": true
+    },
+    {
+      "path": "ai-memory-book-evidence/payloads/ai-memory-book-hybrid-dialogue.tar.gz",
+      "sha256": "9738f93f16856eeb3da01d77730e424f12bde33c377fef6e327e9c0b713c373a",
+      "bytes": 930975,
+      "identical": true
+    },
+    {
+      "path": "ai-memory-book-evidence/payloads/ai-memory-book-longmemeval-s.tar.gz",
+      "sha256": "a1cf7abc9bb1a540b2d1ef59002c218e45ab2cb8df9a7e2428f8bea54e5a7e79",
+      "bytes": 34058,
+      "identical": true
+    },
+    {
+      "path": "ai-memory-book-evidence/payloads/ai-memory-book-neural-dialogue.tar.gz",
+      "sha256": "36d48b9830285c1c9ba150121b13e17453c7938535f3e108fee8a595024fd306",
+      "bytes": 1844489,
+      "identical": true
+    }
+  ]
+}

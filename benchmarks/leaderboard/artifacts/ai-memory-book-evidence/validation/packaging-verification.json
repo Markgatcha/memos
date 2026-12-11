@@ -1,0 +1,170 @@
+{
+  "status": "PASS",
+  "fresh_inference": false,
+  "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
+  "index_sha256": "097aa8c28f9bec9fc5109852d67e3efee5de604743a1902061e39c42b928b87d",
+  "checks": [
+    {
+      "name": "all 399 original files equal their committed Git blobs",
+      "passed": true,
+      "files": 399,
+      "bytes": 21613631
+    },
+    {
+      "name": "existing destination preserved",
+      "passed": true,
+      "error_type": "ValueError",
+      "reason": "Choose a fresh destination; existing paths are never replaced"
+    },
+    {
+      "name": "output inside source checkout",
+      "passed": true,
+      "error_type": "ValueError",
+      "reason": "Destination overlaps the source checkout"
+    },
+    {
+      "name": "symlinked output parent",
+      "passed": true,
+      "error_type": "ValueError",
+      "reason": "Destination parent cannot contain symlink aliases"
+    },
+    {
+      "name": "dangling output symlink",
+      "passed": true,
+      "error_type": "ValueError",
+      "reason": "Choose a fresh destination; existing paths are never replaced"
+    },
+    {
+      "name": "output aliases --source",
+      "passed": true,
+      "error_type": "ValueError",
+      "reason": "Destination overlaps a caller-supplied input or output"
+    },
+    {
+      "name": "output aliases --input-cache",
+      "passed": true,
+      "error_type": "ValueError",
+      "reason": "Destination overlaps a caller-supplied input or output"
+    },
+    {
+      "name": "output aliases --model-root",
+      "passed": true,
+      "error_type": "ValueError",
+      "reason": "Destination overlaps a caller-supplied input or output"
+    },
+    {
+      "name": "archive traversal",
+      "passed": true,
+      "error_type": "ValueError",
+      "reason": "Noncanonical or escaping relative path: '../outside'"
+    },
+    {
+      "name": "archive symlink",
+      "passed": true,
+      "error_type": "ValueError",
+      "reason": "Archive members must be regular files"
+    },
+    {
+      "name": "archive hardlink",
+      "passed": true,
+      "error_type": "ValueError",
+      "reason": "Archive members must be regular files"
+    },
+    {
+      "name": "duplicate archive member",
+      "passed": true,
+      "error_type": "ValueError",
+      "reason": "Repeated archive member: ai-memory-book/example.txt"
+    },
+    {
+      "name": "missing archive member",
+      "passed": true,
+      "error_type": "ValueError",
+      "reason": "Missing original files in archive"
+    },
+    {
+      "name": "archive content corruption",
+      "passed": true,
+      "error_type": "ValueError",
+      "reason": "Original content hash changed: ai-memory-book/example.txt"
+    },
+    {
+      "name": "file and directory collision in inventory",
+      "passed": true,
+      "error_type": "ValueError",
+      "reason": "An original file overlaps another file's parent"
+    },
+    {
+      "name": "corrupt real payload rejected before any output",
+      "passed": true,
+      "returncode": 1
+    },
+    {
+      "name": "direct wrapper preserves arguments, cwd and all sibling bundles",
+      "passed": true,
+      "receipt": {
+        "status": "PASS",
+        "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
+        "index_sha256": "097aa8c28f9bec9fc5109852d67e3efee5de604743a1902061e39c42b928b87d",
+        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/wrapper snapshots/ai-memory-book-restored-cf91bd710c7b4f2094a0ca8aa5c5ca1f",
+        "restored_files": 399,
+        "restored_bytes": 21613631,
+        "all_original_hashes_and_modes_match": true,
+        "fresh_inference": false,
+        "launch_command": [
+          "bash",
+          "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/wrapper snapshots/ai-memory-book-restored-cf91bd710c7b4f2094a0ca8aa5c5ca1f/ai-memory-book-convomem/reproduce.sh",
+          "--route",
+          "hybrid",
+          "--prepared",
+          "--source",
+          "relative source with spaces",
+          "--output",
+          "relative results with spaces"
+        ],
+        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/caller with spaces",
+        "launch_skipped_for_packaging_check": true
+      }
+    },
+    {
+      "name": "symlink wrapper preserves arguments, cwd and all sibling bundles",
+      "passed": true,
+      "receipt": {
+        "status": "PASS",
+        "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
+        "index_sha256": "097aa8c28f9bec9fc5109852d67e3efee5de604743a1902061e39c42b928b87d",
+        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/wrapper snapshots/ai-memory-book-restored-00ffa7f0699b4e9da85294a986c7d329",
+        "restored_files": 399,
+        "restored_bytes": 21613631,
+        "all_original_hashes_and_modes_match": true,
+        "fresh_inference": false,
+        "launch_command": [
+          "bash",
+          "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/wrapper snapshots/ai-memory-book-restored-00ffa7f0699b4e9da85294a986c7d329/ai-memory-book-convomem/reproduce.sh",
+          "--route",
+          "hybrid",
+          "--prepared",
+          "--source",
+          "relative source with spaces",
+          "--output",
+          "relative results with spaces"
+        ],
+        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/caller with spaces",
+        "launch_skipped_for_packaging_check": true
+      }
+    },
+    {
+      "name": "actual original ConvoMem bootstrap --help loads pinned sibling helpers",
+      "passed": true,
+      "returncode": 0,
+      "no_benchmark_queries": true
+    },
+    {
+      "name": "original compact artifacts remain unchanged after all controls",
+      "passed": true
+    }
+  ],
+  "passed": 20,
+  "original_files": 399,
+  "original_bytes": 21613631
+}

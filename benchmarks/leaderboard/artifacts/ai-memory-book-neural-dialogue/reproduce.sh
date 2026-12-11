@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# One command from a clean clone: fetch pinned inputs, build native, run three times.
+# Restore exact original evidence externally, then run the unchanged original launcher.
 set -euo pipefail
-DIALOGUE_BUNDLE_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-DIALOGUE_PYTHON312="${PYTHON312:-python3.12}"
-exec "$DIALOGUE_PYTHON312" "$DIALOGUE_BUNDLE_ROOT/bootstrap.py" "$@"
+export PYTHONDONTWRITEBYTECODE=1
+AI_MEMORY_BOOK_PACK_PYTHON="${AI_MEMORY_BOOK_RESTORE_PYTHON:-${PYTHON312:-python3}}"
+AI_MEMORY_BOOK_PACK_SCRIPT="$("$AI_MEMORY_BOOK_PACK_PYTHON" -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parent.parent / "ai-memory-book-evidence" / "restore.py")' "${BASH_SOURCE[0]}")"
+exec "$AI_MEMORY_BOOK_PACK_PYTHON" "$AI_MEMORY_BOOK_PACK_SCRIPT" --run ai-memory-book-neural-dialogue -- "$@"

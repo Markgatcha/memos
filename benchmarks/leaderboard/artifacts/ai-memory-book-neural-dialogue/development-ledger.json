@@ -1,9 +1,0 @@
-{
-  "allTrialScoresFile": "iteration-scores.jsonl",
-  "trialCount": 213,
-  "separateConversation0ScreeningTrials": 9,
-  "selection": "lexical-freeze.json and neural-freeze.json",
-  "remainingDataUsedForSelection": false,
-  "cachedModelFeaturesFile": "neural-dev-features.json",
-  "frozenParametersNotChangedAfterFullTesting": true
-}
