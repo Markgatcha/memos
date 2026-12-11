@@ -6,8 +6,14 @@
   "files": [
     {
       "path": "ai-memory-book-evidence/evidence-index.json",
-      "sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5",
-      "bytes": 136832,
+      "sha256": "fad7200bade251d56473d5d37056721d41fec2b03d55422db913ae0857e72206",
+      "bytes": 2069,
+      "identical": true
+    },
+    {
+      "path": "ai-memory-book-evidence/evidence-index.full.json.gz",
+      "sha256": "a663a19fad8f4b49d756df47bf1c18004a77ab8d66dfd50af987767a392d5baa",
+      "bytes": 29752,
       "identical": true
     },
     {
@@ -81,5 +87,8 @@
   ],
   "all_six_public_wrappers_unchanged": true,
   "fresh_inference": false,
-  "note": "All399 original identities unchanged; four payloads unchanged from96e32; only the hybrid payload adds18 original identical freeze copies."
+  "note": "All399 original identities unchanged; four payloads unchanged from96e32; only the hybrid payload adds18 original identical freeze copies.",
+  "index_summary_and_full_gzip_identical": true,
+  "full_raw_index_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5",
+  "generated_metadata_and_archives_verified": 7
 }

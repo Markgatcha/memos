@@ -1,29 +1,38 @@
 {
-  "status": "PASS_SIZE_REDUCTION_WITH_COMPLETE_ORIGINAL_EVIDENCE",
+  "status": "PASS_LOSSLESS_INDEX_ENCODING_BELOW_PRIOR_REVIEWED_DIFF_BYTES",
   "upstream_base": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
-  "prior_scientific_submission_head": "96e32e1849d6d5c3723cc2aa750e77e90d66d91a",
-  "measurement": "Full proposed PR from upstream base to the staged complete tree; includes current reports and validation receipts.",
-  "before": {
-    "changed_files": 251,
-    "added_lines": 35157
+  "measurement": "Complete staged PR diff with no color/external diff/renames; all current source, documentation and validation receipts included.",
+  "previous_successful_review": {
+    "head": "612079cba754a4318cc4b4544c3e449471b04a05",
+    "full_text_patch_bytes": 1395233,
+    "full_text_patch_chars": 1394693,
+    "added_lines": 25246
+  },
+  "previous_size_skipped_review": {
+    "head": "82d7c2e51f5b64b07f5885f2e9c68814ae009631",
+    "full_text_patch_bytes": 1594435,
+    "full_text_patch_chars": 1593895,
+    "added_lines": 25773
   },
   "after": {
-    "changed_files": 240,
-    "added_lines": 25773,
+    "changed_files": 253,
+    "added_lines": 25235,
     "deleted_lines": 0,
-    "binary_files": 47
+    "binary_files": 56,
+    "full_text_patch_bytes": 1373203,
+    "full_text_patch_chars": 1372663
   },
-  "added_line_reduction": 9384,
+  "bytes_below_previous_successful_review": 22030,
+  "bytes_removed_since_previous_skipped_head": 221232,
   "legacy_original_files": 399,
   "selected_original_files": 160,
-  "exact_duplicate_protocol_copies_archived": 18,
-  "duplicate_protocol_lines_removed": 7848,
-  "selected_index_lines_before": 1785,
-  "selected_index_lines_after": 185,
-  "source_code_and_distinct_protocols_remain_readable": true,
-  "all_original_bytes_modes_and_paths_reconstruct_exactly": true,
-  "all_three_active_score_manifests_unchanged": true,
-  "no_review_configuration_changes": true,
+  "all559_original_identities_and_all3_active_manifests_unchanged": true,
+  "all_unique_scientific_source_plans_and_freezes_readable": true,
+  "both_full_index_raw_bytes_exactly_preserved": true,
+  "legacy_contracts_passed": 33,
+  "selected_contracts_passed": 18,
+  "index_encoding_controls_passed": 14,
+  "independent_original_byte_audit": true,
   "model_queries": 0,
-  "review_status": "Actual automated analysis must be observed after publishing this tree; local size reduction is not an approved review."
+  "review_status": "No published exact review-size hard limit is assumed. This diff is measured below an actual previously reviewed checkpoint; current analysis must be observed after publication."
 }

@@ -106,13 +106,17 @@ portable runner and validator that the bootstrap invokes.
 
 ## Verify and inspect all evidence without model inference
 
-The [index](evidence-index.json) records every original path, byte length,
-SHA-256, Git blob, Git mode and immutable per-file source URL. New scientific
+The [readable index summary](evidence-index.json) binds the [complete inventory](evidence-index.full.json.gz),
+which records every original path, byte length, SHA-256, Git blob, Git mode and
+immutable per-file source URL. New scientific
 and portable source files, unique freezes, plans and reports are also present
 under `readable/`. Repeated result data and the complete original 87-file source
-closure are preserved in `evidence.tar.gz`. The index has one complete original-file identity per line; the parsed contents
-are unchanged from the immutable submission. Its pin is embedded in the
-readable [verifier](evidence.py). No archived file is removed from the reconstruction.
+closure are preserved in `evidence.tar.gz`. The full inventory keeps one complete original-file identity per line, with
+exactly the same raw JSON bytes as the preceding representation. The summary
+has separate compressed and decompressed length/hash pins. The readable
+[verifier](evidence.py) authenticates that summary, validates the compressed
+payload before decoding, bounds the decoded length, verifies its raw hash, and
+compares summary metadata with the complete unchanged index. No archived file is removed from the reconstruction.
 Byte-identical reports retain their original source-relative links. Restore the
 complete tree, or use each immutable source URL in the index, to follow links
 to result files stored inside the archive.
@@ -142,6 +146,12 @@ identical bytes for all 41 generated package files. All 18 bootstrap/restoration
 contracts pass under Python optimization, including protected output paths,
 read-only model/data mismatches and exact restoration. The earlier setup and
 test-fixture failures remain in `validation/` alongside the final passing records.
+
+The complete raw inventory can be printed with `python3 -c 'import gzip,pathlib; print(gzip.decompress(pathlib.Path("evidence-index.full.json.gz").read_bytes()).decode())'`
+from this directory. The 14 additional index controls cover summary/payload
+tampering, compressed truncation, raw size/hash mismatches and unexpected
+payload paths; both complete restoration suites still pass. No source/protocol
+content or scientific outcome is removed.
 
 The package is rebuilt deterministically with the readable `pack.py` from
 scientific commit `33b2dd4`, harness commit `8916d41`, and final portable-evidence

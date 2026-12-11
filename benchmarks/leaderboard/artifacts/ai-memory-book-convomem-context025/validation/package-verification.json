@@ -1,13 +1,12 @@
 {
-  "status": "PASS_COMPACT_INVENTORY_SAME_COMPLETE_EVIDENCE",
+  "status": "PASS_LOSSLESS_FULL_INDEX_ENCODING",
   "scientific_commit": "33b2dd402067dbedc42658830634a81fb6a18f99",
   "harness_commit": "8916d41abbe2022cbfa9bc631e580a66fbb230b9",
   "validation_commit": "b05c472e8bdfc3f58ad2df292a298e2596345bbc",
-  "index_sha256": "f5f7ec755bf428a61dcd8322fed30d0a6bfc0acef8e2070e4b3467633cbc78af",
+  "index_sha256": "df8efc59ce2ff84c8c974be28db62d2d59922d6ec697552a4aa75476beba536e",
   "prior_pretty_index_sha256": "32d51a887e20923a113d6ebee070e0e4b32ae29f339bfb817433c60b442f1b40",
   "parsed_index_object_unchanged": true,
   "index_lines_before": 1785,
-  "index_lines_after": 185,
   "original_files": 160,
   "original_bytes": 2923021,
   "readable_files": 38,
@@ -17,7 +16,7 @@
   "archive_bytes_unchanged": true,
   "all_readable_scientific_bytes_and_modes_unchanged": true,
   "deterministic_rebuild_byte_identical": true,
-  "compared_generated_files": 41,
+  "compared_generated_files": 42,
   "bootstrap_controls_passed": 18,
   "complete160_restoration_hashes_and_modes_exact": true,
   "legacy399_complete_restoration_hashes_and_modes_exact": true,
@@ -48,5 +47,18 @@
   "fresh_inference": false,
   "model_queries": 0,
   "cold_full_bootstrap_executed": false,
-  "independent_reader": "A separate read-only agent decoded all five old archives and the new archive and checked every original hash, Git blob, byte count and mode against96e32e; all559 original records passed. No extra inference."
+  "independent_reader": "Separate reader compared both decoded raw inventories and full objects against82d7, called both actual loaders, then verified all559 original bytes/SHA/Gitblobs/modes, all145 retained legacy files, all38 selected readable science files, all6 evidence archives and all3 active manifests. Historical and new33control receipts were distinguished and verified.",
+  "full_index": {
+    "path": "evidence-index.full.json.gz",
+    "bytes": 14789,
+    "sha256": "6df800a3362a923f9da9fa41836548e803632677119abb28b9e1d5ff9022e208",
+    "raw_bytes": 87724,
+    "raw_sha256": "f5f7ec755bf428a61dcd8322fed30d0a6bfc0acef8e2070e4b3467633cbc78af"
+  },
+  "readable_summary_lines": 31,
+  "full_inventory_raw_lines": 185,
+  "full_index_raw_bytes_unchanged": true,
+  "index_boundary_controls_passed": 14,
+  "previous_index_layout_receipt": "pre-index-gzip-package-verification.json.gz",
+  "index_summary_and_full_gzip_rebuild_identical": true
 }

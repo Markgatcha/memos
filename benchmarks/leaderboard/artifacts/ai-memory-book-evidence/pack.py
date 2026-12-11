@@ -212,9 +212,24 @@ def build(source: Path, output: Path) -> dict:
     encoded += ",\n".join("    " + json.dumps(row, separators=(",", ":")) for row in index["files"])
     encoded += "\n  ]\n}\n"
     json.loads(encoded)
-    (common / "evidence-index.json").write_text(encoded)
-    index_hash = hashlib.sha256(encoded.encode()).hexdigest()
-    for name in ("restore.py", "pack.py", "check_packaging.py", "README.md"):
+    raw_index = encoded.encode()
+    inventory = gzip.compress(raw_index, compresslevel=9, mtime=0)
+    summary = dict(fields)
+    summary.update(
+        inventory_format="gzip-json-v1",
+        inventory={
+            "path": "evidence-index.full.json.gz",
+            "bytes": len(inventory),
+            "sha256": hashlib.sha256(inventory).hexdigest(),
+            "raw_bytes": len(raw_index),
+            "raw_sha256": hashlib.sha256(raw_index).hexdigest(),
+        },
+    )
+    summary_bytes = (json.dumps(summary, indent=2) + "\n").encode()
+    (common / "evidence-index.full.json.gz").write_bytes(inventory)
+    (common / "evidence-index.json").write_bytes(summary_bytes)
+    index_hash = hashlib.sha256(summary_bytes).hexdigest()
+    for name in ("restore.py", "pack.py", "check_packaging.py", "check_index_payload.py", "README.md"):
         if (PACKAGE / name).exists():
             shutil.copyfile(PACKAGE / name, common / name)
     restore_path = common / "restore.py"

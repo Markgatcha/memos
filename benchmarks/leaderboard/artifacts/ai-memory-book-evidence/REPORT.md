@@ -100,6 +100,36 @@ validation snapshots remain losslessly archived with `pre-canonical-` and
 `pre-compact-` filenames. Current [representation equivalence](validation/canonical-copy-equivalence.json)
 and [static scope](validation/static-and-readable-scope.json) record the checks.
 
+## Complete inventory encoding after measuring actual diff bytes
+
+Reducing displayed lines at `82d7c2e` was insufficient: Devin still skipped the
+review. Against the same upstream base, its complete text diff was 1,594,435
+bytes, while the earlier successfully reviewed `612079c` diff was 1,395,233
+bytes. These are measured checkpoints, not a claimed tool-specific hard limit.
+The next representation reduces machine-generated inventory text while keeping
+all distinct source, plans and freezes directly readable.
+
+Both full inventories retain their exact preceding raw JSON bytes in
+`evidence-index.full.json.gz`. Their small readable summaries preserve source
+identities, population, archive identities, compressed/raw byte lengths and
+SHA-256 hashes. The loaders authenticate the pinned summary, check compressed
+bytes and length before decoding, bound and authenticate the raw result, then
+require the summary metadata to equal the full index metadata. The 399-file raw
+inventory remains 136,832 bytes with SHA-256 `815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5`;
+the 160-file raw inventory remains 87,724 bytes with SHA-256
+`f5f7ec755bf428a61dcd8322fed30d0a6bfc0acef8e2070e4b3467633cbc78af`.
+
+The complete 33-control result is also retained as
+[full JSON gzip](validation/packaging-verification.full.json.gz), with its exact
+size/hash bound in the [readable 33-item summary](validation/packaging-verification.json).
+The preceding `82d7c2e` result remains separately archived, since the current
+33-control execution uses the new inventory encoding. Both existing full
+restoration suites pass again (33 legacy controls and 18 selected-bundle controls),
+and [14 encoding controls](validation/index-payload-verification.json) reject
+summary/payload tampering, truncation, raw-size/hash mismatch and unexpected
+payload paths before any restoration output. The [encoding proof](validation/index-encoding-verification.json)
+records the exact compressed/raw identities. No model inference is repeated.
+
 ## Validation performed
 
 - The final readable restorer passed all 33 packaging controls under Python -O -B. All 399 restored files were independently compared byte-for-byte with their original committed Git blobs, then checked for exact modes and population. Existing targets, source aliases, traversal, links, duplicate/missing/corrupt members and corrupt real payloads were rejected. Direct and symlinked wrapper calls preserved arguments containing spaces, the caller working directory, and all five sibling bundles. An actual original ConvoMem bootstrap --help call loaded the original pinned sibling helpers without a benchmark query. [Complete control receipt](validation/packaging-verification.json).
@@ -107,7 +137,7 @@ and [static scope](validation/static-and-readable-scope.json) record the checks.
 - The unchanged original offline ConvoMem audit was run from the final restored layout against AI-Memory-Book source 7f0c51499cdb6cac509150d5272edbd6a1effa75 and the original frozen input cache. All three native and three hybrid scored files matched both compressed bytes and uncompressed score contents. The original reference freezes stayed unchanged. This was rescoring archived retrievals, with zero fresh inference. [Concise score receipt](validation/convomem-offline-summary.json) and [complete compressed audit receipt](validation/convomem-archived-verification.json.gz).
 - The earlier repair kept all three active manifests byte-identical to `6be63f3`, passed shell/Ruff checks and retained that exact [historical static receipt](validation/pre-canonical-static-and-readable-scope.json.gz). The current representation repair keeps all three manifests byte-identical to `96e32e1`, including the separately improved ConvoMem entry. All six public launchers remain byte-identical; the [current static receipt](validation/static-and-readable-scope.json) records exact source/protocol retention and manifest hashes.
 
-The full offline audit receipt has SHA-256 a575eade365a7e0e37751aed933bdb04e16953b84c3bcf062970854ee5b7bf5f. An initial audit setup attempt stopped before creating output because a sparse source checkout omitted the original tests directory; restoring that pinned directory corrected the setup. No scientific bytes were modified to make the audit pass. Fresh neural inference was not rerun for this packaging-only change. During entrypoint-test setup, resolving the supplied virtual-environment Python symlink bypassed its installed packages; the test now preserves the supplied absolute interpreter path. That initial setup failure and its traceback are retained in the static receipt. The production launcher already forwarded LME_PYTHON unchanged.
+The full offline audit receipt has SHA-256 a575eade365a7e0e37751aed933bdb04e16953b84c3bcf062970854ee5b7bf5f. An initial audit setup attempt stopped before creating output because a sparse source checkout omitted the original tests directory; restoring that pinned directory corrected the setup. No scientific bytes were modified to make the audit pass. Fresh neural inference was not rerun for this packaging-only change. During entrypoint-test setup, resolving the supplied virtual-environment Python symlink bypassed its installed packages; the test now preserves the supplied absolute interpreter path. That initial setup failure and its traceback are retained in the historical static-receipt gzip snapshot. The production launcher already forwarded LME_PYTHON unchanged.
 
 ## Reproduction and compatibility
 

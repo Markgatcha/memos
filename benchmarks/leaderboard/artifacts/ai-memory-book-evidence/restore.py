@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
+import gzip
 import json
 import os
 import re
@@ -21,7 +23,7 @@ PACKAGE = Path(__file__).resolve().parent
 ARTIFACTS = PACKAGE.parent
 REPOSITORY = ARTIFACTS.parents[2]
 SOURCE_COMMIT = "6be63f38383aa838123ed2aa58f30be96070b1bc"
-INDEX_SHA256 = "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5"
+INDEX_SHA256 = "fad7200bade251d56473d5d37056721d41fec2b03d55422db913ae0857e72206"
 BUNDLES = (
     "ai-memory-book",
     "ai-memory-book-neural-dialogue",
@@ -128,11 +130,45 @@ def validate_index(index: dict) -> None:
         )
 
 
+def read_index_payload(summary: dict) -> dict:
+    """Decode a pinned, bounded full inventory before any restoration writes."""
+    require(summary.get("inventory_format") == "gzip-json-v1", "Unknown inventory encoding")
+    pin = summary["inventory"]
+    require(pin["path"] == "evidence-index.full.json.gz", "Unknown inventory payload path")
+    require(
+        type(pin["raw_bytes"]) is int and 0 < pin["raw_bytes"] <= 10_000_000,
+        "Invalid raw inventory size",
+    )
+    path = PACKAGE / pin["path"]
+    require(path.resolve() == path and not path.is_symlink(), "Inventory payload alias")
+    payload = path.read_bytes()
+    require(
+        len(payload) == pin["bytes"]
+        and hashlib.sha256(payload).hexdigest() == pin["sha256"],
+        "Compressed inventory changed",
+    )
+    with gzip.GzipFile(fileobj=io.BytesIO(payload), mode="rb") as stream:
+        raw = stream.read(pin["raw_bytes"] + 1)
+        require(
+            len(raw) == pin["raw_bytes"] and stream.read(1) == b"",
+            "Raw inventory size differs",
+        )
+    require(
+        hashlib.sha256(raw).hexdigest() == pin["raw_sha256"],
+        "Raw inventory hash differs",
+    )
+    index = json.loads(raw)
+    expected = {k: v for k, v in summary.items() if k not in ("inventory_format", "inventory")}
+    actual = {k: v for k, v in index.items() if k != "files"}
+    require(actual == expected, "Inventory summary differs from full contents")
+    return index
+
+
 def load_index() -> dict:
     path = PACKAGE / "evidence-index.json"
     require(not path.is_symlink(), "Evidence index cannot be a symlink")
     require(digest(path) == INDEX_SHA256, "Evidence index differs from its published source pin")
-    index = json.loads(path.read_text())
+    index = read_index_payload(json.loads(path.read_bytes()))
     validate_index(index)
     return index
 

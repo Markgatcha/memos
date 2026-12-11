@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
+import gzip
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -13,7 +15,7 @@ import tarfile
 
 PACKAGE = Path(__file__).resolve().parent
 REPOSITORY = PACKAGE.parents[3]
-INDEX_SHA256 = "f5f7ec755bf428a61dcd8322fed30d0a6bfc0acef8e2070e4b3467633cbc78af"
+INDEX_SHA256 = "df8efc59ce2ff84c8c974be28db62d2d59922d6ec697552a4aa75476beba536e"
 SCIENTIFIC_COMMIT = "33b2dd402067dbedc42658830634a81fb6a18f99"
 HARNESS_COMMIT = "8916d41abbe2022cbfa9bc631e580a66fbb230b9"
 
@@ -56,10 +58,44 @@ def source(relative_path: str) -> Path:
     return path
 
 
+def read_index_payload(summary: dict) -> dict:
+    """Decode a pinned, bounded full inventory before any restoration writes."""
+    require(summary.get("inventory_format") == "gzip-json-v1", "Unknown inventory encoding")
+    pin = summary["inventory"]
+    require(pin["path"] == "evidence-index.full.json.gz", "Unknown inventory payload path")
+    require(
+        type(pin["raw_bytes"]) is int and 0 < pin["raw_bytes"] <= 10_000_000,
+        "Invalid raw inventory size",
+    )
+    path = PACKAGE / pin["path"]
+    require(path.resolve() == path and not path.is_symlink(), "Inventory payload alias")
+    payload = path.read_bytes()
+    require(
+        len(payload) == pin["bytes"]
+        and hashlib.sha256(payload).hexdigest() == pin["sha256"],
+        "Compressed inventory changed",
+    )
+    with gzip.GzipFile(fileobj=io.BytesIO(payload), mode="rb") as stream:
+        raw = stream.read(pin["raw_bytes"] + 1)
+        require(
+            len(raw) == pin["raw_bytes"] and stream.read(1) == b"",
+            "Raw inventory size differs",
+        )
+    require(
+        hashlib.sha256(raw).hexdigest() == pin["raw_sha256"],
+        "Raw inventory hash differs",
+    )
+    index = json.loads(raw)
+    expected = {k: v for k, v in summary.items() if k not in ("inventory_format", "inventory")}
+    actual = {k: v for k, v in index.items() if k != "files"}
+    require(actual == expected, "Inventory summary differs from full contents")
+    return index
+
+
 def load_index() -> dict:
     path = source("evidence-index.json")
     require(digest(path) == INDEX_SHA256, "Evidence index changed")
-    index = json.loads(path.read_bytes())
+    index = read_index_payload(json.loads(path.read_bytes()))
     require(
         index["format"] == 1
         and index["scientific_commit"] == SCIENTIFIC_COMMIT

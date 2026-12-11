@@ -107,7 +107,7 @@
     }
   ],
   "checks_passed": 18,
-  "index_sha256": "f5f7ec755bf428a61dcd8322fed30d0a6bfc0acef8e2070e4b3467633cbc78af",
+  "index_sha256": "df8efc59ce2ff84c8c974be28db62d2d59922d6ec697552a4aa75476beba536e",
   "original_files": 160,
   "fresh_inference": false,
   "model_queries": 0

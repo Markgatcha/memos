@@ -210,11 +210,25 @@ def main() -> None:
     encoded += "\n  ]\n}\n"
     require(json.loads(encoded) == index, "Compact inventory changed its contents")
     raw_index = encoded.encode()
+    inventory = gzip.compress(raw_index, compresslevel=9, mtime=0)
+    summary = dict(metadata)
+    summary.update(
+        inventory_format="gzip-json-v1",
+        inventory={
+            "path": "evidence-index.full.json.gz",
+            "bytes": len(inventory),
+            "sha256": digest(inventory),
+            "raw_bytes": len(raw_index),
+            "raw_sha256": digest(raw_index),
+        },
+    )
+    raw_summary = (json.dumps(summary, indent=2, ensure_ascii=False) + "\n").encode()
     replace(PACKAGE / "evidence.tar.gz", payload)
-    replace(PACKAGE / "evidence-index.json", raw_index)
+    replace(PACKAGE / "evidence-index.full.json.gz", inventory)
+    replace(PACKAGE / "evidence-index.json", raw_summary)
     verifier = PACKAGE / "evidence.py"
     code = verifier.read_text()
-    replacement = 'INDEX_SHA256 = "' + digest(raw_index) + '"'
+    replacement = 'INDEX_SHA256 = "' + digest(raw_summary) + '"'
     code, count = re.subn(
         r'^INDEX_SHA256 = "[0-9a-f]{64}"$', replacement, code, flags=re.MULTILINE
     )
@@ -225,7 +239,7 @@ def main() -> None:
             {key: value for key, value in index.items() if key != "files"}, indent=2
         )
     )
-    print("index_sha256=" + digest(raw_index))
+    print("index_sha256=" + digest(raw_summary))
 
 
 if __name__ == "__main__":

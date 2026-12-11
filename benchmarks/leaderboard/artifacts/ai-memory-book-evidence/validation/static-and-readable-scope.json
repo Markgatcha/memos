@@ -1,7 +1,7 @@
 {
   "status": "PASS",
   "fresh_inference": false,
-  "index_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5",
+  "index_sha256": "fad7200bade251d56473d5d37056721d41fec2b03d55422db913ae0857e72206",
   "original_files": 399,
   "original_bytes": 21613631,
   "direct_scientific_source_protocol_freeze_records": 67,
@@ -101,22 +101,22 @@
   "helpers": [
     {
       "path": "ai-memory-book-evidence/pack.py",
-      "sha256": "26777e9643370bc44d4de72a89d32b38dd43b181b8ec495ffa5ed7ae0e0ffa2f",
+      "sha256": "a7d1240ad93c716e5557a758cd450da4003174d7322122d2cd10a3c781702f32",
       "python_ast_valid": true
     },
     {
       "path": "ai-memory-book-evidence/restore.py",
-      "sha256": "bf9bcf72e79668401c7b67ee60fff1ed04e0a8e8334630f78ad8a93fe140f33a",
+      "sha256": "10f6ca94d6460835173a2fea836e7234407ed21b845b54a82a2b7a12b1d4ab29",
       "python_ast_valid": true
     },
     {
       "path": "ai-memory-book-convomem-context025/pack.py",
-      "sha256": "e595c5c3d06dfcf9080cf7314449a94d0230600959e846960fbf0643c375d26a",
+      "sha256": "146d735b9c2480c27d4483cac4b096b95171c29897ca67b8924a2ccd38ae8a7c",
       "python_ast_valid": true
     },
     {
       "path": "ai-memory-book-convomem-context025/evidence.py",
-      "sha256": "d24b7978a661ef9a0d962173ec2a5a228452f95b003d19b064b9c4bfd47ed493",
+      "sha256": "89dbae4e8abe6daa6063698f448cdf652390a79ae26aa07acfb511bdf85f499a",
       "python_ast_valid": true
     }
   ],
@@ -159,5 +159,11 @@
     }
   ],
   "prior_full_static_receipt": "pre-canonical-static-and-readable-scope.json.gz",
-  "note": "Earlier Ruff/shell observations remain in their preserved checkpoint; current representation checks cover executable pack/restore contracts, original-byte identity, helper ASTs and unchanged public launchers."
+  "note": "Earlier Ruff/shell observations remain in their preserved checkpoint; current representation checks cover executable pack/restore contracts, original-byte identity, helper ASTs and unchanged public launchers.",
+  "full_index_raw_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5",
+  "index_encoding": "Pinned readable metadata summary plus byte-identical full inventory gzip",
+  "index_boundary_controls_passed": 14,
+  "full_original_index_bytes_identical_to": "82d7c2e51f5b64b07f5885f2e9c68814ae009631",
+  "both_complete_inventory_objects_unchanged": true,
+  "independent_all559_original_records_verified": true
 }

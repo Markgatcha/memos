@@ -11,10 +11,19 @@ scores, scientific source, selection, frozen protocols or old Git commits.
 
 ## What is preserved
 
-All **399 original artifact files / 21,613,631 bytes** are represented in
-[evidence-index.json](evidence-index.json). Every row records the original path,
-Git blob, SHA-256, byte count, file mode and current storage location.
-The index itself is hash-pinned in the readable [restore.py](restore.py).
+All **399 original artifact files / 21,613,631 bytes** are covered by the
+[readable identity summary](evidence-index.json) and [complete full inventory](evidence-index.full.json.gz).
+The full inventory retains its exact original JSON bytes and every original
+path, Git blob, SHA-256, byte count, mode and storage location. The readable
+[restore.py](restore.py) pins the summary and validates the compressed size/hash,
+then bounded decompressed size/hash, before parsing that unchanged full index.
+Summary metadata must also exactly match the full inventory.
+
+To print the complete inventory from this directory without restoring files:
+
+```sh
+python3 -c 'import gzip,pathlib; print(gzip.decompress(pathlib.Path("evidence-index.full.json.gz").read_bytes()).decode())'
+```
 
 The five `.tar.gz` payloads contain 254 originals: 236 result, diagnostic and
 log files plus 18 byte-identical copies of one trial freeze. Every original file byte is retained, including all question rows,
