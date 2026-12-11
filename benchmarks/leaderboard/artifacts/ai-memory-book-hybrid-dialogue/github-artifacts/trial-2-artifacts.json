@@ -1,0 +1,157 @@
+{
+  "repository": "Afloat16/AI-Memory-Book",
+  "run_id": 48713461777,
+  "source_commit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+  "artifacts": [
+    {
+      "artifact": {
+        "id": 16487715943,
+        "name": "hybrid-repeat-2-complete-48713461777",
+        "size_in_bytes": 155205,
+        "url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16487715943",
+        "archive_download_url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16487715943/zip",
+        "expired": false,
+        "created_at": "2026-12-11T04:38:01Z",
+        "expires_at": "2027-01-10T04:38:00Z",
+        "updated_at": "2026-12-11T04:38:01Z",
+        "digest": "sha256:5a3f9fb045dfd0b5a7bdbcd0b87c7555e533d4cf8e8d4f26be1b9edf08acf194",
+        "workflow_run": {
+          "id": 48713461777,
+          "repository_id": 1453729431,
+          "head_repository_id": 1453729431,
+          "head_branch": "validation/leaderboard-hybrid-repeats-20261211",
+          "head_sha": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0"
+        }
+      },
+      "archive_path": "/workspace/scratch/16a01906cc3e/AI-Memory-Book/benchmarks/reports/round4-20261211/dialogue/hosted-artifacts-20261211/trial-2-complete.zip",
+      "extract_path": "/workspace/scratch/16a01906cc3e/hybrid-receipts/trial-2/complete",
+      "sha256": "5a3f9fb045dfd0b5a7bdbcd0b87c7555e533d4cf8e8d4f26be1b9edf08acf194",
+      "bytes": 155205
+    },
+    {
+      "artifact": {
+        "id": 16487391559,
+        "name": "hybrid-repeat-2-shard-01-48713461777",
+        "size_in_bytes": 35658,
+        "url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16487391559",
+        "archive_download_url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16487391559/zip",
+        "expired": false,
+        "created_at": "2026-12-11T04:37:45Z",
+        "expires_at": "2027-01-10T04:37:44Z",
+        "updated_at": "2026-12-11T04:37:45Z",
+        "digest": "sha256:e26d82186a0f6c9c7b035a4c80ead49282b7c270e03b9739d1ed6f3c72fc235b",
+        "workflow_run": {
+          "id": 48713461777,
+          "repository_id": 1453729431,
+          "head_repository_id": 1453729431,
+          "head_branch": "validation/leaderboard-hybrid-repeats-20261211",
+          "head_sha": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0"
+        }
+      },
+      "archive_path": "/workspace/scratch/16a01906cc3e/AI-Memory-Book/benchmarks/reports/round4-20261211/dialogue/hosted-artifacts-20261211/trial-2-shard-01.zip",
+      "extract_path": "/workspace/scratch/16a01906cc3e/hybrid-receipts/trial-2/shard-01",
+      "sha256": "e26d82186a0f6c9c7b035a4c80ead49282b7c270e03b9739d1ed6f3c72fc235b",
+      "bytes": 35658
+    },
+    {
+      "artifact": {
+        "id": 16487029469,
+        "name": "hybrid-repeat-2-shard-23-48713461777",
+        "size_in_bytes": 46418,
+        "url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16487029469",
+        "archive_download_url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16487029469/zip",
+        "expired": false,
+        "created_at": "2026-12-11T04:37:05Z",
+        "expires_at": "2027-01-10T04:37:05Z",
+        "updated_at": "2026-12-11T04:37:05Z",
+        "digest": "sha256:ce51999e822f747c6d5851951a321b042554ea0c16ea0e05d69fb69a9631197c",
+        "workflow_run": {
+          "id": 48713461777,
+          "repository_id": 1453729431,
+          "head_repository_id": 1453729431,
+          "head_branch": "validation/leaderboard-hybrid-repeats-20261211",
+          "head_sha": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0"
+        }
+      },
+      "archive_path": "/workspace/scratch/16a01906cc3e/AI-Memory-Book/benchmarks/reports/round4-20261211/dialogue/hosted-artifacts-20261211/trial-2-shard-23.zip",
+      "extract_path": "/workspace/scratch/16a01906cc3e/hybrid-receipts/trial-2/shard-23",
+      "sha256": "ce51999e822f747c6d5851951a321b042554ea0c16ea0e05d69fb69a9631197c",
+      "bytes": 46418
+    },
+    {
+      "artifact": {
+        "id": 16487885105,
+        "name": "hybrid-repeat-2-shard-45-48713461777",
+        "size_in_bytes": 43050,
+        "url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16487885105",
+        "archive_download_url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16487885105/zip",
+        "expired": false,
+        "created_at": "2026-12-11T04:35:26Z",
+        "expires_at": "2027-01-10T04:35:25Z",
+        "updated_at": "2026-12-11T04:35:26Z",
+        "digest": "sha256:a7310c7185d5fb72ac5db5b412efa7c41dfbc7d50a634824d7c52b5dc8b3449d",
+        "workflow_run": {
+          "id": 48713461777,
+          "repository_id": 1453729431,
+          "head_repository_id": 1453729431,
+          "head_branch": "validation/leaderboard-hybrid-repeats-20261211",
+          "head_sha": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0"
+        }
+      },
+      "archive_path": "/workspace/scratch/16a01906cc3e/AI-Memory-Book/benchmarks/reports/round4-20261211/dialogue/hosted-artifacts-20261211/trial-2-shard-45.zip",
+      "extract_path": "/workspace/scratch/16a01906cc3e/hybrid-receipts/trial-2/shard-45",
+      "sha256": "a7310c7185d5fb72ac5db5b412efa7c41dfbc7d50a634824d7c52b5dc8b3449d",
+      "bytes": 43050
+    },
+    {
+      "artifact": {
+        "id": 16486769081,
+        "name": "hybrid-repeat-2-shard-67-48713461777",
+        "size_in_bytes": 44460,
+        "url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16486769081",
+        "archive_download_url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16486769081/zip",
+        "expired": false,
+        "created_at": "2026-12-11T04:35:16Z",
+        "expires_at": "2027-01-10T04:35:16Z",
+        "updated_at": "2026-12-11T04:35:16Z",
+        "digest": "sha256:922437ec61f8d9b9a5cae3fe8dc7f2bba98301bd9d839a8b0c24e9d11801f5ab",
+        "workflow_run": {
+          "id": 48713461777,
+          "repository_id": 1453729431,
+          "head_repository_id": 1453729431,
+          "head_branch": "validation/leaderboard-hybrid-repeats-20261211",
+          "head_sha": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0"
+        }
+      },
+      "archive_path": "/workspace/scratch/16a01906cc3e/AI-Memory-Book/benchmarks/reports/round4-20261211/dialogue/hosted-artifacts-20261211/trial-2-shard-67.zip",
+      "extract_path": "/workspace/scratch/16a01906cc3e/hybrid-receipts/trial-2/shard-67",
+      "sha256": "922437ec61f8d9b9a5cae3fe8dc7f2bba98301bd9d839a8b0c24e9d11801f5ab",
+      "bytes": 44460
+    },
+    {
+      "artifact": {
+        "id": 16487054009,
+        "name": "hybrid-repeat-2-shard-89-48713461777",
+        "size_in_bytes": 43270,
+        "url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16487054009",
+        "archive_download_url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16487054009/zip",
+        "expired": false,
+        "created_at": "2026-12-11T04:35:25Z",
+        "expires_at": "2027-01-10T04:35:24Z",
+        "updated_at": "2026-12-11T04:35:25Z",
+        "digest": "sha256:7069cc015757156a59b07902ffda6f1aa2536258131f270206f8d82d700811c2",
+        "workflow_run": {
+          "id": 48713461777,
+          "repository_id": 1453729431,
+          "head_repository_id": 1453729431,
+          "head_branch": "validation/leaderboard-hybrid-repeats-20261211",
+          "head_sha": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0"
+        }
+      },
+      "archive_path": "/workspace/scratch/16a01906cc3e/AI-Memory-Book/benchmarks/reports/round4-20261211/dialogue/hosted-artifacts-20261211/trial-2-shard-89.zip",
+      "extract_path": "/workspace/scratch/16a01906cc3e/hybrid-receipts/trial-2/shard-89",
+      "sha256": "7069cc015757156a59b07902ffda6f1aa2536258131f270206f8d82d700811c2",
+      "bytes": 43270
+    }
+  ]
+}

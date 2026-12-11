@@ -1,0 +1,375 @@
+{
+  "status": "All 18 downloaded ZIPs independently matched GitHub API digests and extracted bundle files",
+  "scientificFreezeSha256": "4507d22393a20ce7401e81186c464161d34bdebb0213c0cf2be8c37b1593b16a",
+  "trials": [
+    {
+      "trial": 1,
+      "runId": 48711223964,
+      "workflowRunUrl": "https://github.com/Afloat16/AI-Memory-Book/actions/runs/48711223964",
+      "sourceCommit": "653dce2fc023fadbf422fb77e62c09f6017edc17",
+      "apiReceipt": "github-artifacts/trial-1-artifacts.json",
+      "apiReceiptSha256": "46221de6bb5b6df6682bebbd8e5e4c8803e053fee8b5f4727ac85c864cc5af6f",
+      "artifacts": [
+        {
+          "id": 16487350027,
+          "name": "hybrid-candidate-shard-45-48711223964",
+          "runId": 48711223964,
+          "sourceCommit": "653dce2fc023fadbf422fb77e62c09f6017edc17",
+          "archive": "github-artifacts/trial-1-shard-45.zip",
+          "sha256": "7cecad0d26d2522cbab41d438f75d72d489b04fb3bd8b8de12e497483523b74a",
+          "bytes": 43270,
+          "extractedDirectory": "trials/trial-1/shard-45",
+          "verifiedFiles": [
+            "hybrid-freeze.json",
+            "packages.txt",
+            "replay.log",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        },
+        {
+          "id": 16487195453,
+          "name": "hybrid-candidate-complete-48711223964",
+          "runId": 48711223964,
+          "sourceCommit": "653dce2fc023fadbf422fb77e62c09f6017edc17",
+          "archive": "github-artifacts/trial-1-complete.zip",
+          "sha256": "65b6e421beff8b1b9f8075af2959324c3b4948b92f4138c5f64309b438230fda",
+          "bytes": 155156,
+          "extractedDirectory": "trials/trial-1/complete",
+          "verifiedFiles": [
+            "hybrid-freeze.json",
+            "promotion-gate.json",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipts.json"
+          ]
+        },
+        {
+          "id": 16486441575,
+          "name": "hybrid-candidate-shard-01-48711223964",
+          "runId": 48711223964,
+          "sourceCommit": "653dce2fc023fadbf422fb77e62c09f6017edc17",
+          "archive": "github-artifacts/trial-1-shard-01.zip",
+          "sha256": "e5813e33b638b47d392c5e02b085e48d7b1d2a7a8d06d3b4a8cb64a69191bb9b",
+          "bytes": 35498,
+          "extractedDirectory": "trials/trial-1/shard-01",
+          "verifiedFiles": [
+            "packages.txt",
+            "replay.log",
+            "hybrid-freeze.json",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        },
+        {
+          "id": 16486059027,
+          "name": "hybrid-candidate-shard-23-48711223964",
+          "runId": 48711223964,
+          "sourceCommit": "653dce2fc023fadbf422fb77e62c09f6017edc17",
+          "archive": "github-artifacts/trial-1-shard-23.zip",
+          "sha256": "363a166926021df099973e483a9c76e4caeda1da173702d5f988b119d59e790c",
+          "bytes": 46303,
+          "extractedDirectory": "trials/trial-1/shard-23",
+          "verifiedFiles": [
+            "packages.txt",
+            "replay.log",
+            "hybrid-freeze.json",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        },
+        {
+          "id": 16486002586,
+          "name": "hybrid-candidate-shard-67-48711223964",
+          "runId": 48711223964,
+          "sourceCommit": "653dce2fc023fadbf422fb77e62c09f6017edc17",
+          "archive": "github-artifacts/trial-1-shard-67.zip",
+          "sha256": "47c2f9ea766b24dacccc9db5c811ba90a8055986ae4b4f45b6535532ba0d39d6",
+          "bytes": 44533,
+          "extractedDirectory": "trials/trial-1/shard-67",
+          "verifiedFiles": [
+            "hybrid-freeze.json",
+            "replay.log",
+            "packages.txt",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        },
+        {
+          "id": 16485811791,
+          "name": "hybrid-candidate-shard-89-48711223964",
+          "runId": 48711223964,
+          "sourceCommit": "653dce2fc023fadbf422fb77e62c09f6017edc17",
+          "archive": "github-artifacts/trial-1-shard-89.zip",
+          "sha256": "3cc0bdf63f74da8a406ce58c7632ca4c5ce7dd76e5ec92906f23cfd3092f54b2",
+          "bytes": 43224,
+          "extractedDirectory": "trials/trial-1/shard-89",
+          "verifiedFiles": [
+            "hybrid-freeze.json",
+            "replay.log",
+            "packages.txt",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 2,
+      "runId": 48713461777,
+      "workflowRunUrl": "https://github.com/Afloat16/AI-Memory-Book/actions/runs/48713461777",
+      "sourceCommit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+      "apiReceipt": "github-artifacts/trial-2-artifacts.json",
+      "apiReceiptSha256": "2474188201aae4041f6d80ec485c75d8eea30876e46f68ba87624575ce033aea",
+      "artifacts": [
+        {
+          "id": 16487715943,
+          "name": "hybrid-repeat-2-complete-48713461777",
+          "runId": 48713461777,
+          "sourceCommit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+          "archive": "github-artifacts/trial-2-complete.zip",
+          "sha256": "5a3f9fb045dfd0b5a7bdbcd0b87c7555e533d4cf8e8d4f26be1b9edf08acf194",
+          "bytes": 155205,
+          "extractedDirectory": "trials/trial-2/complete",
+          "verifiedFiles": [
+            "hybrid-freeze.json",
+            "results/baseline-questions.jsonl",
+            "promotion-gate.json",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipts.json"
+          ]
+        },
+        {
+          "id": 16487391559,
+          "name": "hybrid-repeat-2-shard-01-48713461777",
+          "runId": 48713461777,
+          "sourceCommit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+          "archive": "github-artifacts/trial-2-shard-01.zip",
+          "sha256": "e26d82186a0f6c9c7b035a4c80ead49282b7c270e03b9739d1ed6f3c72fc235b",
+          "bytes": 35658,
+          "extractedDirectory": "trials/trial-2/shard-01",
+          "verifiedFiles": [
+            "hybrid-freeze.json",
+            "replay.log",
+            "packages.txt",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        },
+        {
+          "id": 16487029469,
+          "name": "hybrid-repeat-2-shard-23-48713461777",
+          "runId": 48713461777,
+          "sourceCommit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+          "archive": "github-artifacts/trial-2-shard-23.zip",
+          "sha256": "ce51999e822f747c6d5851951a321b042554ea0c16ea0e05d69fb69a9631197c",
+          "bytes": 46418,
+          "extractedDirectory": "trials/trial-2/shard-23",
+          "verifiedFiles": [
+            "packages.txt",
+            "replay.log",
+            "results/baseline-questions.jsonl",
+            "hybrid-freeze.json",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        },
+        {
+          "id": 16487885105,
+          "name": "hybrid-repeat-2-shard-45-48713461777",
+          "runId": 48713461777,
+          "sourceCommit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+          "archive": "github-artifacts/trial-2-shard-45.zip",
+          "sha256": "a7310c7185d5fb72ac5db5b412efa7c41dfbc7d50a634824d7c52b5dc8b3449d",
+          "bytes": 43050,
+          "extractedDirectory": "trials/trial-2/shard-45",
+          "verifiedFiles": [
+            "hybrid-freeze.json",
+            "replay.log",
+            "packages.txt",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        },
+        {
+          "id": 16486769081,
+          "name": "hybrid-repeat-2-shard-67-48713461777",
+          "runId": 48713461777,
+          "sourceCommit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+          "archive": "github-artifacts/trial-2-shard-67.zip",
+          "sha256": "922437ec61f8d9b9a5cae3fe8dc7f2bba98301bd9d839a8b0c24e9d11801f5ab",
+          "bytes": 44460,
+          "extractedDirectory": "trials/trial-2/shard-67",
+          "verifiedFiles": [
+            "hybrid-freeze.json",
+            "packages.txt",
+            "replay.log",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        },
+        {
+          "id": 16487054009,
+          "name": "hybrid-repeat-2-shard-89-48713461777",
+          "runId": 48713461777,
+          "sourceCommit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+          "archive": "github-artifacts/trial-2-shard-89.zip",
+          "sha256": "7069cc015757156a59b07902ffda6f1aa2536258131f270206f8d82d700811c2",
+          "bytes": 43270,
+          "extractedDirectory": "trials/trial-2/shard-89",
+          "verifiedFiles": [
+            "replay.log",
+            "hybrid-freeze.json",
+            "packages.txt",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 3,
+      "runId": 48713461777,
+      "workflowRunUrl": "https://github.com/Afloat16/AI-Memory-Book/actions/runs/48713461777",
+      "sourceCommit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+      "apiReceipt": "github-artifacts/trial-3-artifacts.json",
+      "apiReceiptSha256": "22dd784b252c88f805ed346adf1219ae6778028521f8f4955791ec014406de56",
+      "artifacts": [
+        {
+          "id": 16487198972,
+          "name": "hybrid-repeat-3-complete-48713461777",
+          "runId": 48713461777,
+          "sourceCommit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+          "archive": "github-artifacts/trial-3-complete.zip",
+          "sha256": "5a7986835506ac3a23ee5bc7d70a278ff303e30f158333c9727a5d0f0c3ef048",
+          "bytes": 154868,
+          "extractedDirectory": "trials/trial-3/complete",
+          "verifiedFiles": [
+            "promotion-gate.json",
+            "results/hybrid-questions.jsonl",
+            "results/baseline-questions.jsonl",
+            "hybrid-freeze.json",
+            "results/measurement.json",
+            "source-receipts.json"
+          ]
+        },
+        {
+          "id": 16486394607,
+          "name": "hybrid-repeat-3-shard-01-48713461777",
+          "runId": 48713461777,
+          "sourceCommit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+          "archive": "github-artifacts/trial-3-shard-01.zip",
+          "sha256": "d74da667a7fd5184a501ef1281011025bfe465ebc8e2bb354891d87ed0f52314",
+          "bytes": 35602,
+          "extractedDirectory": "trials/trial-3/shard-01",
+          "verifiedFiles": [
+            "hybrid-freeze.json",
+            "packages.txt",
+            "replay.log",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        },
+        {
+          "id": 16487048647,
+          "name": "hybrid-repeat-3-shard-23-48713461777",
+          "runId": 48713461777,
+          "sourceCommit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+          "archive": "github-artifacts/trial-3-shard-23.zip",
+          "sha256": "866025978215603a537229965d4464a7808b65f7c9f8006ff02aef39dc7ae189",
+          "bytes": 46284,
+          "extractedDirectory": "trials/trial-3/shard-23",
+          "verifiedFiles": [
+            "packages.txt",
+            "replay.log",
+            "hybrid-freeze.json",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        },
+        {
+          "id": 16485779850,
+          "name": "hybrid-repeat-3-shard-45-48713461777",
+          "runId": 48713461777,
+          "sourceCommit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+          "archive": "github-artifacts/trial-3-shard-45.zip",
+          "sha256": "7d7b4783d30f7a79ceabfb4a6ec0f93c94ebfce9e42a54197a4755d4230122ab",
+          "bytes": 43066,
+          "extractedDirectory": "trials/trial-3/shard-45",
+          "verifiedFiles": [
+            "hybrid-freeze.json",
+            "packages.txt",
+            "replay.log",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        },
+        {
+          "id": 16487033623,
+          "name": "hybrid-repeat-3-shard-67-48713461777",
+          "runId": 48713461777,
+          "sourceCommit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+          "archive": "github-artifacts/trial-3-shard-67.zip",
+          "sha256": "f53986a60ae63d06fe174a1d40c3a46ff9a3dfbc014be2ebf35d17d37c4c57fb",
+          "bytes": 44461,
+          "extractedDirectory": "trials/trial-3/shard-67",
+          "verifiedFiles": [
+            "hybrid-freeze.json",
+            "packages.txt",
+            "replay.log",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        },
+        {
+          "id": 16487168335,
+          "name": "hybrid-repeat-3-shard-89-48713461777",
+          "runId": 48713461777,
+          "sourceCommit": "fd77b6cd10d8f687376f473e2b0240e7ba8816a0",
+          "archive": "github-artifacts/trial-3-shard-89.zip",
+          "sha256": "9ae1c2b76529299917dc48396869cf7ce5b94067d9f7b1acd7be9343f3c23d62",
+          "bytes": 43253,
+          "extractedDirectory": "trials/trial-3/shard-89",
+          "verifiedFiles": [
+            "packages.txt",
+            "replay.log",
+            "hybrid-freeze.json",
+            "results/baseline-questions.jsonl",
+            "results/hybrid-questions.jsonl",
+            "results/measurement.json",
+            "source-receipt.json"
+          ]
+        }
+      ]
+    }
+  ]
+}

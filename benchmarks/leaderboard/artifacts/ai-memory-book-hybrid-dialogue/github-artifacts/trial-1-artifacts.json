@@ -1,0 +1,134 @@
+[
+  {
+    "id": 16487350027,
+    "name": "hybrid-candidate-shard-45-48711223964",
+    "size_in_bytes": 43270,
+    "url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16487350027",
+    "archive_download_url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16487350027/zip",
+    "expired": false,
+    "created_at": "2026-12-11T04:23:04Z",
+    "expires_at": "2027-01-10T04:23:03Z",
+    "updated_at": "2026-12-11T04:23:04Z",
+    "digest": "sha256:7cecad0d26d2522cbab41d438f75d72d489b04fb3bd8b8de12e497483523b74a",
+    "workflow_run": {
+      "id": 48711223964,
+      "repository_id": 1453729431,
+      "head_repository_id": 1453729431,
+      "head_branch": "validation/leaderboard-optimization-20261211",
+      "head_sha": "653dce2fc023fadbf422fb77e62c09f6017edc17"
+    },
+    "local_archive": "AI-Memory-Book/benchmarks/reports/round4-20261211/dialogue/hosted-artifacts-20261211/trial-1-shard-45.zip",
+    "extracted_to": "hybrid-receipts/trial-1/shard-45",
+    "download_sha256": "7cecad0d26d2522cbab41d438f75d72d489b04fb3bd8b8de12e497483523b74a"
+  },
+  {
+    "id": 16487195453,
+    "name": "hybrid-candidate-complete-48711223964",
+    "size_in_bytes": 155156,
+    "url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16487195453",
+    "archive_download_url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16487195453/zip",
+    "expired": false,
+    "created_at": "2026-12-11T04:23:27Z",
+    "expires_at": "2027-01-10T04:23:25Z",
+    "updated_at": "2026-12-11T04:23:27Z",
+    "digest": "sha256:65b6e421beff8b1b9f8075af2959324c3b4948b92f4138c5f64309b438230fda",
+    "workflow_run": {
+      "id": 48711223964,
+      "repository_id": 1453729431,
+      "head_repository_id": 1453729431,
+      "head_branch": "validation/leaderboard-optimization-20261211",
+      "head_sha": "653dce2fc023fadbf422fb77e62c09f6017edc17"
+    },
+    "local_archive": "AI-Memory-Book/benchmarks/reports/round4-20261211/dialogue/hosted-artifacts-20261211/trial-1-complete.zip",
+    "extracted_to": "hybrid-receipts/trial-1/complete",
+    "download_sha256": "65b6e421beff8b1b9f8075af2959324c3b4948b92f4138c5f64309b438230fda"
+  },
+  {
+    "id": 16486441575,
+    "name": "hybrid-candidate-shard-01-48711223964",
+    "size_in_bytes": 35498,
+    "url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16486441575",
+    "archive_download_url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16486441575/zip",
+    "expired": false,
+    "created_at": "2026-12-11T04:13:47Z",
+    "expires_at": "2027-01-10T04:13:47Z",
+    "updated_at": "2026-12-11T04:13:47Z",
+    "digest": "sha256:e5813e33b638b47d392c5e02b085e48d7b1d2a7a8d06d3b4a8cb64a69191bb9b",
+    "workflow_run": {
+      "id": 48711223964,
+      "repository_id": 1453729431,
+      "head_repository_id": 1453729431,
+      "head_branch": "validation/leaderboard-optimization-20261211",
+      "head_sha": "653dce2fc023fadbf422fb77e62c09f6017edc17"
+    },
+    "local_archive": "AI-Memory-Book/benchmarks/reports/round4-20261211/dialogue/hosted-artifacts-20261211/trial-1-shard-01.zip",
+    "extracted_to": "hybrid-receipts/trial-1/shard-01",
+    "download_sha256": "e5813e33b638b47d392c5e02b085e48d7b1d2a7a8d06d3b4a8cb64a69191bb9b"
+  },
+  {
+    "id": 16486059027,
+    "name": "hybrid-candidate-shard-23-48711223964",
+    "size_in_bytes": 46303,
+    "url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16486059027",
+    "archive_download_url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16486059027/zip",
+    "expired": false,
+    "created_at": "2026-12-11T04:17:34Z",
+    "expires_at": "2027-01-10T04:17:33Z",
+    "updated_at": "2026-12-11T04:17:34Z",
+    "digest": "sha256:363a166926021df099973e483a9c76e4caeda1da173702d5f988b119d59e790c",
+    "workflow_run": {
+      "id": 48711223964,
+      "repository_id": 1453729431,
+      "head_repository_id": 1453729431,
+      "head_branch": "validation/leaderboard-optimization-20261211",
+      "head_sha": "653dce2fc023fadbf422fb77e62c09f6017edc17"
+    },
+    "local_archive": "AI-Memory-Book/benchmarks/reports/round4-20261211/dialogue/hosted-artifacts-20261211/trial-1-shard-23.zip",
+    "extracted_to": "hybrid-receipts/trial-1/shard-23",
+    "download_sha256": "363a166926021df099973e483a9c76e4caeda1da173702d5f988b119d59e790c"
+  },
+  {
+    "id": 16486002586,
+    "name": "hybrid-candidate-shard-67-48711223964",
+    "size_in_bytes": 44533,
+    "url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16486002586",
+    "archive_download_url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16486002586/zip",
+    "expired": false,
+    "created_at": "2026-12-11T04:17:26Z",
+    "expires_at": "2027-01-10T04:17:25Z",
+    "updated_at": "2026-12-11T04:17:26Z",
+    "digest": "sha256:47c2f9ea766b24dacccc9db5c811ba90a8055986ae4b4f45b6535532ba0d39d6",
+    "workflow_run": {
+      "id": 48711223964,
+      "repository_id": 1453729431,
+      "head_repository_id": 1453729431,
+      "head_branch": "validation/leaderboard-optimization-20261211",
+      "head_sha": "653dce2fc023fadbf422fb77e62c09f6017edc17"
+    },
+    "local_archive": "AI-Memory-Book/benchmarks/reports/round4-20261211/dialogue/hosted-artifacts-20261211/trial-1-shard-67.zip",
+    "extracted_to": "hybrid-receipts/trial-1/shard-67",
+    "download_sha256": "47c2f9ea766b24dacccc9db5c811ba90a8055986ae4b4f45b6535532ba0d39d6"
+  },
+  {
+    "id": 16485811791,
+    "name": "hybrid-candidate-shard-89-48711223964",
+    "size_in_bytes": 43224,
+    "url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16485811791",
+    "archive_download_url": "https://api.github.com/repos/Afloat16/AI-Memory-Book/actions/artifacts/16485811791/zip",
+    "expired": false,
+    "created_at": "2026-12-11T04:14:42Z",
+    "expires_at": "2027-01-10T04:14:42Z",
+    "updated_at": "2026-12-11T04:14:42Z",
+    "digest": "sha256:3cc0bdf63f74da8a406ce58c7632ca4c5ce7dd76e5ec92906f23cfd3092f54b2",
+    "workflow_run": {
+      "id": 48711223964,
+      "repository_id": 1453729431,
+      "head_repository_id": 1453729431,
+      "head_branch": "validation/leaderboard-optimization-20261211",
+      "head_sha": "653dce2fc023fadbf422fb77e62c09f6017edc17"
+    },
+    "local_archive": "AI-Memory-Book/benchmarks/reports/round4-20261211/dialogue/hosted-artifacts-20261211/trial-1-shard-89.zip",
+    "extracted_to": "hybrid-receipts/trial-1/shard-89",
+    "download_sha256": "3cc0bdf63f74da8a406ce58c7632ca4c5ce7dd76e5ec92906f23cfd3092f54b2"
+  }
+]

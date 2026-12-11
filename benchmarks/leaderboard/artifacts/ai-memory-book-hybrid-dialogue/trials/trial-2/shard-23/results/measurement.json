@@ -1,0 +1,341 @@
+{
+  "status": "fresh previously-exposed full regression; not an unseen holdout or accepted rank",
+  "mode": "full",
+  "evaluation": "shared-quality",
+  "conversations": [
+    2,
+    3
+  ],
+  "submittedQuestions": 453,
+  "k": 10,
+  "datasetSha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+  "metricsSha256": "b057679e1e1b1376605f3ee3dd01b4881f134869fc70c4534469680546581dd8",
+  "freezeSha256": "4507d22393a20ce7401e81186c464161d34bdebb0213c0cf2be8c37b1593b16a",
+  "modelInference": "local CPU cross-encoder plus optional pinned local semantic candidate model; no reader or judge",
+  "hardware": {
+    "platform": "linux",
+    "arch": "x64",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "node": "v24.22.3"
+  },
+  "variants": {
+    "baseline": {
+      "at5": {
+        "hitRate": 0.8233995584988962,
+        "evidenceRecall": 0.768423911139143,
+        "evidenceRecallMicro": 0.6597444089456869,
+        "allEvidenceRecall": 0.7240618101545254,
+        "precision": 0.18245033112582892,
+        "precisionMicro": 0.18363717207647842,
+        "mrr": 0.6637601177336273,
+        "ndcg": 0.6690730739081038,
+        "questionCount": 453
+      },
+      "at10": {
+        "hitRate": 0.8741721854304636,
+        "evidenceRecall": 0.8225060443603489,
+        "evidenceRecallMicro": 0.731629392971246,
+        "allEvidenceRecall": 0.7770419426048565,
+        "precision": 0.10197098707032545,
+        "precisionMicro": 0.1023463687150838,
+        "mrr": 0.6706655804337918,
+        "ndcg": 0.6881887663592109,
+        "questionCount": 453
+      },
+      "perCategory": {
+        "adversarial": {
+          "questionCount": 102,
+          "hitAt10": 0.9313725490196079,
+          "evidenceRecallAt10": 0.9313725490196079,
+          "allEvidenceRecallAt10": 0.9313725490196079,
+          "precisionAt10": 0.09705882352941161,
+          "mrr": 0.6631652661064427,
+          "ndcgAt10": 0.7275555507317949
+        },
+        "multi_hop": {
+          "questionCount": 68,
+          "hitAt10": 0.8382352941176471,
+          "evidenceRecallAt10": 0.550420168067227,
+          "allEvidenceRecallAt10": 0.3088235294117647,
+          "precisionAt10": 0.15735294117647056,
+          "mrr": 0.6234068627450982,
+          "ndcgAt10": 0.492572911436126
+        },
+        "open_domain": {
+          "questionCount": 19,
+          "hitAt10": 0.42105263157894735,
+          "evidenceRecallAt10": 0.3157894736842105,
+          "allEvidenceRecallAt10": 0.21052631578947367,
+          "precisionAt10": 0.05263157894736842,
+          "mrr": 0.21102756892230576,
+          "ndcgAt10": 0.22107809828025435
+        },
+        "single_hop": {
+          "questionCount": 197,
+          "hitAt10": 0.9086294416243654,
+          "evidenceRecallAt10": 0.9043993231810492,
+          "allEvidenceRecallAt10": 0.8984771573604061,
+          "precisionAt10": 0.09361856417693977,
+          "mrr": 0.7197586818145194,
+          "ndcgAt10": 0.7631337700219734
+        },
+        "temporal": {
+          "questionCount": 67,
+          "hitAt10": 0.8507462686567164,
+          "evidenceRecallAt10": 0.835820895522388,
+          "allEvidenceRecallAt10": 0.8208955223880597,
+          "precisionAt10": 0.09179104477611934,
+          "mrr": 0.716044776119403,
+          "ndcgAt10": 0.7388962753249122
+        }
+      },
+      "latency": null,
+      "latencyStatus": "unmeasured: quality-only reconstruction from fresh preserved baseline40 trace",
+      "qualitySource": "fresh shared inference; original baseline40 batches kept separate",
+      "questionFileSha256": "a4d9d29c19accc10a7b351171ee25f377396ee8371858d7dcda38a8cd1c73db3",
+      "orderedRanksSha256": "4c94f7893ebc777a4dd64aac3dcb3c46f0edaad0560b1ad097bd37fb88b61945",
+      "seconds": null,
+      "modelsSeconds": null,
+      "indexSeconds": null,
+      "runtime": {
+        "python": "3.12.16 (main, Oct 26 2026, 02:48:44) [GCC 15.2.0]",
+        "sqlite": "3.46.1",
+        "memory_book": "0.13.0",
+        "onnxruntime": "1.24.3",
+        "tokenizers": "0.22.2",
+        "numpy": "2.4.3"
+      },
+      "sourceHashes": {
+        "benchmarks/dialogue_multihop.py": "0385c06c754f4e2adc8ebee5b3e8c3c2ae60d228f3cffcdce0ef24eb8ff427cf",
+        "benchmarks/dialogue_retrieval.py": "eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+        "benchmarks/reports/round3-20261210/dialogue-neural/baseline.py": "eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+        "benchmarks/reports/round3-20261210/dialogue-neural/neural_dialogue.py": "399f515d60da01aa63e82671a2e0088847ba7fee3860b2f74a52e5b279ef8939",
+        "benchmarks/reports/round3-20261210/dialogue-neural/rerank.py": "9313d79dfe10fef5f42882874d5ae5d9a2a761c2cc2bec1890bb9abcbf3d1718",
+        "benchmarks/reports/round4-20261211/dialogue/search_worker.py": "3a553f57b9730b3649431b610adf6678cee0177f013563caf579946e838c81bb",
+        "benchmarks/reports/round4-20261211/dialogue/replay_hybrid.mjs": "9d080e9cf02f46bdaf56be0a9ef058e74baf9bbce7b9dc153eb36601de9103d5",
+        "benchmarks/reports/round4-20261211/dialogue/aggregate_hybrid.mjs": "b5297fea72cc7bed98238d8cf0dd40e48b77c4376d1c122184ef3279242bee54"
+      },
+      "coreSourceHashes": {
+        "__init__.py": "aa31fe48ed04c8878e13536813d1f3332a0e07203c2568f90ffaefea7ba14738",
+        "__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+        "_native.c": "e0189243908da1035181911244301083877f44502064f8435ff3ce6363f88aad",
+        "_native_excerpt.h": "973e1c0490b2287e117c9b67b2b27f39105996b27e11317085226e1da0d5dab2",
+        "_native_lexical.h": "9e97f50d818cbdd8db61462e1f5d5b73ba82a871815d92a1403a64855d62913f",
+        "_native_rank.h": "6f21ef972190dc65545e0b9109ab6b529881fbe1e8be3acb198441c95a1f320c",
+        "_native_segmentation.h": "c0360b03583067e53509b822c34ec544d4dd4c218e9d1a2638df7a1803c503e6",
+        "_native_source.h": "ff0fba96f09dfe103887b564e68f987b3840431c2d569558f204e29ec1c1bc5e",
+        "_text_backend.py": "b8268cbc11d49be34fa83e1c8d7a46b481f2caf159ab7f4425f8198e76063b45",
+        "aml.py": "15b8be5df14904be80772cc2825f57dc7732bb77437ff375ce7235b6fe83c8af",
+        "cli.py": "5c7e8d571d0fd641d142dec00f73ed8fd7d2e224515e673beecfc018b8f53947",
+        "clients.py": "b1329fb564acc79a14e2d281bae0687224d63323ac129aa602899a4d0f0b576c",
+        "context_budget.py": "cab5bb22c729a56ab7a0b8464beabe0f619bbcc9219c22246c47367a2b2014d9",
+        "directory.py": "019d1b06482c2287cc5f192d44d2a379753f83910a1945dd3ad77834bbfb9e6d",
+        "evidence_pack.py": "bed65c5356196e980765f6fc5ed3a69bffd05c089a3134bdce1efdde5f6f6fdf",
+        "evidence_pack_fast.py": "73787438f1e7956903b26acc6e3e33d82c3422056b24a1491df205b49d1bb3df",
+        "formats.py": "9b03524f6ae77aa1f0b73b4b74266da506421919135a6975ea692cac30eb48d1",
+        "importers.py": "aa5c0ab87f4727762f9e69af7cf2ea539f0c1ab73bf8f524714a2935356ffcc8",
+        "integration.py": "ea0447b2e04c266b3a269315f1c11c4b2d9fba14eb9e2702cd7368413df301ff",
+        "maintenance.py": "a9fb2d53b2afc7fcf8347750118b6f581dbdd80dbb270f1808daa14af73ba7ba",
+        "mcp_server.py": "e438d4769fda40a993580324ff695cdddade2c881a5cb1db05b17687e6ced8c4",
+        "paths.py": "d7865c48e2c09eca14c00b20efd306f591d3876fa5c19ba39c2716eb09be7137",
+        "precision_recall.py": "3a4851fb2f6a2b6f005ca0584966b0299c479f2b62ef62e8f347299d88af2209",
+        "scope.py": "58eeaf7257b65275550507582ee25a62aaf19734bceb6f6cc253cf4febb60f2c",
+        "segmentation.py": "4eb0eb70fc3a0751a511811fcf54a147e78a427d93a719cda060cc01c0aa6f8b",
+        "semantic.py": "76aaaf40144146c5b3e6c542c1a3dedcad1a19f78d654da613dc085586bec6fd",
+        "service.py": "2ab8da2433fb3573547f8c16fb0fccaa0493da5ba001d18d74b5da3622cc0c3a",
+        "store.py": "7e8157f651204fcbad01e28fb968d8bb22957b8c578189bb36ce4ac981aba8a1",
+        "sync.py": "bd149afe6bb93594cfb64bcfd908eb358fb31b3e2c0ca741edac72d705b64372",
+        "text.py": "b27b2a4992d1530736b502f00d80b6c442ccaca534b16c1eb6a750e31436b6c7",
+        "token_budget.py": "910de5a73eecbf3b6ebde521c2a274f3d31ba251a90f12a46abd3e0f3d2dbfce",
+        "web.py": "dc3be1b8dda2f46c6dc8312e64e4b7f9c1a1cc2fca15bbba639c71c8d04f34d1"
+      },
+      "development01": {
+        "hitRate": 0,
+        "evidenceRecall": 0,
+        "evidenceRecallMicro": 0,
+        "allEvidenceRecall": 0,
+        "precision": 0,
+        "precisionMicro": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "questionCount": 0
+      },
+      "exposedRegression29": {
+        "hitRate": 0.8741721854304636,
+        "evidenceRecall": 0.8225060443603489,
+        "evidenceRecallMicro": 0.731629392971246,
+        "allEvidenceRecall": 0.7770419426048565,
+        "precision": 0.10197098707032545,
+        "precisionMicro": 0.1023463687150838,
+        "mrr": 0.6706655804337918,
+        "ndcg": 0.6881887663592109,
+        "questionCount": 453
+      }
+    },
+    "hybrid": {
+      "at5": {
+        "hitRate": 0.8233995584988962,
+        "evidenceRecall": 0.768423911139143,
+        "evidenceRecallMicro": 0.6597444089456869,
+        "allEvidenceRecall": 0.7240618101545254,
+        "precision": 0.18233995584989074,
+        "precisionMicro": 0.18233995584988963,
+        "mrr": 0.6637601177336273,
+        "ndcg": 0.6690730739081038,
+        "questionCount": 453
+      },
+      "at10": {
+        "hitRate": 0.8741721854304636,
+        "evidenceRecall": 0.8208486632327692,
+        "evidenceRecallMicro": 0.7268370607028753,
+        "allEvidenceRecall": 0.7704194260485652,
+        "precision": 0.10044150110375338,
+        "precisionMicro": 0.10044150110375276,
+        "mrr": 0.6711876730088644,
+        "ndcg": 0.6875284091221434,
+        "questionCount": 453
+      },
+      "perCategory": {
+        "adversarial": {
+          "questionCount": 102,
+          "hitAt10": 0.9215686274509803,
+          "evidenceRecallAt10": 0.9215686274509803,
+          "allEvidenceRecallAt10": 0.9215686274509803,
+          "precisionAt10": 0.09509803921568612,
+          "mrr": 0.6614923747276691,
+          "ndcgAt10": 0.7240045399908457
+        },
+        "multi_hop": {
+          "questionCount": 68,
+          "hitAt10": 0.8529411764705882,
+          "evidenceRecallAt10": 0.5467320261437908,
+          "allEvidenceRecallAt10": 0.2647058823529412,
+          "precisionAt10": 0.15588235294117642,
+          "mrr": 0.6276143790849674,
+          "ndcgAt10": 0.4905674985965799
+        },
+        "open_domain": {
+          "questionCount": 19,
+          "hitAt10": 0.47368421052631576,
+          "evidenceRecallAt10": 0.39473684210526316,
+          "allEvidenceRecallAt10": 0.3157894736842105,
+          "precisionAt10": 0.05263157894736842,
+          "mrr": 0.2146825396825397,
+          "ndcgAt10": 0.23797814940901194
+        },
+        "single_hop": {
+          "questionCount": 197,
+          "hitAt10": 0.9086294416243654,
+          "evidenceRecallAt10": 0.9043993231810492,
+          "allEvidenceRecallAt10": 0.8984771573604061,
+          "precisionAt10": 0.09289340101522839,
+          "mrr": 0.7206550640560794,
+          "ndcgAt10": 0.7641174920809266
+        },
+        "temporal": {
+          "questionCount": 67,
+          "hitAt10": 0.835820895522388,
+          "evidenceRecallAt10": 0.8208955223880597,
+          "allEvidenceRecallAt10": 0.8059701492537313,
+          "precisionAt10": 0.08805970149253725,
+          "mrr": 0.714179104477612,
+          "ndcgAt10": 0.7341878443281104
+        }
+      },
+      "latency": {
+        "p50": 1049.362632999987,
+        "p95": 1274.5287449999978,
+        "mean": 1038.607568847683
+      },
+      "latencyStatus": "measured end-to-end search calls",
+      "qualitySource": "fresh shared inference; original baseline40 batches kept separate",
+      "questionFileSha256": "97e6bbb17d91d4af17bbfb3284069c80cb9d0b45dc110ed11ca596817a85b67d",
+      "orderedRanksSha256": "4f0ce9d2b6e6f5907386facdd264dcf686251075db647f53570967e99ba7d7ad",
+      "seconds": 493.25576927299994,
+      "modelsSeconds": 1.242056396999999,
+      "indexSeconds": 21.483839165000006,
+      "runtime": {
+        "python": "3.12.16 (main, Oct 26 2026, 02:48:44) [GCC 15.2.0]",
+        "sqlite": "3.46.1",
+        "memory_book": "0.13.0",
+        "onnxruntime": "1.24.3",
+        "tokenizers": "0.22.2",
+        "numpy": "2.4.3"
+      },
+      "sourceHashes": {
+        "benchmarks/dialogue_multihop.py": "0385c06c754f4e2adc8ebee5b3e8c3c2ae60d228f3cffcdce0ef24eb8ff427cf",
+        "benchmarks/dialogue_retrieval.py": "eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+        "benchmarks/reports/round3-20261210/dialogue-neural/baseline.py": "eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+        "benchmarks/reports/round3-20261210/dialogue-neural/neural_dialogue.py": "399f515d60da01aa63e82671a2e0088847ba7fee3860b2f74a52e5b279ef8939",
+        "benchmarks/reports/round3-20261210/dialogue-neural/rerank.py": "9313d79dfe10fef5f42882874d5ae5d9a2a761c2cc2bec1890bb9abcbf3d1718",
+        "benchmarks/reports/round4-20261211/dialogue/search_worker.py": "3a553f57b9730b3649431b610adf6678cee0177f013563caf579946e838c81bb",
+        "benchmarks/reports/round4-20261211/dialogue/replay_hybrid.mjs": "9d080e9cf02f46bdaf56be0a9ef058e74baf9bbce7b9dc153eb36601de9103d5",
+        "benchmarks/reports/round4-20261211/dialogue/aggregate_hybrid.mjs": "b5297fea72cc7bed98238d8cf0dd40e48b77c4376d1c122184ef3279242bee54"
+      },
+      "coreSourceHashes": {
+        "__init__.py": "aa31fe48ed04c8878e13536813d1f3332a0e07203c2568f90ffaefea7ba14738",
+        "__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+        "_native.c": "e0189243908da1035181911244301083877f44502064f8435ff3ce6363f88aad",
+        "_native_excerpt.h": "973e1c0490b2287e117c9b67b2b27f39105996b27e11317085226e1da0d5dab2",
+        "_native_lexical.h": "9e97f50d818cbdd8db61462e1f5d5b73ba82a871815d92a1403a64855d62913f",
+        "_native_rank.h": "6f21ef972190dc65545e0b9109ab6b529881fbe1e8be3acb198441c95a1f320c",
+        "_native_segmentation.h": "c0360b03583067e53509b822c34ec544d4dd4c218e9d1a2638df7a1803c503e6",
+        "_native_source.h": "ff0fba96f09dfe103887b564e68f987b3840431c2d569558f204e29ec1c1bc5e",
+        "_text_backend.py": "b8268cbc11d49be34fa83e1c8d7a46b481f2caf159ab7f4425f8198e76063b45",
+        "aml.py": "15b8be5df14904be80772cc2825f57dc7732bb77437ff375ce7235b6fe83c8af",
+        "cli.py": "5c7e8d571d0fd641d142dec00f73ed8fd7d2e224515e673beecfc018b8f53947",
+        "clients.py": "b1329fb564acc79a14e2d281bae0687224d63323ac129aa602899a4d0f0b576c",
+        "context_budget.py": "cab5bb22c729a56ab7a0b8464beabe0f619bbcc9219c22246c47367a2b2014d9",
+        "directory.py": "019d1b06482c2287cc5f192d44d2a379753f83910a1945dd3ad77834bbfb9e6d",
+        "evidence_pack.py": "bed65c5356196e980765f6fc5ed3a69bffd05c089a3134bdce1efdde5f6f6fdf",
+        "evidence_pack_fast.py": "73787438f1e7956903b26acc6e3e33d82c3422056b24a1491df205b49d1bb3df",
+        "formats.py": "9b03524f6ae77aa1f0b73b4b74266da506421919135a6975ea692cac30eb48d1",
+        "importers.py": "aa5c0ab87f4727762f9e69af7cf2ea539f0c1ab73bf8f524714a2935356ffcc8",
+        "integration.py": "ea0447b2e04c266b3a269315f1c11c4b2d9fba14eb9e2702cd7368413df301ff",
+        "maintenance.py": "a9fb2d53b2afc7fcf8347750118b6f581dbdd80dbb270f1808daa14af73ba7ba",
+        "mcp_server.py": "e438d4769fda40a993580324ff695cdddade2c881a5cb1db05b17687e6ced8c4",
+        "paths.py": "d7865c48e2c09eca14c00b20efd306f591d3876fa5c19ba39c2716eb09be7137",
+        "precision_recall.py": "3a4851fb2f6a2b6f005ca0584966b0299c479f2b62ef62e8f347299d88af2209",
+        "scope.py": "58eeaf7257b65275550507582ee25a62aaf19734bceb6f6cc253cf4febb60f2c",
+        "segmentation.py": "4eb0eb70fc3a0751a511811fcf54a147e78a427d93a719cda060cc01c0aa6f8b",
+        "semantic.py": "76aaaf40144146c5b3e6c542c1a3dedcad1a19f78d654da613dc085586bec6fd",
+        "service.py": "2ab8da2433fb3573547f8c16fb0fccaa0493da5ba001d18d74b5da3622cc0c3a",
+        "store.py": "7e8157f651204fcbad01e28fb968d8bb22957b8c578189bb36ce4ac981aba8a1",
+        "sync.py": "bd149afe6bb93594cfb64bcfd908eb358fb31b3e2c0ca741edac72d705b64372",
+        "text.py": "b27b2a4992d1530736b502f00d80b6c442ccaca534b16c1eb6a750e31436b6c7",
+        "token_budget.py": "910de5a73eecbf3b6ebde521c2a274f3d31ba251a90f12a46abd3e0f3d2dbfce",
+        "web.py": "dc3be1b8dda2f46c6dc8312e64e4b7f9c1a1cc2fca15bbba639c71c8d04f34d1"
+      },
+      "development01": {
+        "hitRate": 0,
+        "evidenceRecall": 0,
+        "evidenceRecallMicro": 0,
+        "allEvidenceRecall": 0,
+        "precision": 0,
+        "precisionMicro": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "questionCount": 0
+      },
+      "exposedRegression29": {
+        "hitRate": 0.8741721854304636,
+        "evidenceRecall": 0.8208486632327692,
+        "evidenceRecallMicro": 0.7268370607028753,
+        "allEvidenceRecall": 0.7704194260485652,
+        "precision": 0.10044150110375338,
+        "precisionMicro": 0.10044150110375276,
+        "mrr": 0.6711876730088644,
+        "ndcg": 0.6875284091221434,
+        "questionCount": 453
+      }
+    }
+  },
+  "paired": {
+    "hitImproved": 11,
+    "hitLost": 11,
+    "allImproved": 9,
+    "allLost": 12
+  },
+  "complete": true,
+  "fullCorpusComplete": false
+}

@@ -1,0 +1,30 @@
+{
+  "status": "Actual complete hosted rankings; timing fields excluded",
+  "runs": 3,
+  "variants": {
+    "baseline": {
+      "orderedListsDifferFromTrial1": [
+        0,
+        387,
+        215
+      ],
+      "differentEvidenceCountsFromTrial1": [
+        0,
+        2,
+        1
+      ]
+    },
+    "hybrid": {
+      "orderedListsDifferFromTrial1": [
+        0,
+        528,
+        289
+      ],
+      "differentEvidenceCountsFromTrial1": [
+        0,
+        6,
+        4
+      ]
+    }
+  }
+}

@@ -1,0 +1,12 @@
+[0;93m2026-12-11 04:28:50.857409747 [W:onnxruntime:Default, device_discovery.cc:131 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename ""5620e0c7-8062-4dce-aeb7-520c7ef76171"" dit not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+paired conversation=0 question=0 elapsed=8.2s
+paired conversation=0 question=50 elapsed=37.6s
+paired conversation=0 question=100 elapsed=67.5s
+paired conversation=0 question=150 elapsed=99.1s
+paired conversation=1 question=0 elapsed=130.9s
+paired conversation=1 question=50 elapsed=158.8s
+paired conversation=1 question=100 elapsed=187.7s
+paired conversation=1 question=150 elapsed=217.7s
+paired conversation=1 question=200 elapsed=248.7s
+{"variant":"baseline","at10":{"hitRate":0.9114219114219114,"evidenceRecall":0.869036519036519,"evidenceRecallMicro":0.7966101694915254,"allEvidenceRecall":0.8298368298368298,"precision":0.1098151848151854,"precisionMicro":0.10983874737088105,"mrr":0.6826192326192324,"ndcg":0.7077059101729106,"questionCount":429},"latency":null,"multiHop":{"questionCount":41,"hitAt10":0.8536585365853658,"evidenceRecallAt10":0.554471544715447,"allEvidenceRecallAt10":0.2682926829268293,"precisionAt10":0.1634146341463415,"mrr":0.589430894308943,"ndcgAt10":0.46937926488500115},"seconds":272.926868176}
+{"variant":"hybrid","at10":{"hitRate":0.916083916083916,"evidenceRecall":0.8702020202020201,"evidenceRecallMicro":0.7915254237288135,"allEvidenceRecall":0.8228438228438228,"precision":0.10885780885780948,"precisionMicro":0.10885780885780885,"mrr":0.6829143079143077,"ndcg":0.7075904536449477,"questionCount":429},"latency":{"p50":609.8743390000152,"p95":746.0807319999958,"mean":603.8284698904438},"multiHop":{"questionCount":41,"hitAt10":0.8536585365853658,"evidenceRecallAt10":0.5788617886178861,"allEvidenceRecallAt10":0.3170731707317073,"precisionAt10":0.16829268292682928,"mrr":0.5886856368563684,"ndcgAt10":0.4802436370038624},"seconds":272.926868176}

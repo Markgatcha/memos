@@ -1,0 +1,10 @@
+[0;93m2026-12-11 04:10:55.702199291 [W:onnxruntime:Default, device_discovery.cc:131 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename ""5620e0c7-8062-4dce-aeb7-520c7ef76171"" dit not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+paired conversation=0 question=0 elapsed=5.4s
+paired conversation=0 question=50 elapsed=33.1s
+paired conversation=0 question=100 elapsed=59.4s
+paired conversation=0 question=150 elapsed=86.0s
+paired conversation=1 question=0 elapsed=114.3s
+paired conversation=1 question=50 elapsed=141.6s
+paired conversation=1 question=100 elapsed=168.9s
+{"variant":"baseline","at10":{"hitRate":0.9006622516556292,"evidenceRecall":0.859326710816777,"evidenceRecallMicro":0.7847769028871391,"allEvidenceRecall":0.8211920529801324,"precision":0.10055844633659246,"precisionMicro":0.09996656636576395,"mrr":0.6687335751077472,"ndcg":0.7012698062916806,"questionCount":302},"latency":null,"multiHop":{"questionCount":43,"hitAt10":0.7674418604651163,"evidenceRecallAt10":0.5120155038759691,"allEvidenceRecallAt10":0.27906976744186046,"precisionAt10":0.1205980066445183,"mrr":0.46828165374677,"ndcgAt10":0.4006062161430744},"seconds":171.082920505}
+{"variant":"hybrid","at10":{"hitRate":0.9139072847682119,"evidenceRecall":0.8722958057395144,"evidenceRecallMicro":0.7926509186351706,"allEvidenceRecall":0.8344370860927153,"precision":0.10000000000000044,"precisionMicro":0.1,"mrr":0.6701487438242405,"ndcg":0.7049065110946166,"questionCount":302},"latency":{"p50":553.3741360000022,"p95":688.7785490000056,"mean":537.0485864144739},"multiHop":{"questionCount":43,"hitAt10":0.7441860465116279,"evidenceRecallAt10":0.5100775193798449,"allEvidenceRecallAt10":0.3023255813953488,"precisionAt10":0.11627906976744189,"mrr":0.46537467700258384,"ndcgAt10":0.4001522685662251},"seconds":171.082920505}

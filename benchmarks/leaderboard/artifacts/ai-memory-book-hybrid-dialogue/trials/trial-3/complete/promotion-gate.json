@@ -1,0 +1,23 @@
+{
+  "status": "one_complete_source_audited_repeat",
+  "trial": 3,
+  "trials": 1,
+  "shards": 5,
+  "submittedQuestions": 1986,
+  "scoreableQuestions": 1982,
+  "differences": {
+    "hitRate": 0.007063572149344055,
+    "evidenceRecall": 0.005213188538113034,
+    "allEvidenceRecall": 0.0015136226034309086
+  },
+  "passesNonRegression": true,
+  "allThreeStrictlyImprove": true,
+  "baselineLatency": null,
+  "candidateLatency": {
+    "p50": 845.8208100000064,
+    "p95": 1093.1100100000037,
+    "mean": 824.8055967618336
+  },
+  "scope": "Previously exposed public regression, not an unseen holdout or accepted leaderboard rank",
+  "action": "No automatic promotion or repeat. Review paired losses, category/subset scores and added compute costs."
+}

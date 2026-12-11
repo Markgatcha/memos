@@ -1,0 +1,13 @@
+[0;93m2026-12-11 04:10:58.313742996 [W:onnxruntime:Default, device_discovery.cc:131 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename ""5620e0c7-8062-4dce-aeb7-520c7ef76171"" dit not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+paired conversation=0 question=0 elapsed=10.6s
+paired conversation=0 question=50 elapsed=51.6s
+paired conversation=0 question=100 elapsed=94.2s
+paired conversation=0 question=150 elapsed=138.7s
+paired conversation=1 question=0 elapsed=185.1s
+paired conversation=1 question=50 elapsed=223.5s
+paired conversation=1 question=100 elapsed=264.0s
+paired conversation=1 question=150 elapsed=305.2s
+paired conversation=1 question=200 elapsed=346.2s
+paired conversation=1 question=250 elapsed=387.2s
+{"variant":"baseline","at10":{"hitRate":0.8741721854304636,"evidenceRecall":0.8225060443603489,"evidenceRecallMicro":0.731629392971246,"allEvidenceRecall":0.7770419426048565,"precision":0.10197098707032545,"precisionMicro":0.1023463687150838,"mrr":0.6706655804337918,"ndcg":0.6881887663592109,"questionCount":453},"latency":null,"multiHop":{"questionCount":68,"hitAt10":0.8382352941176471,"evidenceRecallAt10":0.550420168067227,"allEvidenceRecallAt10":0.3088235294117647,"precisionAt10":0.15735294117647056,"mrr":0.6234068627450982,"ndcgAt10":0.492572911436126},"seconds":394.381335896}
+{"variant":"hybrid","at10":{"hitRate":0.8741721854304636,"evidenceRecall":0.8208486632327692,"evidenceRecallMicro":0.7268370607028753,"allEvidenceRecall":0.7704194260485652,"precision":0.10044150110375338,"precisionMicro":0.10044150110375276,"mrr":0.6711876730088644,"ndcg":0.6875284091221434,"questionCount":453},"latency":{"p50":847.0631939999862,"p95":994.652684000016,"mean":829.3141525011058},"multiHop":{"questionCount":68,"hitAt10":0.8529411764705882,"evidenceRecallAt10":0.5467320261437908,"allEvidenceRecallAt10":0.2647058823529412,"precisionAt10":0.15588235294117642,"mrr":0.6276143790849674,"ndcgAt10":0.4905674985965799},"seconds":394.381335896}
