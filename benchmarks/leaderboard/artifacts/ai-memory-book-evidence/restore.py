@@ -239,6 +239,38 @@ def protected_arguments(arguments: list[str]) -> tuple[Path, ...]:
     return tuple(paths)
 
 
+def caller_write_paths(bundle: str, arguments: list[str]) -> tuple[Path, ...]:
+    """Preserve checkout protection for explicit writes after original launchers move."""
+    if bundle in ("ai-memory-book", "ai-memory-book-longmemeval-s"):
+        values = arguments[:1]
+    else:
+        values = []
+        for position, value in enumerate(arguments):
+            option, separator, inline = value.partition("=")
+            # The original argparse launchers accept unique long-option abbreviations.
+            if (
+                option.startswith("--")
+                and len(option) > 2
+                and any(full.startswith(option) for full in ("--output", "--work-dir"))
+            ):
+                candidate = (
+                    inline
+                    if separator
+                    else arguments[position + 1]
+                    if position + 1 < len(arguments)
+                    else ""
+                )
+                if candidate:
+                    values.append(candidate)
+    paths = tuple(Path(value).expanduser().resolve() for value in values)
+    for path in paths:
+        require(
+            not overlaps(path, ARTIFACTS),
+            "Caller output/work directory overlaps checked-out reference artifacts: " + str(path),
+        )
+    return paths
+
+
 def new_destination(value: Path, protected: tuple[Path, ...] = ()) -> Path:
     path = value.expanduser().absolute()
     require(
@@ -377,6 +409,7 @@ def main() -> int:
         not args.check_restored or not (args.run or args.destination),
         "Restored verification cannot launch or restore",
     )
+    writes = caller_write_paths(args.run, forwarded) if args.run is not None else ()
     index = load_index()
     if args.verify_only:
         verify_sources(index)
@@ -402,7 +435,7 @@ def main() -> int:
             )
         )
         return 0
-    protected = protected_arguments(forwarded)
+    protected = (*protected_arguments(forwarded), *writes)
     if args.destination is None:
         require(args.run is not None, "Specify --destination or --run")
         destination = default_destination(protected)

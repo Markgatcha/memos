@@ -53,11 +53,14 @@ def should_pack(path: Path) -> bool:
 
 def wrapper(bundle: str, entrypoint: str = "reproduce.sh") -> str:
     entrypoint_flag = "" if entrypoint == "reproduce.sh" else " --entrypoint " + entrypoint
+    python_fallback = "${PYTHON312:-python3}"
+    if entrypoint == "replay.sh":
+        python_fallback = "${LME_PYTHON:-" + python_fallback + "}"
     return f"""#!/usr/bin/env bash
 # Restore exact original evidence externally, then run the unchanged original launcher.
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
-AI_MEMORY_BOOK_PACK_PYTHON="${{AI_MEMORY_BOOK_RESTORE_PYTHON:-${{PYTHON312:-python3}}}}"
+AI_MEMORY_BOOK_PACK_PYTHON="${{AI_MEMORY_BOOK_RESTORE_PYTHON:-{python_fallback}}}"
 AI_MEMORY_BOOK_PACK_SCRIPT="$("$AI_MEMORY_BOOK_PACK_PYTHON" -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parent.parent / "ai-memory-book-evidence" / "restore.py")' "${{BASH_SOURCE[0]}}")"
 exec "$AI_MEMORY_BOOK_PACK_PYTHON" "$AI_MEMORY_BOOK_PACK_SCRIPT" --run {bundle}{entrypoint_flag} -- "$@"
 """

@@ -2,6 +2,7 @@
   "status": "PASS",
   "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
   "index_and_five_archives_identical": true,
+  "index_and_payloads_unchanged_from": "9f3f994ae88ed85ed1fb65e8488fd10c405ff95e",
   "files": [
     {
       "path": "ai-memory-book-evidence/evidence-index.json",
@@ -56,7 +57,7 @@
     {
       "path": "ai-memory-book-longmemeval-s/replay.sh",
       "mode": "100644",
-      "sha256": "4fadc33845a15170acf2110b6acad8dadd6c53b4975b104bd47ddbbb5c0027e6",
+      "sha256": "e6efd6484c3cbf27dce8c4e9fdd368374ff79a5a67a3b70da78c9b4eed2054d8",
       "matches_independent_build": true
     },
     {
@@ -77,5 +78,6 @@
       "sha256": "0ba0c6bcd5468fe33800898aa9b887b40ce5266062eb35f371b74669f200089a",
       "matches_independent_build": true
     }
-  ]
+  ],
+  "all_five_reproduce_wrappers_unchanged": true
 }

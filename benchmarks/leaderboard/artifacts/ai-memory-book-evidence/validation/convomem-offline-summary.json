@@ -73,13 +73,13 @@
   "command": [
     "/workspace/scratch/16a01906cc3e/r5-env/bin/python",
     "-B",
-    "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/restored/ai-memory-book-convomem/audit_archived.py",
+    "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-controls/restored/ai-memory-book-convomem/audit_archived.py",
     "--source",
     "/workspace/scratch/16a01906cc3e/r5-convomem-audit-source",
     "--cache",
     "/workspace/scratch/16a01906cc3e/r5-convomem-inputs",
     "--output",
-    "/workspace/scratch/16a01906cc3e/memos-round5-fix-convomem-rescore"
+    "/workspace/scratch/16a01906cc3e/memos-round5-entrypoint-final-convomem-rescore"
   ],
   "setup_note": "An earlier sparse source checkout omitted tests and the audit stopped before creating output. Including the original pinned tests corrected that setup. No source, protocol, score, or benchmark input was altered."
 }

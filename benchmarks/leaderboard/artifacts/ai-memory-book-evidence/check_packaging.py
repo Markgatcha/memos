@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import shlex
 import shutil
 import stat
 import subprocess
@@ -287,6 +288,179 @@ def main() -> None:
     passed(
         "prepared LongMemEval-S replay restores exact originals and preserves argv/cwd",
         receipt=prepared,
+    )
+
+    guard_parent = work / "write guard snapshots"
+    guard_parent.mkdir()
+    guard_env = dict(packaging_env, AI_MEMORY_BOOK_RESTORE_PARENT=str(guard_parent))
+
+    def rejects_checkout_write(
+        entrypoint: Path, arguments: list[str], cwd: Path, output: Path
+    ) -> dict:
+        restore.require(
+            not output.exists() and not output.is_symlink(), "Guard fixture already exists"
+        )
+        process = subprocess.run(
+            ["bash", str(entrypoint), *arguments],
+            cwd=cwd,
+            env=guard_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        restore.require(
+            process.returncode != 0
+            and "overlaps checked-out reference artifacts" in process.stderr
+            and not output.exists()
+            and not output.is_symlink()
+            and not list(guard_parent.iterdir()),
+            "A reference write was not rejected before all restoration/output",
+        )
+        return {
+            "entrypoint": str(entrypoint),
+            "arguments": arguments,
+            "caller_cwd": str(cwd),
+            "returncode": process.returncode,
+            "restored_snapshots": 0,
+            "new_output_created": False,
+        }
+
+    original_lme = replay.parent
+    forbidden_relative = original_lme / "packaging-guard-output-must-not-exist"
+    detail = rejects_checkout_write(
+        replay, [forbidden_relative.name], original_lme, forbidden_relative
+    )
+    passed(
+        "prepared replay rejects output under original checkout before any restore/write", **detail
+    )
+    lme_alias = work / "original LME alias"
+    lme_alias.symlink_to(original_lme, target_is_directory=True)
+    detail = rejects_checkout_write(
+        replay, [str(lme_alias / forbidden_relative.name)], caller, forbidden_relative
+    )
+    passed("prepared replay rejects original checkout symlink output with zero snapshots", **detail)
+    positional = []
+    for bundle in ("ai-memory-book", "ai-memory-book-longmemeval-s"):
+        entrypoint = restore.ARTIFACTS / bundle / "reproduce.sh"
+        output = entrypoint.parent / "packaging-guard-output-must-not-exist"
+        positional.append(rejects_checkout_write(entrypoint, [str(output)], caller, output))
+    passed(
+        "other positional reproduction outputs retain original checkout isolation", cases=positional
+    )
+    named = []
+    for bundle in (
+        "ai-memory-book-neural-dialogue",
+        "ai-memory-book-hybrid-dialogue",
+        "ai-memory-book-convomem",
+    ):
+        entrypoint = restore.ARTIFACTS / bundle / "reproduce.sh"
+        output = entrypoint.parent / "packaging-guard-output-must-not-exist"
+        for option, abbreviated in (("--output", "--out"), ("--work-dir", "--work-d")):
+            for arguments in (
+                [option, str(output)],
+                [option + "=" + str(output)],
+                [abbreviated, str(output)],
+            ):
+                named.append(rejects_checkout_write(entrypoint, arguments, caller, output))
+    passed(
+        "all named write arguments reject checkout writes, including equals/abbreviations",
+        cases=named,
+    )
+    read_arguments = [
+        "--source",
+        str(restore.ARTIFACTS / "ai-memory-book-neural-dialogue"),
+        "--input-cache",
+        str(restore.ARTIFACTS / "ai-memory-book"),
+        "--model-root",
+        str(restore.ARTIFACTS / "ai-memory-book-neural-dialogue/models"),
+        "--work-dir",
+        str(work / "external requested work"),
+        "--output",
+        str(work / "external requested output"),
+    ]
+    process = subprocess.run(
+        ["bash", str(wrapper), *read_arguments],
+        cwd=caller,
+        env=packaging_env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    read_receipt = json.loads(process.stdout)
+    restore.require(
+        read_receipt["launch_command"][2:] == read_arguments,
+        "Read-only source/cache/model paths were treated as writes",
+    )
+    passed(
+        "read-only checkout inputs remain allowed with fresh external work/output",
+        receipt=read_receipt,
+    )
+
+    # Prepared replay must work when LME_PYTHON is the only usable Python command.
+    selectors = work / "python selectors"
+    selectors.mkdir()
+    empty_path = selectors / "no system python"
+    empty_path.mkdir()
+    bash = shutil.which("bash")
+    restore.require(bash is not None, "Bash is required by the original launcher")
+
+    def interpreter_selector(name: str) -> tuple[Path, Path]:
+        executable = selectors / (name + " python")
+        log = selectors / (name + " calls.log")
+        executable.write_text(
+            "#!/bin/sh\n"
+            + "printf '%s\\n' \"$1\" >> "
+            + shlex.quote(str(log))
+            + "\n"
+            + "exec "
+            + shlex.quote(sys.executable)
+            + ' "$@"\n'
+        )
+        executable.chmod(0o755)
+        return executable, log
+
+    lme_python, lme_log = interpreter_selector("prepared")
+    only_lme_env = dict(packaging_env, LME_PYTHON=str(lme_python), PATH=str(empty_path))
+    only_lme_env.pop("AI_MEMORY_BOOK_RESTORE_PYTHON")
+    only_lme_env.pop("PYTHON312", None)
+    process = subprocess.run(
+        [bash, str(replay), *replay_args],
+        cwd=caller,
+        env=only_lme_env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    lme_calls = lme_log.read_text().splitlines()
+    restore.require(
+        any(value.endswith("/ai-memory-book-evidence/restore.py") for value in lme_calls),
+        "Prepared LME_PYTHON was not used for restoration",
+    )
+    passed(
+        "prepared replay selects LME_PYTHON with no usable default python3",
+        interpreter_calls=lme_calls,
+        receipt=json.loads(process.stdout),
+    )
+    override_python, override_log = interpreter_selector("explicit override")
+    override_env = dict(only_lme_env, AI_MEMORY_BOOK_RESTORE_PYTHON=str(override_python))
+    process = subprocess.run(
+        [bash, str(replay), *replay_args],
+        cwd=caller,
+        env=override_env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    override_calls = override_log.read_text().splitlines()
+    restore.require(
+        any(value.endswith("/ai-memory-book-evidence/restore.py") for value in override_calls)
+        and lme_log.read_text().splitlines() == lme_calls,
+        "Explicit restoration interpreter did not take precedence",
+    )
+    passed(
+        "explicit restoration interpreter overrides prepared LME_PYTHON",
+        interpreter_calls=override_calls,
+        receipt=json.loads(process.stdout),
     )
 
     if args.lme_python is not None:

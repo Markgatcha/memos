@@ -109,9 +109,20 @@ LME_PYTHON=/absolute/path/to/pinned-native-python bash \
 unique restored snapshot. An explicit parent is never silently replaced; an
 invalid or unwritable override fails before snapshot creation. Restoration rejects overlap with the source clone
 and caller-supplied source, input cache, model, runtime, work and output paths.
-The new wrapper uses `AI_MEMORY_BOOK_RESTORE_PYTHON`, falling back to
-`PYTHON312` and then `python3`. The original launchers retain their original
-environment-variable behavior.
+The new wrappers use `AI_MEMORY_BOOK_RESTORE_PYTHON`, falling back to
+`PYTHON312` and then `python3`. Prepared LongMemEval-S replay inserts
+`LME_PYTHON` between the explicit restoration override and `PYTHON312`, so an
+existing prepared runtime can also perform restoration without a system
+`python3` command. The original launchers retain their environment-variable
+behavior.
+
+Before any snapshot is created, explicit positional output arguments and
+`--output` / `--work-dir` values are separately resolved against the caller cwd
+and rejected if they overlap the original checkout's artifacts tree, including
+symlink aliases. The original launcher continues to protect its restored copy.
+Read-only `--source`, `--input-cache` and `--model-root` arguments are not treated
+as writes. Leave work/output unspecified to use the original defaults in the
+restored copy, or provide external directories.
 
 For a zero-query packaging check of a wrapper, set
 `AI_MEMORY_BOOK_RESTORE_ONLY=1`. It restores and verifies the real evidence,

@@ -165,15 +165,15 @@
   "new_helpers": [
     {
       "path": "restore.py",
-      "sha256": "2034e0db159a979fcd7d3a407d457951c3d96285ff81bf3f51bf08d8a7767a0d"
+      "sha256": "642faf96b628bb0edd4ba574016a45ad41af30b0527a6c846871c462deb5bfcf"
     },
     {
       "path": "pack.py",
-      "sha256": "ca39c4f6d68507d519cf45ea8bababa09d93c09b4fbfa62d512a4dbec998a502"
+      "sha256": "4e0d77171e165391051a57724f1f835ec5f0e4b47cbe3ccc03e7bfc8f6ad753f"
     },
     {
       "path": "check_packaging.py",
-      "sha256": "9e8bddb679bf7f24699098af7556615389f97f1acf57992afafd76adf2588f54"
+      "sha256": "d0a31a0f6bd85b323903d8f44c85e49e1e0d527485ed04938e7ab025146f788a"
     }
   ],
   "public_launcher_modes": [
@@ -192,7 +192,7 @@
     {
       "path": "ai-memory-book-longmemeval-s/replay.sh",
       "mode": "100644",
-      "sha256": "4fadc33845a15170acf2110b6acad8dadd6c53b4975b104bd47ddbbb5c0027e6",
+      "sha256": "e6efd6484c3cbf27dce8c4e9fdd368374ff79a5a67a3b70da78c9b4eed2054d8",
       "matches_independent_build": true
     },
     {

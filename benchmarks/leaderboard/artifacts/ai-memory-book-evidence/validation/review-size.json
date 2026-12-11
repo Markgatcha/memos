@@ -11,11 +11,11 @@
   },
   "after": {
     "changed_files": 195,
-    "added_text_lines": 24668,
+    "added_text_lines": 25246,
     "deleted_text_lines": 0,
     "binary_files": 38
   },
-  "text_line_reduction_percent": 79.9,
+  "text_line_reduction_percent": 79.43,
   "artifacts": {
     "original_files": 399,
     "original_bytes": 21613631,
@@ -31,5 +31,13 @@
     "added_text_lines": 24217,
     "deleted_text_lines": 0,
     "note": "Devin completed its review and identified three entrypoint defects; this follow-up changes only packaging and its verification."
+  },
+  "previous_entrypoint_fixes": {
+    "commit": "9f3f994ae88ed85ed1fb65e8488fd10c405ff95e",
+    "changed_files": 195,
+    "added_text_lines": 24668,
+    "deleted_text_lines": 0,
+    "prior_three_findings_resolved": true,
+    "followup": "Prepared Python selection and original-checkout write isolation; original index, payloads, sources and scores unchanged."
   }
 }

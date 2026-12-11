@@ -18,6 +18,8 @@ retaining every original source, protocol, result and score manifest:
   now passes through restoration before invoking the exact original replay.sh.
   The original script is retained as replay.original.sh. Its frozen harness,
   native source and reference checks therefore use the complete original layout.
+  Its restoration interpreter follows AI_MEMORY_BOOK_RESTORE_PYTHON, then
+  LME_PYTHON, PYTHON312 and python3, preserving the prepared-runtime convention.
 - [Read-only checkout parents](https://github.com/Markgatcha/memos/pull/129#discussion_r4885085111)
   now use a safe writable temporary parent when the default checkout parent
   cannot accept a snapshot. Explicit overrides stay authoritative; all candidate
@@ -32,7 +34,24 @@ retrieval on a deliberately absent input. A checkout beneath a read-only parent
 restores into a writable external temporary directory while preserving the
 requested output argument. A fallback inside the source checkout is rejected,
 an explicit unwritable parent fails without substitution, and direct execution
-of the neural wrapper reaches restoration. These checks run no benchmark queries.
+of the neural wrapper reaches restoration. Two additional real invocation
+contracts remove the system python3 command from PATH: LME_PYTHON alone runs
+restoration, while an explicit restoration interpreter takes precedence when
+both are supplied. The other five reproduce wrappers remain byte-identical.
+These checks run no benchmark queries.
+
+Devin marked the three findings above resolved at the 9f3f994 head, then identified
+[one remaining original-checkout output boundary](https://github.com/Markgatcha/memos/pull/129#discussion_r4885297863).
+Relocating launchers had moved their original directory checks to the restored
+copy. The common entrypoint now resolves explicitly supplied output/work paths
+against the caller cwd before restoration and rejects overlap with the original
+artifacts tree, including symlink aliases. This covers positional outputs and
+known --output/--work-dir forms (including original argparse abbreviations).
+Reading source/cache/model arguments remains allowed; the original launchers
+still enforce their restored-copy checks. Default workspaces remain in the
+restored copy. Contracts confirm zero snapshots and zero new outputs for the
+forbidden original-directory cases, and successful forwarding for external
+write paths with read-only checkout inputs.
 
 ## Measured review size
 
@@ -41,15 +60,15 @@ The scope is the complete proposed PR against upstream aa01c7e9efddf81a2b0ab7574
 | Measurement | Original 6be63f3 | Proposed compact tree |
 | --- | ---: | ---: |
 | Changed files | 402 | 195 |
-| Added text lines | 122748 | 24668 |
+| Added text lines | 122748 | 25246 |
 | Deleted text lines | 0 | 0 |
 | Binary files | 32 | 38 |
 
-Added review text decreased by 79.90%. The 18,551,980 bytes of repetitive payloads occupy 2,987,939 compressed bytes. Every payload is lossless; no semantic summarization replaces any original record. See the exact [size receipt](validation/review-size.json) and the per-file [SHA inventory](evidence-index.json).
+Added review text decreased by 79.43%. The 18,551,980 bytes of repetitive payloads occupy 2,987,939 compressed bytes. Every payload is lossless; no semantic summarization replaces any original record. See the exact [size receipt](validation/review-size.json) and the per-file [SHA inventory](evidence-index.json).
 
 ## Validation performed
 
-- The final readable restorer passed all 26 packaging controls under Python -O -B. All 399 restored files were independently compared byte-for-byte with their original committed Git blobs, then checked for exact modes and population. Existing targets, source aliases, traversal, links, duplicate/missing/corrupt members and corrupt real payloads were rejected. Direct and symlinked wrapper calls preserved arguments containing spaces, the caller working directory, and all five sibling bundles. An actual original ConvoMem bootstrap --help call loaded the original pinned sibling helpers without a benchmark query. [Complete control receipt](validation/packaging-verification.json).
+- The final readable restorer passed all 33 packaging controls under Python -O -B. All 399 restored files were independently compared byte-for-byte with their original committed Git blobs, then checked for exact modes and population. Existing targets, source aliases, traversal, links, duplicate/missing/corrupt members and corrupt real payloads were rejected. Direct and symlinked wrapper calls preserved arguments containing spaces, the caller working directory, and all five sibling bundles. An actual original ConvoMem bootstrap --help call loaded the original pinned sibling helpers without a benchmark query. [Complete control receipt](validation/packaging-verification.json).
 - A second independent packaging build produced exactly the same SHA inventory and all five compressed payloads. USTAR members and gzip metadata are deterministic. [Rebuild receipt](validation/deterministic-rebuild.json).
 - The unchanged original offline ConvoMem audit was run from the final restored layout against AI-Memory-Book source 7f0c51499cdb6cac509150d5272edbd6a1effa75 and the original frozen input cache. All three native and three hybrid scored files matched both compressed bytes and uncompressed score contents. The original reference freezes stayed unchanged. This was rescoring archived retrievals, with zero fresh inference. [Concise score receipt](validation/convomem-offline-summary.json) and [complete compressed audit receipt](validation/convomem-archived-verification.json.gz).
 - All three active leaderboard manifest files remained byte-identical to 6be63f3. All six public launchers passed bash -n. The three new Python helpers passed the repository's Ruff checks and formatting. Git diff --check passed. The source/protocol retention scope and exact SHA values are recorded in the [static receipt](validation/static-and-readable-scope.json).
