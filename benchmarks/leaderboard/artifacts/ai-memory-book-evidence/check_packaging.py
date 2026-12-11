@@ -11,6 +11,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -27,6 +28,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--original-checkout", required=True, type=Path)
     parser.add_argument("--work-dir", required=True, type=Path)
+    parser.add_argument(
+        "--lme-python",
+        type=Path,
+        help="Optional installed pinned native runtime for zero-query prepared replay verification",
+    )
     args = parser.parse_args()
     work = restore.new_destination(args.work_dir, (args.original_checkout.resolve(),))
     work.mkdir()
@@ -236,6 +242,162 @@ def main() -> None:
         returncode=process.returncode,
         no_benchmark_queries=True,
     )
+    # Public entrypoints must retain the committed original executable modes.
+    for entry in index["files"]:
+        if Path(entry["path"]).name in ("reproduce.sh", "replay.sh"):
+            actual_mode = stat.S_IMODE((restore.ARTIFACTS / entry["path"]).stat().st_mode)
+            restore.require(
+                actual_mode == int(entry["mode"], 8) & 0o777,
+                "Public launcher mode changed: " + entry["path"],
+            )
+    packaging_env = dict(env, AI_MEMORY_BOOK_RESTORE_ONLY="1")
+    neural = restore.ARTIFACTS / "ai-memory-book-neural-dialogue" / "reproduce.sh"
+    process = subprocess.run(
+        [str(neural), "--help"],
+        cwd=caller,
+        env=packaging_env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    restore.require(
+        json.loads(process.stdout)["launch_skipped_for_packaging_check"],
+        "Direct executable wrapper did not reach restoration",
+    )
+    passed("all public launcher modes preserved, including direct neural execution")
+
+    replay = restore.ARTIFACTS / "ai-memory-book-longmemeval-s" / "replay.sh"
+    replay_args = ["relative prepared output with spaces"]
+    process = subprocess.run(
+        ["bash", str(replay), *replay_args],
+        cwd=caller,
+        env=packaging_env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    prepared = json.loads(process.stdout)
+    restore.require(
+        prepared["launch_command"][2:] == replay_args
+        and prepared["launch_cwd"] == str(caller)
+        and Path(prepared["launch_command"][1]).name == "replay.sh",
+        "Prepared replay did not forward its original entrypoint/argv/cwd",
+    )
+    restore.verify_restored(index, Path(prepared["destination"]))
+    passed(
+        "prepared LongMemEval-S replay restores exact originals and preserves argv/cwd",
+        receipt=prepared,
+    )
+
+    if args.lme_python is not None:
+        prepared_output = work / "prepared verified output"
+        missing_data = work / "deliberately-absent-input.json.gz"
+        native_env = dict(
+            env,
+            LME_PYTHON=str(args.lme_python.expanduser().absolute()),
+            LME_DATA_FILE=str(missing_data),
+        )
+        process = subprocess.run(
+            ["bash", str(replay), str(prepared_output)],
+            cwd=caller,
+            env=native_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        runtime_file = prepared_output / "runtime-verification.json"
+        restore.require(
+            runtime_file.is_file(),
+            "Prepared replay did not verify its runtime: " + process.stderr[-2000:],
+        )
+        runtime = json.loads(runtime_file.read_text())
+        restore.require(
+            runtime["verifiedPortableCoreSourceFiles"] == 32 and bool(runtime["nativeModule"]),
+            "Prepared native source gate failed",
+        )
+        restore.require(
+            process.returncode != 0
+            and str(missing_data) in process.stderr
+            and "FileNotFoundError" in process.stderr
+            and not list(prepared_output.glob("full-*.jsonl.gz")),
+            "Prepared source verification did not stop before input/inference",
+        )
+        passed(
+            "actual prepared replay verifies all frozen harness and 32 native core sources",
+            runtime=runtime,
+            deliberately_missing_input=str(missing_data),
+            expected_stop_before_queries=True,
+            returncode=process.returncode,
+        )
+
+    # A checkout may be writable although its parent rejects new sibling directories.
+    readonly_parent = work / "readonly checkout parent"
+    readonly_artifacts = readonly_parent / "clone" / "benchmarks" / "leaderboard" / "artifacts"
+    shutil.copytree(restore.ARTIFACTS, readonly_artifacts)
+    readonly_wrapper = readonly_artifacts / "ai-memory-book-convomem" / "reproduce.sh"
+    fallback_parent = work / "writable temp root"
+    fallback_parent.mkdir()
+    fallback_env = dict(packaging_env, TMPDIR=str(fallback_parent))
+    fallback_env.pop("AI_MEMORY_BOOK_RESTORE_PARENT")
+    requested_output = work / "requested writable work"
+    readonly_parent.chmod(0o555)
+    try:
+        restore.require(
+            not os.access(readonly_parent, os.W_OK),
+            "The test process can bypass the read-only parent",
+        )
+        process = subprocess.run(
+            ["bash", str(readonly_wrapper), "--work-dir", str(requested_output)],
+            cwd=caller,
+            env=fallback_env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        fallback = json.loads(process.stdout)
+        restore.require(
+            Path(fallback["destination"]).parent == fallback_parent
+            and fallback["launch_command"][2:] == ["--work-dir", str(requested_output)]
+            and not requested_output.exists(),
+            "Default fallback changed requested output",
+        )
+        restore.verify_restored(index, Path(fallback["destination"]))
+        passed(
+            "read-only checkout parent falls back outside source and requested output",
+            receipt=fallback,
+        )
+        explicit_env = dict(fallback_env, AI_MEMORY_BOOK_RESTORE_PARENT=str(readonly_parent))
+        process = subprocess.run(
+            ["bash", str(readonly_wrapper), "--help"],
+            cwd=caller,
+            env=explicit_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        restore.require(
+            process.returncode != 0 and "must be writable" in process.stderr,
+            "Explicit parent was silently replaced",
+        )
+        passed("unwritable explicit parent fails without silently choosing another destination")
+        aliased_env = dict(fallback_env, TMPDIR=str(readonly_parent / "clone"))
+        process = subprocess.run(
+            ["bash", str(readonly_wrapper), "--help"],
+            cwd=caller,
+            env=aliased_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        restore.require(
+            process.returncode != 0
+            and "overlaps the source checkout" in process.stderr
+            and not list((readonly_parent / "clone").glob("ai-memory-book-restored-*")),
+            "Fallback bypassed source isolation",
+        )
+        passed("temporary fallback inside source checkout is rejected before snapshot creation")
+    finally:
+        readonly_parent.chmod(0o755)
     restore.verify_sources(index)
     passed("original compact artifacts remain unchanged after all controls")
     report = {

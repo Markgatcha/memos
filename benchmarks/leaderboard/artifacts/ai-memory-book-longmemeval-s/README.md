@@ -30,3 +30,18 @@ restored original layout. The original guide's older sparse-checkout examples
 describe that original layout, not this compact storage layout. See the
 [shared restoration guide](../ai-memory-book-evidence/README.md) for complete
 commands, immutable provenance and actual packaging verification.
+
+
+### Prepared LongMemEval-S replay
+
+The current `replay.sh` also restores the exact original evidence first.
+It preserves `LME_PYTHON`, `LME_DATA_FILE`, the output argument and caller cwd:
+
+```sh
+LME_PYTHON=/absolute/path/to/pinned-native-python \
+  bash benchmarks/leaderboard/artifacts/ai-memory-book-longmemeval-s/replay.sh \
+  /absolute/path/to/new-replay-output
+```
+
+`replay.original.sh` exposes the unchanged archived launcher for inspection.
+The original harness and reference checks are performed in the restored layout.

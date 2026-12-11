@@ -2,7 +2,7 @@
   "status": "PASS",
   "fresh_inference": false,
   "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
-  "index_sha256": "097aa8c28f9bec9fc5109852d67e3efee5de604743a1902061e39c42b928b87d",
+  "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
   "checks": [
     {
       "name": "all 399 original files equal their committed Git blobs",
@@ -105,15 +105,15 @@
       "receipt": {
         "status": "PASS",
         "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
-        "index_sha256": "097aa8c28f9bec9fc5109852d67e3efee5de604743a1902061e39c42b928b87d",
-        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/wrapper snapshots/ai-memory-book-restored-cf91bd710c7b4f2094a0ca8aa5c5ca1f",
+        "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
+        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/wrapper snapshots/ai-memory-book-restored-62e3be83b2e040178c1fea35e15ca22b",
         "restored_files": 399,
         "restored_bytes": 21613631,
         "all_original_hashes_and_modes_match": true,
         "fresh_inference": false,
         "launch_command": [
           "bash",
-          "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/wrapper snapshots/ai-memory-book-restored-cf91bd710c7b4f2094a0ca8aa5c5ca1f/ai-memory-book-convomem/reproduce.sh",
+          "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/wrapper snapshots/ai-memory-book-restored-62e3be83b2e040178c1fea35e15ca22b/ai-memory-book-convomem/reproduce.sh",
           "--route",
           "hybrid",
           "--prepared",
@@ -122,7 +122,7 @@
           "--output",
           "relative results with spaces"
         ],
-        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/caller with spaces",
+        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/caller with spaces",
         "launch_skipped_for_packaging_check": true
       }
     },
@@ -132,15 +132,15 @@
       "receipt": {
         "status": "PASS",
         "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
-        "index_sha256": "097aa8c28f9bec9fc5109852d67e3efee5de604743a1902061e39c42b928b87d",
-        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/wrapper snapshots/ai-memory-book-restored-00ffa7f0699b4e9da85294a986c7d329",
+        "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
+        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/wrapper snapshots/ai-memory-book-restored-04016c4899034b7bb3e633482e938476",
         "restored_files": 399,
         "restored_bytes": 21613631,
         "all_original_hashes_and_modes_match": true,
         "fresh_inference": false,
         "launch_command": [
           "bash",
-          "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/wrapper snapshots/ai-memory-book-restored-00ffa7f0699b4e9da85294a986c7d329/ai-memory-book-convomem/reproduce.sh",
+          "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/wrapper snapshots/ai-memory-book-restored-04016c4899034b7bb3e633482e938476/ai-memory-book-convomem/reproduce.sh",
           "--route",
           "hybrid",
           "--prepared",
@@ -149,7 +149,7 @@
           "--output",
           "relative results with spaces"
         ],
-        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/caller with spaces",
+        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/caller with spaces",
         "launch_skipped_for_packaging_check": true
       }
     },
@@ -160,11 +160,83 @@
       "no_benchmark_queries": true
     },
     {
+      "name": "all public launcher modes preserved, including direct neural execution",
+      "passed": true
+    },
+    {
+      "name": "prepared LongMemEval-S replay restores exact originals and preserves argv/cwd",
+      "passed": true,
+      "receipt": {
+        "status": "PASS",
+        "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
+        "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
+        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/wrapper snapshots/ai-memory-book-restored-6fd8d64402ea43b68f6603b11308bcb9",
+        "restored_files": 399,
+        "restored_bytes": 21613631,
+        "all_original_hashes_and_modes_match": true,
+        "fresh_inference": false,
+        "launch_command": [
+          "bash",
+          "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/wrapper snapshots/ai-memory-book-restored-6fd8d64402ea43b68f6603b11308bcb9/ai-memory-book-longmemeval-s/replay.sh",
+          "relative prepared output with spaces"
+        ],
+        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/caller with spaces",
+        "launch_skipped_for_packaging_check": true
+      }
+    },
+    {
+      "name": "actual prepared replay verifies all frozen harness and 32 native core sources",
+      "passed": true,
+      "runtime": {
+        "verifiedPortableCoreSourceFiles": 32,
+        "nativeModule": "/workspace/scratch/16a01906cc3e/AI-Memory-Book/src/memory_book/_native.cpython-312-x86_64-linux-gnu.so",
+        "pythonVersion": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+        "sqliteVersion": "3.53.1",
+        "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+        "frozenCandidate": "personal",
+        "originalFreezeSha256": "3425e7d3206af46a7bf3e536356a66e9e584b5ecab082ec74a532c268ae36628",
+        "packagingProvenanceSha256": "e796c3a9039c930b258b406ea30d199ee71041dd20945dab7e7fa6dc2ac4f643"
+      },
+      "deliberately_missing_input": "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/deliberately-absent-input.json.gz",
+      "expected_stop_before_queries": true,
+      "returncode": 1
+    },
+    {
+      "name": "read-only checkout parent falls back outside source and requested output",
+      "passed": true,
+      "receipt": {
+        "status": "PASS",
+        "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
+        "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
+        "destination": "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/writable temp root/ai-memory-book-restored-6c775c78e0e8424fa3c45fd5aabfa448",
+        "restored_files": 399,
+        "restored_bytes": 21613631,
+        "all_original_hashes_and_modes_match": true,
+        "fresh_inference": false,
+        "launch_command": [
+          "bash",
+          "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/writable temp root/ai-memory-book-restored-6c775c78e0e8424fa3c45fd5aabfa448/ai-memory-book-convomem/reproduce.sh",
+          "--work-dir",
+          "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/requested writable work"
+        ],
+        "launch_cwd": "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/caller with spaces",
+        "launch_skipped_for_packaging_check": true
+      }
+    },
+    {
+      "name": "unwritable explicit parent fails without silently choosing another destination",
+      "passed": true
+    },
+    {
+      "name": "temporary fallback inside source checkout is rejected before snapshot creation",
+      "passed": true
+    },
+    {
       "name": "original compact artifacts remain unchanged after all controls",
       "passed": true
     }
   ],
-  "passed": 20,
+  "passed": 26,
   "original_files": 399,
   "original_bytes": 21613631
 }

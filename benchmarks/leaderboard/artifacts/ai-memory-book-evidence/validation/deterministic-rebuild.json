@@ -5,8 +5,8 @@
   "files": [
     {
       "path": "ai-memory-book-evidence/evidence-index.json",
-      "sha256": "097aa8c28f9bec9fc5109852d67e3efee5de604743a1902061e39c42b928b87d",
-      "bytes": 135509,
+      "sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
+      "bytes": 135518,
       "identical": true
     },
     {
@@ -38,6 +38,44 @@
       "sha256": "36d48b9830285c1c9ba150121b13e17453c7938535f3e108fee8a595024fd306",
       "bytes": 1844489,
       "identical": true
+    }
+  ],
+  "public_wrappers": [
+    {
+      "path": "ai-memory-book-convomem/reproduce.sh",
+      "mode": "100644",
+      "sha256": "9a9b51d30cf3ee1225a32aa8d4ef3ab5ba13c239f5cb8ac073f80887eb508558",
+      "matches_independent_build": true
+    },
+    {
+      "path": "ai-memory-book-hybrid-dialogue/reproduce.sh",
+      "mode": "100644",
+      "sha256": "e8c64bd8dc21edf84d0478a23785409b457c29edcf942fc7e6f79ed6d1482653",
+      "matches_independent_build": true
+    },
+    {
+      "path": "ai-memory-book-longmemeval-s/replay.sh",
+      "mode": "100644",
+      "sha256": "4fadc33845a15170acf2110b6acad8dadd6c53b4975b104bd47ddbbb5c0027e6",
+      "matches_independent_build": true
+    },
+    {
+      "path": "ai-memory-book-longmemeval-s/reproduce.sh",
+      "mode": "100644",
+      "sha256": "ef28b3eca238b6456c25f6a3995fef10011b77c02db2ad3e6586b7d3dc29dfcb",
+      "matches_independent_build": true
+    },
+    {
+      "path": "ai-memory-book-neural-dialogue/reproduce.sh",
+      "mode": "100755",
+      "sha256": "c394e3ff2700d9a5aa58ad9b29db778f92e03b01156270c68f11b1d326577c64",
+      "matches_independent_build": true
+    },
+    {
+      "path": "ai-memory-book/reproduce.sh",
+      "mode": "100644",
+      "sha256": "0ba0c6bcd5468fe33800898aa9b887b40ce5266062eb35f371b74669f200089a",
+      "matches_independent_build": true
     }
   ]
 }

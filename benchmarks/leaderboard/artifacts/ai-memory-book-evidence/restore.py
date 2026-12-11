@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import uuid
 from pathlib import Path, PurePosixPath
 
@@ -20,7 +21,7 @@ PACKAGE = Path(__file__).resolve().parent
 ARTIFACTS = PACKAGE.parent
 REPOSITORY = ARTIFACTS.parents[2]
 SOURCE_COMMIT = "6be63f38383aa838123ed2aa58f30be96070b1bc"
-INDEX_SHA256 = "097aa8c28f9bec9fc5109852d67e3efee5de604743a1902061e39c42b928b87d"
+INDEX_SHA256 = "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c"
 BUNDLES = (
     "ai-memory-book",
     "ai-memory-book-neural-dialogue",
@@ -249,12 +250,32 @@ def new_destination(value: Path, protected: tuple[Path, ...] = ()) -> Path:
         path.parent.resolve() == path.parent, "Destination parent cannot contain symlink aliases"
     )
     path = path.resolve()
+    require(os.access(path.parent, os.W_OK | os.X_OK), "Destination parent must be writable")
     require(not overlaps(path, REPOSITORY), "Destination overlaps the source checkout")
     require(
         not any(overlaps(path, item) for item in protected),
         "Destination overlaps a caller-supplied input or output",
     )
     return path
+
+
+def default_destination(protected: tuple[Path, ...]) -> Path:
+    """Honor an explicit parent; otherwise try the clone parent and system temp root."""
+    name = "ai-memory-book-restored-" + uuid.uuid4().hex
+    override = os.environ.get("AI_MEMORY_BOOK_RESTORE_PARENT")
+    if override is not None:
+        require(bool(override), "The explicit restoration parent cannot be empty")
+        return new_destination(Path(override) / name, protected)
+    try:
+        return new_destination(REPOSITORY.parent / name, protected)
+    except (ValueError, OSError) as error:
+        reasons = [str(REPOSITORY.parent) + ": " + str(error)]
+    try:
+        parent = Path(tempfile.gettempdir()).resolve()
+        return new_destination(parent / name, protected)
+    except (ValueError, OSError) as error:
+        reasons.append("temporary directory: " + str(error))
+    raise ValueError("No safe writable restoration parent: " + "; ".join(reasons))
 
 
 def verify_restored(index: dict, root: Path) -> None:
@@ -334,10 +355,20 @@ def main() -> int:
         choices=BUNDLES,
         help="After restoration, launch this bundle's exact original reproduce.sh",
     )
+    parser.add_argument(
+        "--entrypoint",
+        choices=("reproduce.sh", "replay.sh"),
+        default="reproduce.sh",
+        help="Original launcher; prepared replay is supported for LongMemEval-S",
+    )
     parser.add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     forwarded = args.arguments[1:] if args.arguments[:1] == ["--"] else args.arguments
     require(not forwarded or args.run is not None, "Forwarded arguments require --run")
+    require(
+        args.entrypoint == "reproduce.sh" or args.run == "ai-memory-book-longmemeval-s",
+        "Prepared replay requires the LongMemEval-S bundle",
+    )
     require(
         not args.verify_only or not (args.run or args.destination or args.check_restored),
         "Verification-only cannot launch or restore",
@@ -374,15 +405,14 @@ def main() -> int:
     protected = protected_arguments(forwarded)
     if args.destination is None:
         require(args.run is not None, "Specify --destination or --run")
-        parent = Path(os.environ.get("AI_MEMORY_BOOK_RESTORE_PARENT", str(REPOSITORY.parent)))
-        destination = parent / ("ai-memory-book-restored-" + uuid.uuid4().hex)
+        destination = default_destination(protected)
     else:
         destination = args.destination
     receipt = restore(index, destination, protected)
     if args.run is None:
         print(json.dumps(receipt, indent=2))
         return 0
-    command = ["bash", str(Path(receipt["destination"]) / args.run / "reproduce.sh"), *forwarded]
+    command = ["bash", str(Path(receipt["destination"]) / args.run / args.entrypoint), *forwarded]
     receipt["launch_command"] = command
     receipt["launch_cwd"] = str(Path.cwd())
     if os.environ.get("AI_MEMORY_BOOK_RESTORE_ONLY") == "1":

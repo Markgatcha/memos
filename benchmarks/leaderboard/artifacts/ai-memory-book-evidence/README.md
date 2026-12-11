@@ -75,9 +75,11 @@ describe this restored original layout.
 ## Existing reproduction commands keep working
 
 The paths in the current manifests still invoke `reproduce.sh`. Each small
-wrapper restores all original evidence into a uniquely named directory beside
-the clone and then calls its exact original launcher with the same arguments
-and original working directory. It does not reinterpret the experiment's
+wrapper restores all original evidence into a uniquely named external directory
+and then calls its exact original launcher with the same arguments and original
+working directory. The default first tries the checkout's parent and falls back
+to the system temporary directory when that parent cannot safely accept a
+snapshot. Every candidate receives the same source/input/output isolation checks. It does not reinterpret the experiment's
 arguments or count unpacking as inference.
 
 ```sh
@@ -91,8 +93,21 @@ CC=gcc bash benchmarks/leaderboard/artifacts/ai-memory-book-longmemeval-s/reprod
   /absolute/path/to/new-longmemeval-replay
 ```
 
+The prepared LongMemEval-S `replay.sh` entrypoint performs the same restoration,
+then invokes the byte-identical original `replay.sh`, preserving `LME_PYTHON`,
+`LME_DATA_FILE`, the output argument and caller cwd. `replay.original.sh` keeps
+that original launcher readable. All public wrappers inherit their original Git
+file modes, including the directly executable neural launcher.
+
+```sh
+LME_PYTHON=/absolute/path/to/pinned-native-python bash \
+  benchmarks/leaderboard/artifacts/ai-memory-book-longmemeval-s/replay.sh \
+  /absolute/path/to/new-prepared-replay-output
+```
+
 `AI_MEMORY_BOOK_RESTORE_PARENT` can select an existing writable parent for the
-unique restored snapshot. Restoration rejects overlap with the source clone
+unique restored snapshot. An explicit parent is never silently replaced; an
+invalid or unwritable override fails before snapshot creation. Restoration rejects overlap with the source clone
 and caller-supplied source, input cache, model, runtime, work and output paths.
 The new wrapper uses `AI_MEMORY_BOOK_RESTORE_PYTHON`, falling back to
 `PYTHON312` and then `python3`. The original launchers retain their original

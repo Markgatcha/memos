@@ -4,7 +4,7 @@
   "reference_freeze_unchanged": true,
   "source_commit": "7f0c51499cdb6cac509150d5272edbd6a1effa75",
   "evidence_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
-  "index_sha256": "097aa8c28f9bec9fc5109852d67e3efee5de604743a1902061e39c42b928b87d",
+  "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c",
   "raw_receipt_sha256": "a575eade365a7e0e37751aed933bdb04e16953b84c3bcf062970854ee5b7bf5f",
   "raw_receipt_bytes": 59131,
   "compressed_receipt_sha256": "6b10815f3c9c17cf4b913dbaaca85b2b0193a57dc56e72e2782f590b499080f6",
@@ -73,13 +73,13 @@
   "command": [
     "/workspace/scratch/16a01906cc3e/r5-env/bin/python",
     "-B",
-    "/workspace/scratch/16a01906cc3e/memos-round5-final-controls/restored/ai-memory-book-convomem/audit_archived.py",
+    "/workspace/scratch/16a01906cc3e/memos-round5-fix-controls/restored/ai-memory-book-convomem/audit_archived.py",
     "--source",
     "/workspace/scratch/16a01906cc3e/r5-convomem-audit-source",
     "--cache",
     "/workspace/scratch/16a01906cc3e/r5-convomem-inputs",
     "--output",
-    "/workspace/scratch/16a01906cc3e/memos-round5-final-convomem-rescore"
+    "/workspace/scratch/16a01906cc3e/memos-round5-fix-convomem-rescore"
   ],
   "setup_note": "An earlier sparse source checkout omitted tests and the audit stopped before creating output. Including the original pinned tests corrected that setup. No source, protocol, score, or benchmark input was altered."
 }

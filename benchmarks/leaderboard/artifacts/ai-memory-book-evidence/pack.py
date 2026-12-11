@@ -51,14 +51,15 @@ def should_pack(path: Path) -> bool:
     return payload and not (license_file or source_copy or canonical_directory or canonical_name)
 
 
-def wrapper(bundle: str) -> str:
+def wrapper(bundle: str, entrypoint: str = "reproduce.sh") -> str:
+    entrypoint_flag = "" if entrypoint == "reproduce.sh" else " --entrypoint " + entrypoint
     return f"""#!/usr/bin/env bash
 # Restore exact original evidence externally, then run the unchanged original launcher.
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 AI_MEMORY_BOOK_PACK_PYTHON="${{AI_MEMORY_BOOK_RESTORE_PYTHON:-${{PYTHON312:-python3}}}}"
 AI_MEMORY_BOOK_PACK_SCRIPT="$("$AI_MEMORY_BOOK_PACK_PYTHON" -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parent.parent / "ai-memory-book-evidence" / "restore.py")' "${{BASH_SOURCE[0]}}")"
-exec "$AI_MEMORY_BOOK_PACK_PYTHON" "$AI_MEMORY_BOOK_PACK_SCRIPT" --run {bundle} -- "$@"
+exec "$AI_MEMORY_BOOK_PACK_PYTHON" "$AI_MEMORY_BOOK_PACK_SCRIPT" --run {bundle}{entrypoint_flag} -- "$@"
 """
 
 
@@ -166,8 +167,8 @@ def build(source: Path, output: Path) -> dict:
             stored = path
             if len(path.parts) == 2 and path.name == "README.md":
                 stored = path.with_name("README.original.md")
-            elif len(path.parts) == 2 and path.name == "reproduce.sh":
-                stored = path.with_name("reproduce.original.sh")
+            elif len(path.parts) == 2 and path.name in ("reproduce.sh", "replay.sh"):
+                stored = path.with_name(path.stem + ".original.sh")
             target = output / stored
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(original_row["data"])
@@ -194,7 +195,13 @@ def build(source: Path, output: Path) -> dict:
     restore_path.write_text(code)
     for bundle in bundles:
         directory = output / bundle
-        (directory / "reproduce.sh").write_text(wrapper(bundle))
+        entrypoints = ["reproduce.sh"]
+        if bundle == "ai-memory-book-longmemeval-s":
+            entrypoints.append("replay.sh")
+        for entrypoint in entrypoints:
+            launcher = directory / entrypoint
+            launcher.write_text(wrapper(bundle, entrypoint))
+            launcher.chmod(int(original[bundle + "/" + entrypoint]["mode"], 8) & 0o777)
         first = (directory / "README.original.md").read_text().splitlines()[0]
         notice = """
 
@@ -228,6 +235,23 @@ restored original layout. The original guide's older sparse-checkout examples
 describe that original layout, not this compact storage layout. See the
 [shared restoration guide](../ai-memory-book-evidence/README.md) for complete
 commands, immutable provenance and actual packaging verification.
+"""
+        if bundle == "ai-memory-book-longmemeval-s":
+            notice += r"""
+
+### Prepared LongMemEval-S replay
+
+The current `replay.sh` also restores the exact original evidence first.
+It preserves `LME_PYTHON`, `LME_DATA_FILE`, the output argument and caller cwd:
+
+```sh
+LME_PYTHON=/absolute/path/to/pinned-native-python \
+  bash benchmarks/leaderboard/artifacts/ai-memory-book-longmemeval-s/replay.sh \
+  /absolute/path/to/new-replay-output
+```
+
+`replay.original.sh` exposes the unchanged archived launcher for inspection.
+The original harness and reference checks are performed in the restored layout.
 """
         (directory / "README.md").write_text(first + notice)
     return {

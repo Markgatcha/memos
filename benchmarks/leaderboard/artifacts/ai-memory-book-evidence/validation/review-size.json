@@ -10,12 +10,12 @@
     "binary_files": 32
   },
   "after": {
-    "changed_files": 194,
-    "added_text_lines": 24217,
+    "changed_files": 195,
+    "added_text_lines": 24668,
     "deleted_text_lines": 0,
     "binary_files": 38
   },
-  "text_line_reduction_percent": 80.27,
+  "text_line_reduction_percent": 79.9,
   "artifacts": {
     "original_files": 399,
     "original_bytes": 21613631,
@@ -23,6 +23,13 @@
     "packed_original_files": 236,
     "packed_original_bytes": 18551980,
     "compressed_payload_bytes": 2987939,
-    "index_sha256": "097aa8c28f9bec9fc5109852d67e3efee5de604743a1902061e39c42b928b87d"
+    "index_sha256": "0f79e22635e0b6e3337625616b9e49d78f75ab7f04945adf2c81778ed721de0c"
+  },
+  "previous_published_packaging": {
+    "commit": "7562fe0b1289be9b9813520671326e616d0e5856",
+    "changed_files": 194,
+    "added_text_lines": 24217,
+    "deleted_text_lines": 0,
+    "note": "Devin completed its review and identified three entrypoint defects; this follow-up changes only packaging and its verification."
   }
 }
