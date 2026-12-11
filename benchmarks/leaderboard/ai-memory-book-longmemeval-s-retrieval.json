@@ -38,7 +38,7 @@
     "post_processing": "Frozen harness maps neutral ordinal output IDs to original source sessions, deduplicates in native rank order, and retains top20 from up to50 unchanged MemoryBook.recall results. No post-pass score edits. Unchanged MemOS evaluateQueryAtK scores full evidence IDs.",
     "known_limitations": "Retrieval-only original500 including30 abstention examples; no LLM or embeddings. Native was an unchanged baseline declared before full evaluation, not the development-selected lexical candidate. Choosing native as the proposed headline is a transparent publication choice after seeing complete results. It achieves99.8% Hit and95.6% all-evidence; these must not be combined with the separate lexical candidate99.6% Hit/96.6% all-evidence. The lexical candidate was selected among11 configurations on first80 and frozen before other420; both configurations and all3 raw runs are preserved in the artifacts. Original data has39-66 distinct sessions per question. Three repeats are deterministic reruns, not independent datasets. Timings are shared-host observations; index build includes an auxiliary lexical index and is not attributed to native alone."
   },
-  "artifacts_url": "https://github.com/Afloat16/memos/tree/submission/ai-memory-book-20261210/benchmarks/leaderboard/artifacts/ai-memory-book-longmemeval-s",
+  "artifacts_url": "https://github.com/Afloat16/memos/tree/a6cfc585172da8eb6a1c2226826fa65814ed7c4c/benchmarks/leaderboard/artifacts/ai-memory-book-longmemeval-s",
   "reproduction_command": "bash benchmarks/leaderboard/artifacts/ai-memory-book-longmemeval-s/reproduce.sh ai-memory-book-longmemeval-replay",
   "submitted_by": "Afloat16",
   "submitted_at": "2026-12-10"

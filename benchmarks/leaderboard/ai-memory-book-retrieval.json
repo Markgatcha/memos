@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "system": "AI-Memory-Book",
-  "system_version": "0.13.0 + local dialogue neural v1",
-  "system_commit": "856775d4e0d7fde81fb7ccc922b9922dff2cdd7f",
+  "system_version": "0.13.0 + frozen dialogue hybrid v1",
+  "system_commit": "653dce2fc023fadbf422fb77e62c09f6017edc17",
   "track": "retrieval",
   "dataset": "locomo",
   "dataset_version": "locomo10.json SHA-256 79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
@@ -10,23 +10,23 @@
   "k": 10,
   "runs": 3,
   "metrics": {
-    "hit_at_k": 0.8809283551967709,
-    "evidence_recall_at_k": 0.8287729741526371,
-    "all_evidence_at_k": 0.7823747056844937
+    "hit_at_k": 0.8873192061890346,
+    "evidence_recall_at_k": 0.8333610926156296,
+    "all_evidence_at_k": 0.7832156071308443
   },
   "stddev": {
-    "hit_at_k": 0.0,
-    "evidence_recall_at_k": 0.00017963303027257943,
-    "all_evidence_at_k": 0.0002912968058474244
+    "hit_at_k": 0.0007706989059797505,
+    "evidence_recall_at_k": 0.0007151783171977365,
+    "all_evidence_at_k": 0.0007706989059798111
   },
   "cost": {
     "tokens_per_query": null,
-    "latency_p50_ms": 696.5733663333159,
-    "index_build_seconds": 0.8990967349999673
+    "latency_p50_ms": 876.5106646666586,
+    "index_build_seconds": 90.29942574199998
   },
   "config": {
-    "embedder": null,
-    "reranker": "Local CPU int8 cross-encoder/ms-marco-MiniLM-L6-v2 at 233902d25c440f23af6f7d6e94d2946bac0bee0a; own/context/lexical fusion over 40 candidates; neural_dialogue.py SHA-256 399f515d60da01aa63e82671a2e0088847ba7fee3860b2f74a52e5b279ef8939",
+    "embedder": "Local CPU int8 sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 at e8f8c211226b894fcb81acc59f3b34ba3efd5f42; 384 dimensions; 128-token windows with 32-token overlap; 40 semantic candidates",
+    "reranker": "Local CPU int8 cross-encoder/ms-marco-MiniLM-L6-v2 at 233902d25c440f23af6f7d6e94d2946bac0bee0a; union of 40 lexical and 40 semantic candidates; preserve baseline top five, fill with frozen 0.75 context mixture; freeze SHA-256 4507d22393a20ce7401e81186c464161d34bdebb0213c0cf2be8c37b1593b16a",
     "chunking": "One raw speaker-prefixed utterance per turn page in its original session",
     "contextual_header": false,
     "top_k": 10
@@ -35,11 +35,11 @@
     "judge_model": null,
     "judge_prompt_sha256": null,
     "reader_model": null,
-    "post_processing": "No score edits. Up to 10 distinct unchanged source utterances are ranked. The unchanged MemOS bench-metrics.ts scores all 1986 submitted questions (1982 scoreable). Metrics are means of all three completed fresh CI trials; stddev is sample standard deviation (n-1). Cost latency is the arithmetic mean of the three per-run p50 values, not a pooled p50.",
-    "known_limitations": "Retrieval only; no generative reader, external model API, or embedding service. Optional local neural ranker adds roughly 0.5-1.0 seconds median CPU query latency and 17-32 minutes per full trial. Development was restricted to conversations 0-1 with 213 scored entries plus 9 screening entries, frozen before conversations 2-9 testing. The full split includes development conversations. All three CI runs are retained, including observed rank and small metric differences across hosts; CPU causation is not established. Previous valid 82.4924% Hit@10 context baseline remains in artifacts/ai-memory-book and previous-valid-manifest.json. New lexical control improves overall recall but regresses multi-hop all-evidence recall."
+    "post_processing": "No score edits. Up to ten distinct original utterances per question; unchanged MemOS bench-metrics.ts scores 1986 inputs, 1982 scoreable. Metrics are the means of all three complete hosted trials, with sample standard deviation (n-1); fifteen conversation-pair jobs constitute three trials. The paired baseline uses preserved original forty-candidate batches. Baseline latency is unmeasured/null. Candidate latency is the arithmetic mean of three complete-trial p50 values, not shard medians or a pooled p50. Indexing cost averages the sum of each trial's indexing durations; model loading and setup are separate.",
+    "known_limitations": "Retrieval only, with local CPU models and no reader, judge or model API. Core 0.13.0 is pinned separately at 856775d4e0d7fde81fb7ccc922b9922dff2cdd7f. Selection used conversations 0-1: 28 new configurations, after 213 plus 9 earlier development entries. All public conversations were previously exposed; the full split includes development. All three full-corpus trials pass frozen non-regression, with the first all-evidence result tied. Exposed conversations 2-9 lose all-evidence recall in every trial (mean 77.5595% to 77.4405%); adversarial and single-hop all-evidence also decline. Candidate CPU indexing and model costs increase; mixed-host shared-quality measurements cannot establish a baseline speed advantage. All three runs and ranking differences are retained. Previous valid 88.0928% Hit@10 artifacts and exact manifest remain preserved. Clean setup/model initialization and three real CI receipt replays were verified; three fresh local inference runs were not executed end to end."
   },
-  "artifacts_url": "https://github.com/Afloat16/memos/tree/6558ea14e359cbc98c096b431a98db46e353ff30/benchmarks/leaderboard/artifacts/ai-memory-book-neural-dialogue",
-  "reproduction_command": "bash benchmarks/leaderboard/artifacts/ai-memory-book-neural-dialogue/reproduce.sh",
+  "artifacts_url": "https://github.com/Afloat16/memos/tree/3a6d21097fe7303fe6506f910199a19c5eddb61a/benchmarks/leaderboard/artifacts/ai-memory-book-hybrid-dialogue",
+  "reproduction_command": "bash benchmarks/leaderboard/artifacts/ai-memory-book-hybrid-dialogue/reproduce.sh",
   "submitted_by": "Afloat16",
-  "submitted_at": "2026-12-10"
+  "submitted_at": "2026-12-11"
 }
