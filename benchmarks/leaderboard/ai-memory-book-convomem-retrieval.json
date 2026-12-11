@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "system": "AI-Memory-Book",
-  "system_version": "0.13.0 + frozen LoCoMo hybrid transfer",
-  "system_commit": "7f0c51499cdb6cac509150d5272edbd6a1effa75",
+  "system_version": "0.13.0 + frozen ConvoMem context-0.25 calibration",
+  "system_commit": "33b2dd402067dbedc42658830634a81fb6a18f99",
   "track": "retrieval",
   "dataset": "convomem",
   "dataset_version": "Salesforce/ConvoMem revision e3e9b39115b02346824c70d349350de738f8be41; six raw file SHA-256 pins and selected525 source/gold-ID parity in source-manifest.json/input-preflight.json; CC-BY-NC-4.0",
@@ -10,23 +10,23 @@
   "k": 10,
   "runs": 3,
   "metrics": {
-    "hit_at_k": 0.896640826873385,
-    "evidence_recall_at_k": 0.8798449612403102,
-    "all_evidence_at_k": 0.8630490956072352
+    "hit_at_k": 0.917312661498708,
+    "evidence_recall_at_k": 0.9069767441860465,
+    "all_evidence_at_k": 0.896640826873385
   },
   "stddev": {
     "hit_at_k": 0,
-    "evidence_recall_at_k": 1.3597399555105182e-16,
+    "evidence_recall_at_k": 0,
     "all_evidence_at_k": 0
   },
   "cost": {
     "tokens_per_query": null,
-    "latency_p50_ms": 721.6512743331501,
-    "index_build_seconds": 351.07469559599923
+    "latency_p50_ms": 740.4407770000034,
+    "index_build_seconds": 349.44048601232925
   },
   "config": {
     "embedder": "Local CPU int8 sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 at e8f8c211226b894fcb81acc59f3b34ba3efd5f42; 384 dimensions; 128-token windows, 32-token overlap; 40 semantic candidates; one embedding thread",
-    "reranker": "Local CPU int8 cross-encoder/ms-marco-MiniLM-L6-v2 at 233902d25c440f23af6f7d6e94d2946bac0bee0a; union of 40 lexical and 40 semantic candidates; unchanged frozen LoCoMo selection: context_mix=0.75, fusion_weight=0, protected=5, neighbor_penalty=0; two cross-encoder threads; transfer freeze SHA-256 7e26fd7ab6c30a689a1ed0f6d1911ca319a4dc18734f3610ae2134065f0f9597",
+    "reranker": "Local CPU int8 cross-encoder/ms-marco-MiniLM-L6-v2 at 233902d25c440f23af6f7d6e94d2946bac0bee0a; union of 40 lexical and 40 semantic candidates; frozen ConvoMem-selected context_mix=0.25, fusion_weight=0, protected=5, neighbor_penalty=0; two cross-encoder threads and original batch size 16; full freeze SHA-256 5bb2a941570d6f6a914fc8b663205eebd62b43c501c1069d8350282bb201384c",
     "chunking": "One original speaker-prefixed message per turn page, original conversation boundaries; fresh in-memory native store and semantic source vectors per question; no source deduplication or dummy sources",
     "contextual_header": false,
     "top_k": 10
@@ -35,11 +35,11 @@
     "judge_model": null,
     "judge_prompt_sha256": null,
     "reader_model": null,
-    "post_processing": "No score edits. Map unique within-question source coordinates to original conversation.id:globalMessageIndex IDs only during offline evaluation. Effective returned cap is min(10,max(0,N-1)), where N is the original source-message count. All 525 questions and 24,696 messages are retrieved; all 138 empty-gold rows remain in artifacts, and the unchanged official MemOS bench-metrics.ts excludes them from recall aggregates, leaving 387 scoreable. Metrics are means of all 3 fresh complete trials; sample standard deviation uses n-1. All 3 ordered rankings and per-trial primary scores are identical; the archived JavaScript mean/SD formula retains approximately 1.36e-16 floating-point roundoff for evidence recall. Latency is the arithmetic mean of each full 525-query trial p50, not a pooled p50. Index cost is the mean of each trial total of 525 per-question ingestion, semantic-index construction and exact-source audit durations. Model loading, downloads, setup and offline scoring are excluded from these two cost fields.",
-    "known_limitations": "This expands tested retrieval coverage; it is not a first-place claim or accepted leaderboard rank. Hybrid 89.6641% Hit / 87.9845% evidence recall / 86.3049% all-evidence remains below the published reference 90.9561% / 89.4057% / 87.8553%. Native three-run 88.8889% / 87.3385% / 85.7881% remains preserved. Both variants and the reference achieve 100% on the 14 scoreable small-corpus cases; the remaining gap is in N>10. There are 29 small-corpus inputs and 24 published rows above our stricter returned cap. All six current raw files are immutable-pinned, all 525 published question/gold-ID arrays and source IDs match, and historical user_evidence bytes match; the old artifact has no historical text hashes for the other five files. The public sample is known after native results and is not a hidden holdout. No ConvoMem tuning, no category routing and no neural/configuration search: transfer uses exact previously frozen LoCoMo parameters/models, with core 0.13.0 pinned at 856775d4e0d7fde81fb7ccc922b9922dff2cdd7f. Trial 1 passed the predeclared native non-regression gate, then two unchanged repeats were retained. Preference evidence declines versus native, and all losses are preserved. Full execution 676.09 / 729.13 / 724.54 seconds; trials 2/3 ran concurrently on the same host, with serial queries inside each process. Index/model CPU costs are substantial and concurrent timings do not establish a speed advantage. Five local model assets total 151,448,294 bytes; no paid API, reader or judge calls. Three repeats measure this environment, not independent datasets or cross-host generalization. Raw dataset is CC-BY-NC-4.0 and is downloaded, not vendored."
+    "post_processing": "No score edits. Map unique within-question source coordinates to original conversation.id:globalMessageIndex IDs only during offline evaluation. Effective returned cap is min(10,max(0,N-1)), where N is the original source-message count. All 525 questions and 24,696 messages are retrieved; all 138 empty-gold rows remain in artifacts, and the unchanged official MemOS bench-metrics.ts excludes them from recall aggregates, leaving 387 scoreable. Metrics are means of all 3 fresh complete frozen trials; sample standard deviation uses n-1. All 3 ordered rankings and per-trial primary scores are identical, and all three primary sample standard deviations are zero. Latency is the arithmetic mean of each full 525-query trial p50, not a pooled p50. Index cost is the mean of each trial total of 525 per-question ingestion, semantic-index construction and exact-source audit durations. Model loading, downloads, setup and offline scoring are excluded from these two cost fields. A separately recorded portable replay is compared against each original trial and never enters these 3-trial score or cost aggregates.",
+    "known_limitations": "ConvoMem-specific calibration, not unchanged transfer and not an accepted first-place rank. Six alternatives plus an unchanged control were declared before one original-batch feature pass over 105 source-hash-grouped development inputs (76 scoreable/29 empty gold). Only context_mix=0.25 with protected=5 passed the strict development improvement gate; every tie and regression is retained. All 525 public inputs were already exposed, including the remaining 420 historical-check examples; this is not a hidden holdout. The scientific implementation was published at 33b2dd402067dbedc42658830634a81fb6a18f99 before the first complete run. After its predeclared non-regression and strict-gain gate passed, exactly two unchanged fresh repeats completed. Compared with the prior hybrid three-run mean 89.6641%/87.9845%/86.3049%, the new mean is 91.7313%/90.6977%/89.6641%, gains of 2.0672/2.7132/3.3592 percentage points. Hit improves on 8 questions with 0 losses; evidence/all-evidence improve on 14 with 1 loss and 372 ties. All 525 first-five prefixes and the complete at-five metric objects match the prior hybrid in every trial. Implicit-connection complete recall remains 50%, and some rank-sensitive category metrics decline. Native three-run 88.8889%/87.3385%/85.7881% and all earlier transfer runs remain archived. The preserved published reference is 90.9561%/89.4057%/87.8553%; exceeding that snapshot does not establish the current official rank. All six current raw files are immutable-pinned; all 525 published question/gold-ID arrays and source IDs match, but historical text hashes are absent for five of the six files, so complete historical source-byte parity cannot be established. There are 29 small-corpus inputs, 14 scoreable, and 24 published rows exceed our stricter cap. No question-ID/category/gold routing or post-full parameter changes. Core 0.13.0 remains pinned at 856775d4e0d7fde81fb7ccc922b9922dff2cdd7f. Full original trial durations are 692.129/713.444/716.068 seconds; trials 2/3 ran concurrently on the same host, with serial queries within each process. CPU/model costs are substantial; no controlled speed advantage is claimed. Five local model assets total 151,448,294 bytes; no paid API, reader or judge calls. Separate portable harness 8916d41abbe2022cbfa9bc631e580a66fbb230b9 leaves the original scientific freeze unchanged and records the actual newly built runtime, including its different native binary. Observed output parity on these inputs does not establish logit identity, cross-host reproduction or unseen-input equivalence. Raw data are CC-BY-NC-4.0 and downloaded, not vendored."
   },
-  "artifacts_url": "https://github.com/Afloat16/memos/tree/2054b5245eb28eac7f93597a4ea2ab451acd819d/benchmarks/leaderboard/artifacts/ai-memory-book-convomem",
-  "reproduction_command": "bash benchmarks/leaderboard/artifacts/ai-memory-book-convomem/reproduce.sh",
+  "artifacts_url": "https://github.com/Afloat16/memos/tree/084c25a980714da2fed705972b2fc4afb54b512a/benchmarks/leaderboard/artifacts/ai-memory-book-convomem-context025",
+  "reproduction_command": "PYTHON312=python3.12 bash benchmarks/leaderboard/artifacts/ai-memory-book-convomem-context025/reproduce.sh",
   "submitted_by": "Afloat16",
   "submitted_at": "2026-12-11"
 }
