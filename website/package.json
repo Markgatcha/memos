@@ -11,9 +11,9 @@
     "sync:changelog": "node scripts/sync-changelog.mjs"
   },
   "dependencies": {
-    "geist": "^1.9.2",
-    "lucide-react": "^1.84.0",
-    "next": "^16.5.0",
+    "geist": "^1.10.0",
+    "lucide-react": "^1.91.0",
+    "next": "^16.5.1",
     "next-mdx-remote": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -23,11 +23,11 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/mdx": "^2.0.14",
-    "@types/node": "^26.6.11",
-    "@types/react": "^19.3.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.7.1",
-    "postcss": "^8.5.34",
+    "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
     "typescript": "7.1.0-beta"
   },
