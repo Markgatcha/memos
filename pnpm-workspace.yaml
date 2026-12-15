@@ -1,8 +1,8 @@
 overrides:
-  sharp: 0.35.5
+  sharp: 0.35.6
   protobufjs: 7.6.6
-  minimatch: 11.0.8
-  glob: 14.0.6
+  minimatch: 11.0.13
+  glob: 14.0.9
 
 allowBuilds:
   '@parcel/watcher': false
