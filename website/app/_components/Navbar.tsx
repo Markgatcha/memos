@@ -37,12 +37,12 @@ export default function Navbar() {
           href="/"
           className="group flex shrink-0 items-center gap-2.5"
         >
-          <span
+          <img
+            src="/icon.svg"
+            alt=""
             aria-hidden="true"
-            className="grid h-7 w-7 place-items-center border border-white/20 font-serif text-[15px] leading-none text-ink transition-colors group-hover:border-accent group-hover:text-accent"
-          >
-            C
-          </span>
+            className="h-7 w-7 shrink-0"
+          />
           <span className="text-[15px] font-medium tracking-[-0.01em] text-zinc-100">
             ContextCore
           </span>

@@ -52,12 +52,12 @@ export default function Footer() {
         <div className="grid grid-cols-2 gap-8 md:grid-cols-[1.5fr_1fr_1fr_1fr] md:gap-10">
           <div className="col-span-2 max-w-xs md:col-span-1">
             <a href="/" className="flex items-center gap-2.5">
-              <span
+              <img
+                src="/icon.svg"
+                alt=""
                 aria-hidden="true"
-                className="grid h-7 w-7 place-items-center border border-white/20 font-serif text-[15px] leading-none text-ink"
-              >
-                C
-              </span>
+                className="h-7 w-7 shrink-0"
+              />
               <span className="text-[15px] font-medium tracking-[-0.02em] text-zinc-100">
                 ContextCore
               </span>
