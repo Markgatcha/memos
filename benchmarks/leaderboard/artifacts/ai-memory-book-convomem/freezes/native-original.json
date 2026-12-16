@@ -1,0 +1,190 @@
+{
+  "frozenAtUTC": "2026-12-11T04:49:23.839821+00:00",
+  "status": "Frozen after exact input parity and 8 synthetic contracts, before first real query or candidate score",
+  "variant": "native",
+  "trials": 3,
+  "coreCommit": "856775d4e0d7fde81fb7ccc922b9922dff2cdd7f",
+  "upstreamCommit": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
+  "datasetRevision": "e3e9b39115b02346824c70d349350de738f8be41",
+  "sourceHashes": {
+    "benchmarks/dialogue_retrieval.py": "eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+    "benchmarks/reports/round4-20261211/convomem/native_worker.py": "2004e5ea48b2d160b267dee4e19885db5a1d180b0d6fefb28b1999dae8064b2c",
+    "benchmarks/reports/round4-20261211/convomem/prepare_inputs.mjs": "3672631e2edadf495fd2fa375f0d1d594f5ea8670f7fafb04c9241d253eaed4e",
+    "benchmarks/reports/round4-20261211/convomem/prepare_inputs.py": "fca2e3c8c31daed7b9a718dde883a64477221c98859e923121098578112ca15a",
+    "benchmarks/reports/round4-20261211/convomem/protocol.json": "f5c57ee731cc25bab08d779e1bc39d1a586d11f26d537335aa4ebb0648665505",
+    "benchmarks/reports/round4-20261211/convomem/score_runs.mjs": "f914c83510de6ec37db186216684cfce8874ec410019a8b785a00fdcec85118a",
+    "benchmarks/reports/round4-20261211/convomem/test_native_contract.py": "bd6c4a5f8de4bf404ea90609f6464674e33dce7c60e2c9a601ba1395d822408a"
+  },
+  "coreSourceHashes": {
+    "__init__.py": "aa31fe48ed04c8878e13536813d1f3332a0e07203c2568f90ffaefea7ba14738",
+    "__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+    "_native.c": "e0189243908da1035181911244301083877f44502064f8435ff3ce6363f88aad",
+    "_native_excerpt.h": "973e1c0490b2287e117c9b67b2b27f39105996b27e11317085226e1da0d5dab2",
+    "_native_lexical.h": "9e97f50d818cbdd8db61462e1f5d5b73ba82a871815d92a1403a64855d62913f",
+    "_native_rank.h": "6f21ef972190dc65545e0b9109ab6b529881fbe1e8be3acb198441c95a1f320c",
+    "_native_segmentation.h": "c0360b03583067e53509b822c34ec544d4dd4c218e9d1a2638df7a1803c503e6",
+    "_native_source.h": "ff0fba96f09dfe103887b564e68f987b3840431c2d569558f204e29ec1c1bc5e",
+    "_text_backend.py": "b8268cbc11d49be34fa83e1c8d7a46b481f2caf159ab7f4425f8198e76063b45",
+    "aml.py": "15b8be5df14904be80772cc2825f57dc7732bb77437ff375ce7235b6fe83c8af",
+    "cli.py": "5c7e8d571d0fd641d142dec00f73ed8fd7d2e224515e673beecfc018b8f53947",
+    "clients.py": "b1329fb564acc79a14e2d281bae0687224d63323ac129aa602899a4d0f0b576c",
+    "context_budget.py": "cab5bb22c729a56ab7a0b8464beabe0f619bbcc9219c22246c47367a2b2014d9",
+    "directory.py": "019d1b06482c2287cc5f192d44d2a379753f83910a1945dd3ad77834bbfb9e6d",
+    "evidence_pack.py": "bed65c5356196e980765f6fc5ed3a69bffd05c089a3134bdce1efdde5f6f6fdf",
+    "evidence_pack_fast.py": "73787438f1e7956903b26acc6e3e33d82c3422056b24a1491df205b49d1bb3df",
+    "formats.py": "9b03524f6ae77aa1f0b73b4b74266da506421919135a6975ea692cac30eb48d1",
+    "importers.py": "aa5c0ab87f4727762f9e69af7cf2ea539f0c1ab73bf8f524714a2935356ffcc8",
+    "integration.py": "ea0447b2e04c266b3a269315f1c11c4b2d9fba14eb9e2702cd7368413df301ff",
+    "maintenance.py": "a9fb2d53b2afc7fcf8347750118b6f581dbdd80dbb270f1808daa14af73ba7ba",
+    "mcp_server.py": "e438d4769fda40a993580324ff695cdddade2c881a5cb1db05b17687e6ced8c4",
+    "paths.py": "d7865c48e2c09eca14c00b20efd306f591d3876fa5c19ba39c2716eb09be7137",
+    "precision_recall.py": "3a4851fb2f6a2b6f005ca0584966b0299c479f2b62ef62e8f347299d88af2209",
+    "scope.py": "58eeaf7257b65275550507582ee25a62aaf19734bceb6f6cc253cf4febb60f2c",
+    "segmentation.py": "4eb0eb70fc3a0751a511811fcf54a147e78a427d93a719cda060cc01c0aa6f8b",
+    "semantic.py": "76aaaf40144146c5b3e6c542c1a3dedcad1a19f78d654da613dc085586bec6fd",
+    "service.py": "2ab8da2433fb3573547f8c16fb0fccaa0493da5ba001d18d74b5da3622cc0c3a",
+    "store.py": "7e8157f651204fcbad01e28fb968d8bb22957b8c578189bb36ce4ac981aba8a1",
+    "sync.py": "bd149afe6bb93594cfb64bcfd908eb358fb31b3e2c0ca741edac72d705b64372",
+    "text.py": "b27b2a4992d1530736b502f00d80b6c442ccaca534b16c1eb6a750e31436b6c7",
+    "token_budget.py": "910de5a73eecbf3b6ebde521c2a274f3d31ba251a90f12a46abd3e0f3d2dbfce",
+    "web.py": "dc3be1b8dda2f46c6dc8312e64e4b7f9c1a1cc2fca15bbba639c71c8d04f34d1"
+  },
+  "inputs": {
+    "status": "PASS: source-unit, question-order, exact original gold-ID and historical selected-file parity before retrieval",
+    "datasetRevision": "e3e9b39115b02346824c70d349350de738f8be41",
+    "officialCommit": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
+    "inputQuestions": 525,
+    "scoreableQuestions": 387,
+    "emptyGoldQuestions": 138,
+    "originalMessages": 24696,
+    "scoreableMessages": 19859,
+    "referenceReportedMessages": 24696,
+    "emptyConversations": 0,
+    "smallCorpusQuestions": 29,
+    "smallCorpusScoreableQuestions": 14,
+    "referenceRowsExceedingOurCap": 24,
+    "categories": {
+      "abstention_evidence": {
+        "inputQuestions": 100,
+        "scoreableQuestions": 64,
+        "sourceMessages": 4276,
+        "smallCorpusQuestions": 1
+      },
+      "assistant_facts_evidence": {
+        "inputQuestions": 100,
+        "scoreableQuestions": 87,
+        "sourceMessages": 3314,
+        "smallCorpusQuestions": 17
+      },
+      "changing_evidence": {
+        "inputQuestions": 100,
+        "scoreableQuestions": 77,
+        "sourceMessages": 6471,
+        "smallCorpusQuestions": 0
+      },
+      "implicit_connection_evidence": {
+        "inputQuestions": 36,
+        "scoreableQuestions": 18,
+        "sourceMessages": 1355,
+        "smallCorpusQuestions": 8
+      },
+      "preference_evidence": {
+        "inputQuestions": 89,
+        "scoreableQuestions": 83,
+        "sourceMessages": 5093,
+        "smallCorpusQuestions": 0
+      },
+      "user_evidence": {
+        "inputQuestions": 100,
+        "scoreableQuestions": 58,
+        "sourceMessages": 4187,
+        "smallCorpusQuestions": 3
+      }
+    },
+    "selectedFiles": [
+      {
+        "category": "abstention_evidence",
+        "rows": 100,
+        "bytes": 866742,
+        "sha256": "d916381dba1ab2d93dbfbcb7bba94ca2668ee2e88ddafba7afb1040f8844fdef"
+      },
+      {
+        "category": "assistant_facts_evidence",
+        "rows": 100,
+        "bytes": 716644,
+        "sha256": "c1c9c9aee1fa1f75bb3cbea8d76378e9b06058062c4e2471a911b16bc311b177"
+      },
+      {
+        "category": "changing_evidence",
+        "rows": 100,
+        "bytes": 1216841,
+        "sha256": "8dcc37af8b6adbc8ed572679dc0b9deb18f1e0d108eeae4010284efa0a7ad59a"
+      },
+      {
+        "category": "implicit_connection_evidence",
+        "rows": 36,
+        "bytes": 293230,
+        "sha256": "d08eeb15eb27830732086e1695b69df138c3085203367969856eb1fe5debb1b4"
+      },
+      {
+        "category": "preference_evidence",
+        "rows": 89,
+        "bytes": 1085106,
+        "sha256": "6fe1d154b416971d4fbc818a739fa26c634e6e1672a5deac72dc77c493792bd9"
+      },
+      {
+        "category": "user_evidence",
+        "rows": 100,
+        "bytes": 816980,
+        "sha256": "b3676e65d8716cd33c82dae7ab0aa3316625b40fc4d3159278fa825424844a1e"
+      }
+    ],
+    "sourceOnly": {
+      "bytes": 3665363,
+      "sha256": "1a4292d7e4a419d84c4b3f3a5c120f7320e5efe5889024b1d2f70410cbfc31c8"
+    },
+    "evaluationOnly": {
+      "bytes": 1280128,
+      "sha256": "f8a884610c9d66920c411449b8a12a25b2728972a350331bf2e9a83041bac421"
+    },
+    "sourceManifestSha256": "95652a12670bbf16e3f5518981406529d7ad0327d58fde4efba693156f3f1ec6",
+    "officialGoldHelperSha256": "e061693731fe825930b7fe5b3d86f1d6a28d1e065c48ed2a3df3dbf843f54f00",
+    "note": "No candidate retrieval or scoring. The original helper is executed unchanged; only TypeScript types are stripped. Empty-gold rows are preserved."
+  },
+  "inputPreflightSha256": "cefbda194f5510d3fe80e6584ff2b844c66897199a133501653227eff06739fb",
+  "syntheticTestReceiptSha256": "4a676c114bfab7f6e75937227cdb52c463739661a367039d44460daad7d7e634",
+  "protocol": {
+    "experiment": "ConvoMem untuned native transfer",
+    "status": "Predeclared before candidate retrieval or scoring",
+    "dataset": "Salesforce/ConvoMem public 525-question MemOS sample",
+    "datasetRevision": "e3e9b39115b02346824c70d349350de738f8be41",
+    "datasetLicense": "CC-BY-NC-4.0",
+    "officialCommit": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
+    "retriever": "benchmarks/dialogue_retrieval.py:Dialogue(variant='native')",
+    "retrieverSha256": "eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+    "coreCommit": "856775d4e0d7fde81fb7ccc922b9922dff2cdd7f",
+    "trials": 3,
+    "candidateSelection": "None. One existing frozen native retriever, no tuning, no neural inference.",
+    "sourceUnit": "One original speaker/text message; original conversation boundaries and order are preserved.",
+    "isolation": "One fresh in-memory store per question and fresh worker process per trial; no cross-question state.",
+    "workerInput": "Only question and ordered sessions of speaker/text messages; no IDs, labels, answers, categories, person IDs, evidence flags or gold annotations.",
+    "returnedCap": "min(10, max(0, N - 1)), where N is the original source-message count for that question",
+    "smallCorpusPolicy": "Retain all cases, including N<=10; no padding, dummy sources, dropped questions or gold-dependent budget.",
+    "scoring": "Unchanged official scripts/lib/bench-metrics.ts at the officialCommit, reporting at5 and at10; all 525 per-question rows retained, 387 nonempty-gold rows scored.",
+    "emptyGoldPolicy": "Retrieve and retain all 138 empty-gold cases; original scorer excludes them from recall aggregates.",
+    "referenceComparison": "Compare with the published 525-row artifact only after exact question order and gold-ID parity. The reference requests 10 outputs and reports all 24696 messages. The current pinned harness skips empty-gold ingestion, whereas the older published artifact retains all 525 rows. Our smaller-corpus cap differs from the artifact; no equal-budget or cross-machine speed claim.",
+    "publication": "Local transfer evaluation pending external review, not an accepted leaderboard rank.",
+    "stopCondition": "Stop before candidate scoring if any original source-unit, selected-input, question-order or gold-ID parity cannot be proven.",
+    "reporting": "Preserve every attempt and all three complete trials; report mean and sample standard deviation, including regressions. No best-of-three selection."
+  },
+  "runtime": {
+    "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+    "node": "v24.24.0",
+    "memoryBookVersion": "0.13.0",
+    "nativeBinarySha256": "e31e3bbed69978328b80b1f2dc27589b3833153dcdf3c31388d4ee231b2ca243"
+  },
+  "storage": {
+    "datasetCacheOutsideRepository": true,
+    "freeBytesBeforeTrials": 660119552
+  }
+}

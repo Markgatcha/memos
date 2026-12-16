@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Save as benchmarks/replay_neural_dialogue.sh after pin substitution.
+set -euo pipefail
+DIALOGUE_MEMOS_COMMIT='__MEMOS_COMMIT__'
+if [[ ! "$DIALOGUE_MEMOS_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+  printf '%s\n' 'Replace __MEMOS_COMMIT__ with the reviewed forty-character artifact commit before running.' >&2
+  exit 2
+fi
+DIALOGUE_WORK_REQUEST="${1:?provide a fresh working directory}"
+shift
+mkdir -- "$DIALOGUE_WORK_REQUEST"
+DIALOGUE_WORK="$(CDPATH= cd -- "$DIALOGUE_WORK_REQUEST" && pwd)"
+DIALOGUE_MEMOS="$DIALOGUE_WORK/memos-submission"
+git init -q "$DIALOGUE_MEMOS"
+git -C "$DIALOGUE_MEMOS" remote add origin https://github.com/Afloat16/memos.git
+git -C "$DIALOGUE_MEMOS" sparse-checkout init --cone
+git -C "$DIALOGUE_MEMOS" sparse-checkout set benchmarks/leaderboard/artifacts/ai-memory-book-neural-dialogue
+git -C "$DIALOGUE_MEMOS" fetch --depth 1 --filter=blob:none --no-tags origin "$DIALOGUE_MEMOS_COMMIT"
+git -C "$DIALOGUE_MEMOS" checkout --detach FETCH_HEAD
+DIALOGUE_ACTUAL_COMMIT="$(git -C "$DIALOGUE_MEMOS" rev-parse HEAD)"
+if [[ "$DIALOGUE_ACTUAL_COMMIT" != "$DIALOGUE_MEMOS_COMMIT" ]]; then
+  printf '%s\n' 'Fetched artifact commit does not match the reviewed pin.' >&2
+  exit 1
+fi
+bash "$DIALOGUE_MEMOS/benchmarks/leaderboard/artifacts/ai-memory-book-neural-dialogue/reproduce.sh" --work-dir "$DIALOGUE_WORK/replay" "$@"

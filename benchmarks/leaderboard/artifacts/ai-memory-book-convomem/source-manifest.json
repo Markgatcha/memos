@@ -1,0 +1,89 @@
+{
+  "dataset": "Salesforce/ConvoMem",
+  "revision": "e3e9b39115b02346824c70d349350de738f8be41",
+  "license": "CC-BY-NC-4.0",
+  "officialCommit": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
+  "rawFiles": [
+    {
+      "category": "user_evidence",
+      "path": "core_benchmark/evidence_questions/user_evidence/1_evidence/0050e213-5032-42a0-8041-b5eef2f8ab91_Telemarketer.json",
+      "url": "https://huggingface.co/datasets/Salesforce/ConvoMem/resolve/e3e9b39115b02346824c70d349350de738f8be41/core_benchmark/evidence_questions/user_evidence/1_evidence/0050e213-5032-42a0-8041-b5eef2f8ab91_Telemarketer.json",
+      "bytes": 963691,
+      "sha256": "3149c825c62e510b25e3acf966886808e1e99aa534882170a7bdc54b46c58ae1",
+      "selectionTreeUrl": "https://huggingface.co/api/datasets/Salesforce/ConvoMem/tree/e3e9b39115b02346824c70d349350de738f8be41/core_benchmark/evidence_questions/user_evidence/1_evidence?limit=100",
+      "selectionTreeSha256": "a380321423fe3c2171679e5e05650178cab5b9a2311e1ef916f17f8529bc0f20"
+    },
+    {
+      "category": "assistant_facts_evidence",
+      "path": "core_benchmark/evidence_questions/assistant_facts_evidence/1_evidence/0050e213-5032-42a0-8041-b5eef2f8ab91_Telemarketer.json",
+      "url": "https://huggingface.co/datasets/Salesforce/ConvoMem/resolve/e3e9b39115b02346824c70d349350de738f8be41/core_benchmark/evidence_questions/assistant_facts_evidence/1_evidence/0050e213-5032-42a0-8041-b5eef2f8ab91_Telemarketer.json",
+      "bytes": 835480,
+      "sha256": "1807c8d15377131efc03961890e2876e829d356fd0e003da1fc7369b26b9522b",
+      "selectionTreeUrl": "https://huggingface.co/api/datasets/Salesforce/ConvoMem/tree/e3e9b39115b02346824c70d349350de738f8be41/core_benchmark/evidence_questions/assistant_facts_evidence/1_evidence?limit=100",
+      "selectionTreeSha256": "f7b99f5c12c2bb289d98ee439b0c511e80214dc2c2f7c9fec694d3cf40efa8bb"
+    },
+    {
+      "category": "changing_evidence",
+      "path": "core_benchmark/evidence_questions/changing_evidence/2_evidence/0050e213-5032-42a0-8041-b5eef2f8ab91_Telemarketer.json",
+      "url": "https://huggingface.co/datasets/Salesforce/ConvoMem/resolve/e3e9b39115b02346824c70d349350de738f8be41/core_benchmark/evidence_questions/changing_evidence/2_evidence/0050e213-5032-42a0-8041-b5eef2f8ab91_Telemarketer.json",
+      "bytes": 1443501,
+      "sha256": "d477c45ab67365e2eb5c810be4ed4b6822a25c06449b75ef6f2dd920c1208f6b",
+      "selectionTreeUrl": "https://huggingface.co/api/datasets/Salesforce/ConvoMem/tree/e3e9b39115b02346824c70d349350de738f8be41/core_benchmark/evidence_questions/changing_evidence/2_evidence?limit=100",
+      "selectionTreeSha256": "1d4cf428fa48cc52e3cbbae6b1aed623f9d8fce52c64316880577129c6faf386"
+    },
+    {
+      "category": "abstention_evidence",
+      "path": "core_benchmark/evidence_questions/abstention_evidence/1_evidence/0050e213-5032-42a0-8041-b5eef2f8ab91_Telemarketer.json",
+      "url": "https://huggingface.co/datasets/Salesforce/ConvoMem/resolve/e3e9b39115b02346824c70d349350de738f8be41/core_benchmark/evidence_questions/abstention_evidence/1_evidence/0050e213-5032-42a0-8041-b5eef2f8ab91_Telemarketer.json",
+      "bytes": 1016458,
+      "sha256": "c411644287287c749c5dda0cb675e9d2b360af430e19d2c54d625515594d7377",
+      "selectionTreeUrl": "https://huggingface.co/api/datasets/Salesforce/ConvoMem/tree/e3e9b39115b02346824c70d349350de738f8be41/core_benchmark/evidence_questions/abstention_evidence/1_evidence?limit=100",
+      "selectionTreeSha256": "ca71d65636ab7ef629657e98cd95447259a3123d69abb71301e9d551a02a478f"
+    },
+    {
+      "category": "preference_evidence",
+      "path": "core_benchmark/evidence_questions/preference_evidence/1_evidence/0050e213-5032-42a0-8041-b5eef2f8ab91_Telemarketer.json",
+      "url": "https://huggingface.co/datasets/Salesforce/ConvoMem/resolve/e3e9b39115b02346824c70d349350de738f8be41/core_benchmark/evidence_questions/preference_evidence/1_evidence/0050e213-5032-42a0-8041-b5eef2f8ab91_Telemarketer.json",
+      "bytes": 1259473,
+      "sha256": "d1cc1965065d69ea85dac687f6595e0d62d37e96eb2fbdfaed96f7067dc7fe62",
+      "selectionTreeUrl": "https://huggingface.co/api/datasets/Salesforce/ConvoMem/tree/e3e9b39115b02346824c70d349350de738f8be41/core_benchmark/evidence_questions/preference_evidence/1_evidence?limit=100",
+      "selectionTreeSha256": "ac266f4003c9d44593e71899f611b48bd67b034187c48d13e1ba4c9ea9ee5ab8"
+    },
+    {
+      "category": "implicit_connection_evidence",
+      "path": "core_benchmark/evidence_questions/implicit_connection_evidence/1_evidence/0050e213-5032-42a0-8041-b5eef2f8ab91_Telemarketer.json",
+      "url": "https://huggingface.co/datasets/Salesforce/ConvoMem/resolve/e3e9b39115b02346824c70d349350de738f8be41/core_benchmark/evidence_questions/implicit_connection_evidence/1_evidence/0050e213-5032-42a0-8041-b5eef2f8ab91_Telemarketer.json",
+      "bytes": 341658,
+      "sha256": "2efe52f431bb1b8c71b0235d1d4370268aa512c75989f42218b814720f0e7c48",
+      "selectionTreeUrl": "https://huggingface.co/api/datasets/Salesforce/ConvoMem/tree/e3e9b39115b02346824c70d349350de738f8be41/core_benchmark/evidence_questions/implicit_connection_evidence/1_evidence?limit=100",
+      "selectionTreeSha256": "951eb3079ff094c93fbd4db30cbcba1d130b5c0f5ac67a0219874f41df232993"
+    }
+  ],
+  "officialFiles": {
+    "scripts/bench-convomem.ts": {
+      "bytes": 10565,
+      "sha256": "52753b182ed11cd007c415c0e18f8b7827bf4cdebc48f927dd6409698d724dc7"
+    },
+    "scripts/download-convomem.ts": {
+      "bytes": 2986,
+      "sha256": "d0e7f522d7a95889a8b7a1a0812dce8e79e77f093a9e696cf97448cfddb394db"
+    },
+    "scripts/lib/bench-metrics.ts": {
+      "bytes": 11130,
+      "sha256": "b057679e1e1b1376605f3ee3dd01b4881f134869fc70c4534469680546581dd8"
+    },
+    "docs/artifacts/convomem-525-retrieval.json": {
+      "bytes": 422421,
+      "sha256": "4f9074b10545ccdd7a0d44b1eeae5e3df000500569d3798b4773b20666563552"
+    },
+    "LICENSE": {
+      "bytes": 1067,
+      "sha256": "16adfb82a7dd014fc6282abfd47b9c2dbcae31c5a3400deb1aeb950166cec61e"
+    }
+  },
+  "datasetCard": {
+    "url": "https://huggingface.co/datasets/Salesforce/ConvoMem/resolve/e3e9b39115b02346824c70d349350de738f8be41/README.md",
+    "bytes": 10756,
+    "sha256": "fa03843012cf85a491c073008f853861d553ba99505ec8c5c013f978376102ba"
+  }
+}

@@ -1,0 +1,273 @@
+{
+  "frozenAtUTC": "2026-12-11T04:58:05.184670+00:00",
+  "status": "Frozen after 7 synthetic contracts and pinned model restoration, before any ConvoMem hybrid query",
+  "variant": "frozen-hybrid-transfer",
+  "protocol": {
+    "experiment": "ConvoMem untuned transfer of the previously frozen LoCoMo hybrid",
+    "status": "Predeclared before any ConvoMem hybrid query",
+    "sourceCandidateFreeze": "benchmarks/reports/round4-20261211/dialogue/hybrid-freeze.json",
+    "sourceCandidateFreezeSha256": "4507d22393a20ce7401e81186c464161d34bdebb0213c0cf2be8c37b1593b16a",
+    "selection": {
+      "dense_candidates": 40,
+      "context_mix": 0.75,
+      "fusion_weight": 0,
+      "protected": 5,
+      "neighbor_penalty": 0
+    },
+    "sourceInputFreezeSha256": "894e94fde21b36823db8fcc7fd1b1695e8492d686990675dbf3002cb01e7ee32",
+    "inputQuestions": 525,
+    "scoreableQuestions": 387,
+    "emptyGoldQuestions": 138,
+    "sourceMessages": 24696,
+    "sourceUnit": "One original speaker/text message; preserve conversation boundaries and source order.",
+    "sourceOnlyWorker": "Only question and ordered speaker/text sessions; evaluator IDs, gold, answers, categories, scenarios, person IDs and evidence flags excluded.",
+    "returnedCap": "min(10,max(0,N-1)), using only original source-message count; retain every small/empty-gold case without dummy sources",
+    "isolation": "Fresh HybridDialogue/native memory/vector state per question; shared immutable models only within each process; serial queries within a trial; new process per full trial. Trials2/3 may run concurrently on the shared host after trial1 passes.",
+    "runtime": "Exact frozen model bytes and CPU inference settings; no paid API calls, no network in inference, no neural/configuration search.",
+    "exposure": "The native ConvoMem result and source-count diagnostics were already observed before this transfer. This public sample is a known regression set, not a hidden holdout.",
+    "nativeKnownAt10": {
+      "hitRate": 0.8888888888888888,
+      "evidenceRecall": 0.8733850129198967,
+      "allEvidenceRecall": 0.8578811369509044
+    },
+    "firstTrialGate": "Run one complete source-audited trial. Continue with exactly two unchanged fresh full trials only if its Hit@10, evidenceRecall@10 and allEvidenceRecall@10 each meet or exceed the frozen native baseline. If any regresses, preserve the one complete trial and stop without tuning.",
+    "continuation": "Once trial1 passes, retain both remaining trials regardless of individual outcomes; report all trial values, mean and sample standard deviation. Never select the best run. Concurrent repeat timings reflect shared-host resource contention and are not a comparative speed claim.",
+    "reference": "Use unchanged official MemOS metric module and original published reference; also compare the exact frozen native525 baseline. Do not rewrite either reference.",
+    "diagnostics": "Report paired wins/losses and original source-count groups N>10/N<=10; never route or select configurations from these labels.",
+    "historicalDataLimit": "All six immutable HF files are pinned, all 525 question and gold-ID arrays match, and user_evidence historical bytes match. The historical artifact lacks text hashes for the other five files.",
+    "publication": "Local transfer result pending external review; no accepted leaderboard or first-place claim."
+  },
+  "selection": {
+    "dense_candidates": 40,
+    "context_mix": 0.75,
+    "fusion_weight": 0,
+    "protected": 5,
+    "neighbor_penalty": 0
+  },
+  "coreCommit": "856775d4e0d7fde81fb7ccc922b9922dff2cdd7f",
+  "upstreamCommit": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
+  "inputs": {
+    "status": "PASS: source-unit, question-order, exact original gold-ID and historical selected-file parity before retrieval",
+    "datasetRevision": "e3e9b39115b02346824c70d349350de738f8be41",
+    "officialCommit": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
+    "inputQuestions": 525,
+    "scoreableQuestions": 387,
+    "emptyGoldQuestions": 138,
+    "originalMessages": 24696,
+    "scoreableMessages": 19859,
+    "referenceReportedMessages": 24696,
+    "emptyConversations": 0,
+    "smallCorpusQuestions": 29,
+    "smallCorpusScoreableQuestions": 14,
+    "referenceRowsExceedingOurCap": 24,
+    "categories": {
+      "abstention_evidence": {
+        "inputQuestions": 100,
+        "scoreableQuestions": 64,
+        "sourceMessages": 4276,
+        "smallCorpusQuestions": 1
+      },
+      "assistant_facts_evidence": {
+        "inputQuestions": 100,
+        "scoreableQuestions": 87,
+        "sourceMessages": 3314,
+        "smallCorpusQuestions": 17
+      },
+      "changing_evidence": {
+        "inputQuestions": 100,
+        "scoreableQuestions": 77,
+        "sourceMessages": 6471,
+        "smallCorpusQuestions": 0
+      },
+      "implicit_connection_evidence": {
+        "inputQuestions": 36,
+        "scoreableQuestions": 18,
+        "sourceMessages": 1355,
+        "smallCorpusQuestions": 8
+      },
+      "preference_evidence": {
+        "inputQuestions": 89,
+        "scoreableQuestions": 83,
+        "sourceMessages": 5093,
+        "smallCorpusQuestions": 0
+      },
+      "user_evidence": {
+        "inputQuestions": 100,
+        "scoreableQuestions": 58,
+        "sourceMessages": 4187,
+        "smallCorpusQuestions": 3
+      }
+    },
+    "selectedFiles": [
+      {
+        "category": "abstention_evidence",
+        "rows": 100,
+        "bytes": 866742,
+        "sha256": "d916381dba1ab2d93dbfbcb7bba94ca2668ee2e88ddafba7afb1040f8844fdef"
+      },
+      {
+        "category": "assistant_facts_evidence",
+        "rows": 100,
+        "bytes": 716644,
+        "sha256": "c1c9c9aee1fa1f75bb3cbea8d76378e9b06058062c4e2471a911b16bc311b177"
+      },
+      {
+        "category": "changing_evidence",
+        "rows": 100,
+        "bytes": 1216841,
+        "sha256": "8dcc37af8b6adbc8ed572679dc0b9deb18f1e0d108eeae4010284efa0a7ad59a"
+      },
+      {
+        "category": "implicit_connection_evidence",
+        "rows": 36,
+        "bytes": 293230,
+        "sha256": "d08eeb15eb27830732086e1695b69df138c3085203367969856eb1fe5debb1b4"
+      },
+      {
+        "category": "preference_evidence",
+        "rows": 89,
+        "bytes": 1085106,
+        "sha256": "6fe1d154b416971d4fbc818a739fa26c634e6e1672a5deac72dc77c493792bd9"
+      },
+      {
+        "category": "user_evidence",
+        "rows": 100,
+        "bytes": 816980,
+        "sha256": "b3676e65d8716cd33c82dae7ab0aa3316625b40fc4d3159278fa825424844a1e"
+      }
+    ],
+    "sourceOnly": {
+      "bytes": 3665363,
+      "sha256": "1a4292d7e4a419d84c4b3f3a5c120f7320e5efe5889024b1d2f70410cbfc31c8"
+    },
+    "evaluationOnly": {
+      "bytes": 1280128,
+      "sha256": "f8a884610c9d66920c411449b8a12a25b2728972a350331bf2e9a83041bac421"
+    },
+    "sourceManifestSha256": "95652a12670bbf16e3f5518981406529d7ad0327d58fde4efba693156f3f1ec6",
+    "officialGoldHelperSha256": "e061693731fe825930b7fe5b3d86f1d6a28d1e065c48ed2a3df3dbf843f54f00",
+    "note": "No candidate retrieval or scoring. The original helper is executed unchanged; only TypeScript types are stripped. Empty-gold rows are preserved."
+  },
+  "models": {
+    "reranker": {
+      "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "files": {
+        "rerank.onnx": {
+          "source": "onnx/model_qint8_avx512.onnx",
+          "bytes": 23200716,
+          "sha256": "3573b6b9593cb2f75987a31815d409ca3dd8808629118fd20451bb1a5d90cec7"
+        },
+        "tokenizer.json": {
+          "source": "tokenizer.json",
+          "bytes": 711396,
+          "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"
+        },
+        "config.json": {
+          "source": "config.json",
+          "bytes": 794,
+          "sha256": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc"
+        }
+      }
+    },
+    "embedding": {
+      "repository": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+      "revision": "e8f8c211226b894fcb81acc59f3b34ba3efd5f42",
+      "files": [
+        {
+          "path": "onnx/model_quint8_avx2.onnx",
+          "bytes": 118453870,
+          "sha256": "98a01d88b7de996cdea58c32ca71208c09968d143798814b2ea09d3439dc334f"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 9081518,
+          "sha256": "2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8"
+        }
+      ],
+      "dimensions": 384,
+      "max_sequence_tokens": 128,
+      "overlap_tokens": 32,
+      "pooling": "attention-mask mean pooling followed by L2 normalization",
+      "semantic_version": 1
+    }
+  },
+  "sourceHashes": {
+    "benchmarks/dialogue_multihop.py": "0385c06c754f4e2adc8ebee5b3e8c3c2ae60d228f3cffcdce0ef24eb8ff427cf",
+    "benchmarks/dialogue_retrieval.py": "eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+    "benchmarks/reports/round3-20261210/dialogue-neural/baseline.py": "eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+    "benchmarks/reports/round3-20261210/dialogue-neural/neural_dialogue.py": "399f515d60da01aa63e82671a2e0088847ba7fee3860b2f74a52e5b279ef8939",
+    "benchmarks/reports/round3-20261210/dialogue-neural/rerank.py": "9313d79dfe10fef5f42882874d5ae5d9a2a761c2cc2bec1890bb9abcbf3d1718",
+    "benchmarks/reports/round4-20261211/dialogue/search_worker.py": "3a553f57b9730b3649431b610adf6678cee0177f013563caf579946e838c81bb",
+    "benchmarks/reports/round4-20261211/dialogue/replay_hybrid.mjs": "9d080e9cf02f46bdaf56be0a9ef058e74baf9bbce7b9dc153eb36601de9103d5",
+    "benchmarks/reports/round4-20261211/dialogue/aggregate_hybrid.mjs": "b5297fea72cc7bed98238d8cf0dd40e48b77c4376d1c122184ef3279242bee54",
+    "benchmarks/reports/round4-20261211/convomem/native_worker.py": "2004e5ea48b2d160b267dee4e19885db5a1d180b0d6fefb28b1999dae8064b2c",
+    "benchmarks/reports/round4-20261211/convomem/prepare_inputs.mjs": "3672631e2edadf495fd2fa375f0d1d594f5ea8670f7fafb04c9241d253eaed4e",
+    "benchmarks/reports/round4-20261211/convomem/prepare_inputs.py": "fca2e3c8c31daed7b9a718dde883a64477221c98859e923121098578112ca15a",
+    "benchmarks/reports/round4-20261211/convomem/protocol.json": "f5c57ee731cc25bab08d779e1bc39d1a586d11f26d537335aa4ebb0648665505",
+    "benchmarks/reports/round4-20261211/convomem/score_runs.mjs": "f914c83510de6ec37db186216684cfce8874ec410019a8b785a00fdcec85118a",
+    "benchmarks/reports/round4-20261211/convomem/test_native_contract.py": "bd6c4a5f8de4bf404ea90609f6464674e33dce7c60e2c9a601ba1395d822408a",
+    "benchmarks/reports/round4-20261211/convomem/hybrid-transfer/transfer_worker.py": "8197188902bce96397cf46ad52ded894f715b610176a523b4a47d879243db76e",
+    "benchmarks/reports/round4-20261211/convomem/hybrid-transfer/test_transfer_contract.py": "c378732e3746dd810b237adcd0eebce6e3d57043372e3c7ed4ac8cc24e54459b",
+    "benchmarks/reports/round4-20261211/convomem/hybrid-transfer/audit_and_score.mjs": "f9a1acc6f666b4211b22c4c9260832f7aaf432ff3d9249e7b06c845344d7075d",
+    "benchmarks/reports/round4-20261211/convomem/hybrid-transfer/protocol.json": "e02517c680e185b7fc2ec90bedbe78f153574cc90e39efa822b22ec197c67c32",
+    "tests/test_dialogue_multihop.py": "a0a5880760733a029ba115dcfd6693642499896f4546c173573bf71cb32cdb6f"
+  },
+  "coreSourceHashes": {
+    "__init__.py": "aa31fe48ed04c8878e13536813d1f3332a0e07203c2568f90ffaefea7ba14738",
+    "__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+    "_native.c": "e0189243908da1035181911244301083877f44502064f8435ff3ce6363f88aad",
+    "_native_excerpt.h": "973e1c0490b2287e117c9b67b2b27f39105996b27e11317085226e1da0d5dab2",
+    "_native_lexical.h": "9e97f50d818cbdd8db61462e1f5d5b73ba82a871815d92a1403a64855d62913f",
+    "_native_rank.h": "6f21ef972190dc65545e0b9109ab6b529881fbe1e8be3acb198441c95a1f320c",
+    "_native_segmentation.h": "c0360b03583067e53509b822c34ec544d4dd4c218e9d1a2638df7a1803c503e6",
+    "_native_source.h": "ff0fba96f09dfe103887b564e68f987b3840431c2d569558f204e29ec1c1bc5e",
+    "_text_backend.py": "b8268cbc11d49be34fa83e1c8d7a46b481f2caf159ab7f4425f8198e76063b45",
+    "aml.py": "15b8be5df14904be80772cc2825f57dc7732bb77437ff375ce7235b6fe83c8af",
+    "cli.py": "5c7e8d571d0fd641d142dec00f73ed8fd7d2e224515e673beecfc018b8f53947",
+    "clients.py": "b1329fb564acc79a14e2d281bae0687224d63323ac129aa602899a4d0f0b576c",
+    "context_budget.py": "cab5bb22c729a56ab7a0b8464beabe0f619bbcc9219c22246c47367a2b2014d9",
+    "directory.py": "019d1b06482c2287cc5f192d44d2a379753f83910a1945dd3ad77834bbfb9e6d",
+    "evidence_pack.py": "bed65c5356196e980765f6fc5ed3a69bffd05c089a3134bdce1efdde5f6f6fdf",
+    "evidence_pack_fast.py": "73787438f1e7956903b26acc6e3e33d82c3422056b24a1491df205b49d1bb3df",
+    "formats.py": "9b03524f6ae77aa1f0b73b4b74266da506421919135a6975ea692cac30eb48d1",
+    "importers.py": "aa5c0ab87f4727762f9e69af7cf2ea539f0c1ab73bf8f524714a2935356ffcc8",
+    "integration.py": "ea0447b2e04c266b3a269315f1c11c4b2d9fba14eb9e2702cd7368413df301ff",
+    "maintenance.py": "a9fb2d53b2afc7fcf8347750118b6f581dbdd80dbb270f1808daa14af73ba7ba",
+    "mcp_server.py": "e438d4769fda40a993580324ff695cdddade2c881a5cb1db05b17687e6ced8c4",
+    "paths.py": "d7865c48e2c09eca14c00b20efd306f591d3876fa5c19ba39c2716eb09be7137",
+    "precision_recall.py": "3a4851fb2f6a2b6f005ca0584966b0299c479f2b62ef62e8f347299d88af2209",
+    "scope.py": "58eeaf7257b65275550507582ee25a62aaf19734bceb6f6cc253cf4febb60f2c",
+    "segmentation.py": "4eb0eb70fc3a0751a511811fcf54a147e78a427d93a719cda060cc01c0aa6f8b",
+    "semantic.py": "76aaaf40144146c5b3e6c542c1a3dedcad1a19f78d654da613dc085586bec6fd",
+    "service.py": "2ab8da2433fb3573547f8c16fb0fccaa0493da5ba001d18d74b5da3622cc0c3a",
+    "store.py": "7e8157f651204fcbad01e28fb968d8bb22957b8c578189bb36ce4ac981aba8a1",
+    "sync.py": "bd149afe6bb93594cfb64bcfd908eb358fb31b3e2c0ca741edac72d705b64372",
+    "text.py": "b27b2a4992d1530736b502f00d80b6c442ccaca534b16c1eb6a750e31436b6c7",
+    "token_budget.py": "910de5a73eecbf3b6ebde521c2a274f3d31ba251a90f12a46abd3e0f3d2dbfce",
+    "web.py": "dc3be1b8dda2f46c6dc8312e64e4b7f9c1a1cc2fca15bbba639c71c8d04f34d1"
+  },
+  "referenceFiles": {
+    "benchmarks/reports/round4-20261211/convomem/freeze.json": "894e94fde21b36823db8fcc7fd1b1695e8492d686990675dbf3002cb01e7ee32",
+    "benchmarks/reports/round4-20261211/convomem/summary.json": "3f0e26e34e168e2a729e213ff00e25beaf898bfa779c74d98fe214075d91eb76",
+    "benchmarks/reports/round4-20261211/convomem/trial-1/scored.json.gz": "b014fdc0cffb43c826e12f5be17a948ab8bec8c6a0805e14fb8b3413b2b2c0e2",
+    "benchmarks/reports/round4-20261211/convomem/source-count-diagnostic.json": "4a61b4b5b668e46873c098d9c3f506ef16221e755324684374a3fa62a4640619",
+    "benchmarks/reports/round4-20261211/convomem/source-manifest.json": "95652a12670bbf16e3f5518981406529d7ad0327d58fde4efba693156f3f1ec6",
+    "benchmarks/reports/round4-20261211/convomem/input-preflight.json": "cefbda194f5510d3fe80e6584ff2b844c66897199a133501653227eff06739fb",
+    "benchmarks/reports/round4-20261211/dialogue/hybrid-freeze.json": "4507d22393a20ce7401e81186c464161d34bdebb0213c0cf2be8c37b1593b16a"
+  },
+  "runtime": {
+    "python": "3.12",
+    "onnxruntime": "1.24.3",
+    "tokenizers": "0.22.2",
+    "numpy": "2.4.3",
+    "node": "24",
+    "crossEncoderThreads": 2,
+    "semanticThreads": 1,
+    "pythonFullVersion": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+    "nativeBinarySha256": "e31e3bbed69978328b80b1f2dc27589b3833153dcdf3c31388d4ee231b2ca243"
+  },
+  "syntheticTestReceiptSha256": "ca01c7a801c1be9049980864d033aa0787df6476055e63d8e1c8f9570faa81ad",
+  "modelDownloadReceiptSha256": "6e3ce1f06a5c020343d0766d23540ba423fb0b3472c6f9e25b0f413552d48852",
+  "storageFreeBytesBeforeTrial": 396689408
+}

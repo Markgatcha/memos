@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "runtimes": [
+    "Python3.12.16/zlib1.3.2",
+    "Python3.13.5/zlib1.3.1"
+  ],
+  "each_runtime": "12 fixtures / 24 compression checks: two inventories and six historical receipts reproduce exact published bytes; six tar headers stay unchanged.",
+  "not_executed": "Python3.10/3.11; no model queries.",
+  "full_report": {
+    "path": "gzip-inventory-compatibility.full.json.gz",
+    "bytes": 1002,
+    "sha256": "a71c2f09e749055f3e1ee06583554df6f42d41e129f7f8f8b60e7e81410d4839",
+    "raw_bytes": 2096,
+    "raw_sha256": "2f538a4ff49bb732ad1e8f5cca3db9438318eff9f2cc8979a4cffb7731a33da4"
+  }
+}

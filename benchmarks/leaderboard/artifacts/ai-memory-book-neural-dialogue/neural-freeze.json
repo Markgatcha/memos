@@ -1,0 +1,140 @@
+{
+  "utc": "2026-12-10T08:53:50.546237+00:00",
+  "selection": "budget_n40_ctx0.75_lex12",
+  "development_conversations": [
+    0,
+    1
+  ],
+  "heldout_conversations": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "development": {
+    "name": "budget_n40_ctx0.75_lex12",
+    "params": {
+      "candidates": 40,
+      "context_mix": 0.75,
+      "lexical_weight": 12,
+      "base_near2": 2.5,
+      "base_ask_forward": 1.5
+    },
+    "at5": {
+      "hitRate": 0.8642384105960265,
+      "evidenceRecall": 0.811092715231788,
+      "evidenceRecallMicro": 0.7244094488188977,
+      "allEvidenceRecall": 0.7649006622516556,
+      "precision": 0.18294701986755038,
+      "precisionMicro": 0.18290258449304175,
+      "mrr": 0.6637969094922738,
+      "ndcg": 0.6836236223123113,
+      "questionCount": 302
+    },
+    "at10": {
+      "hitRate": 0.9006622516556292,
+      "evidenceRecall": 0.859326710816777,
+      "evidenceRecallMicro": 0.7847769028871391,
+      "allEvidenceRecall": 0.8211920529801324,
+      "precision": 0.10055844633659246,
+      "precisionMicro": 0.09996656636576395,
+      "mrr": 0.6687335751077472,
+      "ndcg": 0.7012698062916806,
+      "questionCount": 302
+    },
+    "perCategory": {
+      "adversarial": {
+        "questionCount": 71,
+        "hitAt10": 0.9859154929577465,
+        "evidenceRecallAt10": 0.9859154929577465,
+        "allEvidenceRecallAt10": 0.9859154929577465,
+        "precisionAt10": 0.10156494522691695,
+        "mrr": 0.6832830315224683,
+        "ndcgAt10": 0.7556985875120495
+      },
+      "multi_hop": {
+        "questionCount": 43,
+        "hitAt10": 0.7674418604651163,
+        "evidenceRecallAt10": 0.5120155038759691,
+        "allEvidenceRecallAt10": 0.27906976744186046,
+        "precisionAt10": 0.1205980066445183,
+        "mrr": 0.46828165374677,
+        "ndcgAt10": 0.4006062161430744
+      },
+      "open_domain": {
+        "questionCount": 11,
+        "hitAt10": 0.5454545454545454,
+        "evidenceRecallAt10": 0.45454545454545453,
+        "allEvidenceRecallAt10": 0.36363636363636365,
+        "precisionAt10": 0.09545454545454546,
+        "mrr": 0.356060606060606,
+        "ndcgAt10": 0.32284368804331903
+      },
+      "single_hop": {
+        "questionCount": 114,
+        "hitAt10": 0.8947368421052632,
+        "evidenceRecallAt10": 0.8903508771929824,
+        "allEvidenceRecallAt10": 0.8859649122807017,
+        "precisionAt10": 0.09307992202729028,
+        "mrr": 0.6709795321637426,
+        "ndcgAt10": 0.7230103468576946
+      },
+      "temporal": {
+        "questionCount": 63,
+        "hitAt10": 0.9682539682539683,
+        "evidenceRecallAt10": 0.9682539682539683,
+        "allEvidenceRecallAt10": 0.9682539682539683,
+        "precisionAt10": 0.1001700680272108,
+        "mrr": 0.8396825396825397,
+        "ndcgAt10": 0.8718786409893075
+      }
+    },
+    "latency": {
+      "p50": 0,
+      "p95": 0,
+      "mean": 0
+    },
+    "perConversation": [
+      {
+        "hitRate": 0.8934010152284264,
+        "evidenceRecall": 0.8515228426395939,
+        "evidenceRecallMicro": 0.772,
+        "allEvidenceRecall": 0.8121827411167513,
+        "precision": 0.09967367657722995,
+        "precisionMicro": 0.09892362890825218,
+        "mrr": 0.6623217307227459,
+        "ndcg": 0.6917008597313984,
+        "questionCount": 197
+      },
+      {
+        "hitRate": 0.9142857142857143,
+        "evidenceRecall": 0.873968253968254,
+        "evidenceRecallMicro": 0.8091603053435115,
+        "allEvidenceRecall": 0.8380952380952381,
+        "precision": 0.10221844293272847,
+        "precisionMicro": 0.10192307692307692,
+        "mrr": 0.6807634164777023,
+        "ndcg": 0.7192229726952581,
+        "questionCount": 105
+      }
+    ],
+    "rankingsSha256": "98590360fcc1c9679ee8c121afc68eeb259c201c2d486565615a1bf566ba764c"
+  },
+  "files": {
+    "neural_dialogue.py": "399f515d60da01aa63e82671a2e0088847ba7fee3860b2f74a52e5b279ef8939",
+    "neural_search.py": "ec2b90203cf923a45f8eb355cd92271643d993516d7873f04adca8f645ba385f",
+    "neural_replay.mjs": "51b3a28e89f9fd356be975010513a28c4f41d3b5d37470bca8a20ddfc1aa526c",
+    "neural_independent_compare.py": "2d67b783ca746b6d44dc0b50c38f6f7a93411238cdbb27127f828809333d3bc6",
+    "rerank.py": "9313d79dfe10fef5f42882874d5ae5d9a2a761c2cc2bec1890bb9abcbf3d1718",
+    "baseline.py": "eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+    "models/manifest.json": "ab45fbbaa1902d50761e45ef3b3a26ec35e9c29f5c6d5f2298bd28cb51336d5b",
+    "models/rerank.onnx": "3573b6b9593cb2f75987a31815d409ca3dd8808629118fd20451bb1a5d90cec7",
+    "models/tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"
+  },
+  "holdout_access": "No questions, gold, results, or statistics from conversations 2-9 inspected before this freeze. Parameters and source are final for the first full test.",
+  "development_scoring_caveat": "Development logits were computed in eighty-candidate batches, then restricted to the first forty. The final source and fusion match these cached development rankings exactly. Full evaluation performs fresh inference in forty-candidate batches."
+}

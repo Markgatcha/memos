@@ -1,0 +1,110 @@
+{
+  "createdAt": "2026-12-11T08:03:25.744929+00:00",
+  "experiment": "ConvoMem-specific fixed six-candidate development after known public Round4 transfer",
+  "sourceBaseCommit": "e62b3014f606049ecd03352148d3f3440e8bfcf8",
+  "inputs": {
+    "all": 525,
+    "development": 105,
+    "historicalCheck": 420,
+    "sourceOnlySha256": "1a4292d7e4a419d84c4b3f3a5c120f7320e5efe5889024b1d2f70410cbfc31c8"
+  },
+  "splitFile": "split.json",
+  "candidates": [
+    {
+      "name": "control",
+      "selection": {
+        "dense_candidates": 40,
+        "context_mix": 0.75,
+        "fusion_weight": 0,
+        "protected": 5,
+        "neighbor_penalty": 0
+      },
+      "distanceToControl": 0.0,
+      "tieOrder": 0
+    },
+    {
+      "name": "mix025-protected5",
+      "selection": {
+        "dense_candidates": 40,
+        "context_mix": 0.25,
+        "fusion_weight": 0,
+        "protected": 5,
+        "neighbor_penalty": 0
+      },
+      "distanceToControl": 0.5,
+      "tieOrder": 1
+    },
+    {
+      "name": "mix050-protected5",
+      "selection": {
+        "dense_candidates": 40,
+        "context_mix": 0.5,
+        "fusion_weight": 0,
+        "protected": 5,
+        "neighbor_penalty": 0
+      },
+      "distanceToControl": 0.25,
+      "tieOrder": 2
+    },
+    {
+      "name": "mix100-protected5",
+      "selection": {
+        "dense_candidates": 40,
+        "context_mix": 1.0,
+        "fusion_weight": 0,
+        "protected": 5,
+        "neighbor_penalty": 0
+      },
+      "distanceToControl": 0.25,
+      "tieOrder": 3
+    },
+    {
+      "name": "mix050-protected3",
+      "selection": {
+        "dense_candidates": 40,
+        "context_mix": 0.5,
+        "fusion_weight": 0,
+        "protected": 3,
+        "neighbor_penalty": 0
+      },
+      "distanceToControl": 0.45,
+      "tieOrder": 4
+    },
+    {
+      "name": "mix075-protected3",
+      "selection": {
+        "dense_candidates": 40,
+        "context_mix": 0.75,
+        "fusion_weight": 0,
+        "protected": 3,
+        "neighbor_penalty": 0
+      },
+      "distanceToControl": 0.2,
+      "tieOrder": 5
+    },
+    {
+      "name": "mix075-protected8",
+      "selection": {
+        "dense_candidates": 40,
+        "context_mix": 0.75,
+        "fusion_weight": 0,
+        "protected": 8,
+        "neighbor_penalty": 0
+      },
+      "distanceToControl": 0.3,
+      "tieOrder": 6
+    }
+  ],
+  "sourcePolicy": "Every selected question gets a fresh native store and original semantic vectors. Every original speaker/text message is ingested. Only question and sessions enter feature inference; evaluation IDs, gold, answers and categories remain offline.",
+  "returnedCap": "min(10,max(0,N-1))",
+  "featureCollection": "One real original HybridDialogue.hybrid_features pass per selected question, preserving original first40/extra and16-item cross-encoder batches. All7 selections use the same frozen source-only features. Empty/zero-cap cases retained with empty ranking.",
+  "developmentGate": "Each primary recall metric must be >= freshly computed control within1e-12 float tolerance and at least one must improve by>1e-12. Reject all failing candidates.",
+  "selectionRule": "Among passing six candidates maximize allEvidenceRecall, then evidenceRecall, then hitRate; break exact metric ties by lower distanceToControl then declared tieOrder. No additional candidates after dev scores.",
+  "fullContinuation": "Only after root coordination, freeze selected source/config and execute one complete525 trial scored by unchanged official module. All3 primary recalls must non-regress vs preserved Round4 hybrid within1e-12 and at least one improve by>1e-12 before exactly2 unchanged fresh repeats. If failed, retain one complete attempt and stop. Preserve all repeats regardless of results.",
+  "timing": "Development times describe shared feature generation, not per-candidate provider latency.",
+  "exposure": "All public525 were previously observed. New ConvoMem-specific development replaces the untuned-transfer designation for any new selected candidate. No hidden-test/generalization/significance claim.",
+  "priorRejectedPerformanceExperiments": [
+    "../dialogue/PERFORMANCE-RESULT.md",
+    "../dialogue/COVERAGE-RESULT.md"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "scientific_commit": "33b2dd402067dbedc42658830634a81fb6a18f99",
+  "harness_commit": "8916d41abbe2022cbfa9bc631e580a66fbb230b9",
+  "validation_commit": "b05c472e8bdfc3f58ad2df292a298e2596345bbc",
+  "original_scientific_closure_files": 87,
+  "file_count": 160,
+  "total_bytes": 2923021,
+  "archive": {
+    "path": "evidence.tar.gz",
+    "bytes": 940011,
+    "sha256": "ef5612eb33f597ed69b6e1b70a571abad2ec096ff81e6c1163d0685a12891f0c",
+    "files": 122,
+    "uncompressed_bytes": 2594300
+  },
+  "complete_development_candidates": 7,
+  "original_full_trials": [
+    1,
+    2,
+    3
+  ],
+  "separate_portable_validation": true,
+  "inventory_format": "gzip-json-v1",
+  "inventory": {
+    "path": "evidence-index.full.json.gz",
+    "bytes": 14789,
+    "sha256": "6df800a3362a923f9da9fa41836548e803632677119abb28b9e1d5ff9022e208",
+    "raw_bytes": 87724,
+    "raw_sha256": "f5f7ec755bf428a61dcd8322fed30d0a6bfc0acef8e2070e4b3467633cbc78af"
+  }
+}

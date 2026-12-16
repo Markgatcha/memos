@@ -1,0 +1,138 @@
+{
+  "utc": "2026-12-10T08:45:29.988738+00:00",
+  "selection": "askterm_n2.5_a2.0",
+  "development_conversations": [
+    0,
+    1
+  ],
+  "heldout_conversations": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "development_questions": 304,
+  "development_scoreable_questions": 302,
+  "development_metrics": {
+    "name": "selected_lexical",
+    "params": {
+      "near2": 2.5,
+      "ask_forward": 2,
+      "ask_terms": true
+    },
+    "at5": {
+      "hitRate": 0.7880794701986755,
+      "evidenceRecall": 0.7410044150110375,
+      "evidenceRecallMicro": 0.6719160104986877,
+      "allEvidenceRecall": 0.7019867549668874,
+      "precision": 0.1697019867549674,
+      "precisionMicro": 0.16964877402253148,
+      "mrr": 0.594150110375276,
+      "ndcg": 0.6158510042003421,
+      "questionCount": 302
+    },
+    "at10": {
+      "hitRate": 0.8874172185430463,
+      "evidenceRecall": 0.8386865342163354,
+      "evidenceRecallMicro": 0.7690288713910761,
+      "allEvidenceRecall": 0.7947019867549668,
+      "precision": 0.09857169136970502,
+      "precisionMicro": 0.09796054831160148,
+      "mrr": 0.606621202564911,
+      "ndcg": 0.6483652199057632,
+      "questionCount": 302
+    },
+    "perCategory": {
+      "adversarial": {
+        "questionCount": 71,
+        "hitAt10": 0.9154929577464789,
+        "evidenceRecallAt10": 0.9154929577464789,
+        "allEvidenceRecallAt10": 0.9154929577464789,
+        "precisionAt10": 0.09452269170579021,
+        "mrr": 0.5872065727699529,
+        "ndcgAt10": 0.6661023208824381
+      },
+      "multi_hop": {
+        "questionCount": 43,
+        "hitAt10": 0.813953488372093,
+        "evidenceRecallAt10": 0.5065891472868217,
+        "allEvidenceRecallAt10": 0.23255813953488372,
+        "precisionAt10": 0.1205980066445183,
+        "mrr": 0.4697305278700626,
+        "ndcgAt10": 0.3930422328790217
+      },
+      "open_domain": {
+        "questionCount": 11,
+        "hitAt10": 0.5454545454545454,
+        "evidenceRecallAt10": 0.45454545454545453,
+        "allEvidenceRecallAt10": 0.36363636363636365,
+        "precisionAt10": 0.09545454545454546,
+        "mrr": 0.3212121212121212,
+        "ndcgAt10": 0.30720617597624783
+      },
+      "single_hop": {
+        "questionCount": 114,
+        "hitAt10": 0.8859649122807017,
+        "evidenceRecallAt10": 0.881578947368421,
+        "allEvidenceRecallAt10": 0.8771929824561403,
+        "precisionAt10": 0.09220272904483415,
+        "mrr": 0.5885233918128656,
+        "ndcgAt10": 0.6582844611486134
+      },
+      "temporal": {
+        "questionCount": 63,
+        "hitAt10": 0.9682539682539683,
+        "evidenceRecallAt10": 0.9682539682539683,
+        "allEvidenceRecallAt10": 0.9682539682539683,
+        "precisionAt10": 0.1001700680272108,
+        "mrr": 0.8045162509448224,
+        "ndcgAt10": 0.8442622080699835
+      }
+    },
+    "latency": {
+      "p50": 0,
+      "p95": 0,
+      "mean": 0
+    },
+    "perConversation": [
+      {
+        "hitRate": 0.8984771573604061,
+        "evidenceRecall": 0.8472927241962774,
+        "evidenceRecallMicro": 0.776,
+        "allEvidenceRecall": 0.7969543147208121,
+        "precision": 0.10018129079042792,
+        "precisionMicro": 0.09943618657098924,
+        "mrr": 0.6167210539037948,
+        "ndcg": 0.6566543065628587,
+        "questionCount": 197
+      },
+      {
+        "hitRate": 0.8666666666666667,
+        "evidenceRecall": 0.8225396825396826,
+        "evidenceRecallMicro": 0.7557251908396947,
+        "allEvidenceRecall": 0.7904761904761904,
+        "precision": 0.09555177626606183,
+        "precisionMicro": 0.09519230769230769,
+        "mrr": 0.5876719576719578,
+        "ndcg": 0.6328133144634034,
+        "questionCount": 105
+      }
+    ],
+    "rankingsSha256": "004751db439eedde7f481b94f766dee5138f782c19a59b8267b3c7e9e82a8d17"
+  },
+  "files": {
+    "dialogue.py": "8db3378960e205571d9eafba9d18214ecc900887593b37632033d17fe34c43e5",
+    "baseline.py": "eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+    "search.py": "4e96488cd6d6f9b620bb03c2eb74b37fee127dbea5c14fbacd79ceedc11029d5",
+    "replay.mjs": "80f482ad37c36d8bab6f52be6e7689fc1a96b8654b324796d356ac9d68f0aa06",
+    "independent_compare.py": "5762e189a643cff38f59ad65a501a676910085474b4f3e8fb8fffb62821fdf84",
+    "candidate.py": "c1eac42033c584e2c49cc198af525a69a573f0f1734051bc8831fe9a8d83f4f4",
+    "experiment.py": "e764f061a008b2b796cfc1a18229af7baa8ac40a20ea0f32d84ab64e6fcb2e2f",
+    "score_dev.mjs": "549d934b0568336cd80a92685b5fa1620a341369051432ba51fb6bb2f66fd640"
+  },
+  "holdout_access": "No questions, evidence, results, or statistics from conversations 2-9 have been inspected. Lexical selection is final; optional neural development remains isolated until separately frozen."
+}

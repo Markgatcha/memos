@@ -1,0 +1,49 @@
+{
+  "workflowRunUrl": "https://github.com/Afloat16/AI-Memory-Book/actions/runs/48510514667",
+  "sourceCommit": "e2c58e5ff9f330b7cf051ca57124b35c464f25f5",
+  "verification": "Parent downloaded all three GitHub artifact ZIPs and verified their SHA-256 digests against GitHub metadata. Per-question records were then independently audited locally.",
+  "artifacts": [
+    {
+      "id": 16388931406,
+      "name": "neural-repeat-1",
+      "size_in_bytes": 160424,
+      "digest": "sha256:aed4c653be9a920133226926a1207952b664374b7ff9e89a05ffa3912aa5746e",
+      "created_at": "2026-12-10T09:35:30Z",
+      "workflow_run": {
+        "id": 48510514667,
+        "repository_id": 1453729431,
+        "head_repository_id": 1453729431,
+        "head_branch": "validation/evidence-iteration-20261210",
+        "head_sha": "e2c58e5ff9f330b7cf051ca57124b35c464f25f5"
+      }
+    },
+    {
+      "id": 16387781427,
+      "name": "neural-repeat-2",
+      "size_in_bytes": 160440,
+      "digest": "sha256:4e6f2d183da512ea231e5b7772c719c29f1fda81293e780d93d888f8db37e0da",
+      "created_at": "2026-12-10T09:21:52Z",
+      "workflow_run": {
+        "id": 48510514667,
+        "repository_id": 1453729431,
+        "head_repository_id": 1453729431,
+        "head_branch": "validation/evidence-iteration-20261210",
+        "head_sha": "e2c58e5ff9f330b7cf051ca57124b35c464f25f5"
+      }
+    },
+    {
+      "id": 16386389978,
+      "name": "neural-repeat-3",
+      "size_in_bytes": 160005,
+      "digest": "sha256:02ff51d6cf9cc9e21728488085e2aa503f53cc989202d6ec4e829ef262007a22",
+      "created_at": "2026-12-10T09:20:55Z",
+      "workflow_run": {
+        "id": 48510514667,
+        "repository_id": 1453729431,
+        "head_repository_id": 1453729431,
+        "head_branch": "validation/evidence-iteration-20261210",
+        "head_sha": "e2c58e5ff9f330b7cf051ca57124b35c464f25f5"
+      }
+    }
+  ]
+}

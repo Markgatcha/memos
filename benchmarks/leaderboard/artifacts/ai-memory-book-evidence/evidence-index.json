@@ -1,0 +1,59 @@
+{
+  "format_version": 1,
+  "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
+  "description": "Every original artifact is retained or packed losslessly; scoring and original source bytes are unchanged.",
+  "bundles": [
+    "ai-memory-book",
+    "ai-memory-book-convomem",
+    "ai-memory-book-hybrid-dialogue",
+    "ai-memory-book-longmemeval-s",
+    "ai-memory-book-neural-dialogue"
+  ],
+  "file_count": 399,
+  "total_bytes": 21613631,
+  "archives": [
+    {
+      "path": "ai-memory-book-evidence/payloads/ai-memory-book.tar.gz",
+      "bytes": 3276,
+      "sha256": "02861462e346ba9794d5f209e1b3da7660ee8f5d98965b2ddeabea8e9e07abf5",
+      "files": 1,
+      "uncompressed_bytes": 23831
+    },
+    {
+      "path": "ai-memory-book-evidence/payloads/ai-memory-book-convomem.tar.gz",
+      "bytes": 175141,
+      "sha256": "7c4aa08fc07d3dd56213207f89b2f79c9f399dc56ec1c6c6f4261ecf384144bd",
+      "files": 48,
+      "uncompressed_bytes": 1038372
+    },
+    {
+      "path": "ai-memory-book-evidence/payloads/ai-memory-book-hybrid-dialogue.tar.gz",
+      "bytes": 994644,
+      "sha256": "5ffe19b9d85abb197eaf91238c23523a2faf74463846330be5439f9196abcf1b",
+      "files": 136,
+      "uncompressed_bytes": 7005650
+    },
+    {
+      "path": "ai-memory-book-evidence/payloads/ai-memory-book-longmemeval-s.tar.gz",
+      "bytes": 34058,
+      "sha256": "a1cf7abc9bb1a540b2d1ef59002c218e45ab2cb8df9a7e2428f8bea54e5a7e79",
+      "files": 18,
+      "uncompressed_bytes": 309117
+    },
+    {
+      "path": "ai-memory-book-evidence/payloads/ai-memory-book-neural-dialogue.tar.gz",
+      "bytes": 1844489,
+      "sha256": "36d48b9830285c1c9ba150121b13e17453c7938535f3e108fee8a595024fd306",
+      "files": 51,
+      "uncompressed_bytes": 10509486
+    }
+  ],
+  "inventory_format": "gzip-json-v1",
+  "inventory": {
+    "path": "evidence-index.full.json.gz",
+    "bytes": 29752,
+    "sha256": "a663a19fad8f4b49d756df47bf1c18004a77ab8d66dfd50af987767a392d5baa",
+    "raw_bytes": 136832,
+    "raw_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5"
+  }
+}

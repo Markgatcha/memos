@@ -1,0 +1,419 @@
+#!/usr/bin/env python3
+"""Independent synthetic, black-box review of the LongMemEval replay package.
+
+This never runs retrieval, reads original question receipts, downloads a model,
+or writes into the supplied artifact directory. Tested entrypoints are copied
+into an automatically removed scratch directory. Positive controls accompany
+the negative validation cases so unrelated process failures cannot count as
+protection. Run with the pinned native Python environment supplied by --python.
+"""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import tempfile
+import time
+from zoneinfo import ZoneInfo
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def dump(path, value):
+    Path(path).write_text(json.dumps(value, indent=2, allow_nan=False) + "\n")
+
+
+def load(path):
+    def bad(value):
+        raise ValueError(f"Non-finite JSON value: {value}")
+    return json.loads(Path(path).read_text(), parse_constant=bad)
+
+
+def rows(mode="perfect"):
+    result = []
+    for i in range(500):
+        returned = [] if mode == "empty" else [f"gold-{i}" if mode == "perfect" else f"wrong-{i}"]
+        result.append({
+            "ordinal": i,
+            "questionId": f"synthetic-{i:04d}" + ("_abs" if i >= 470 else ""),
+            "category": "synthetic",
+            "relevantIds": [f"gold-{i}"],
+            "corpusSize": 40,
+            "ingestionMs": 1,
+            "nativeMs": 1,
+            "featureMs": 1,
+            "retrievedIds": {"native": returned, "personal": list(returned)},
+        })
+    return result
+
+
+def receipt(path, values):
+    raw = "".join(json.dumps(value, separators=(",", ":")) + "\n" for value in values)
+    Path(path).write_bytes(gzip.compress(raw.encode(), mtime=0))
+
+
+def tree(root):
+    result = {}
+    for path in sorted(Path(root).rglob("*")):
+        name = path.relative_to(root).as_posix()
+        if path.is_symlink():
+            result[name] = {"symlink": os.readlink(path)}
+        elif path.is_dir():
+            result[name] = {"directory": True}
+        elif path.is_file():
+            result[name] = {"sha256": digest(path), "bytes": path.stat().st_size}
+    return result
+
+
+class Review:
+    def __init__(self, args, workspace, artifact):
+        self.args, self.workspace, self.artifact = args, workspace, artifact
+        self.log, self.results, self.commands = [], [], []
+        self.env = os.environ.copy()
+        self.env.pop("PYTHONOPTIMIZE", None)
+        self.env["PYTHONDONTWRITEBYTECODE"] = "1"
+        self.env["MEMORY_BOOK_TEXT_BACKEND"] = "native"
+        self.env.pop("LME_DATA_FILE", None)
+
+    def command(self, command, env=None):
+        merged = self.env.copy()
+        if env:
+            merged.update(env)
+        command = [str(value) for value in command]
+        started = time.monotonic()
+        proc = subprocess.run(command, cwd=self.workspace, env=merged,
+                              capture_output=True, text=True, timeout=25)
+        result = {"command": command, "returncode": proc.returncode,
+                  "elapsedSeconds": round(time.monotonic() - started, 4),
+                  "stdout": proc.stdout, "stderr": proc.stderr}
+        self.commands.append(result)
+        self.log.append("$ " + shlex.join(command) + "\n" +
+                        ("PYTHONOPTIMIZE=" + merged["PYTHONOPTIMIZE"] + "\n" if "PYTHONOPTIMIZE" in merged else "") +
+                        f"exit={proc.returncode}\n{proc.stdout}{proc.stderr}\n")
+        return result
+
+    def success(self, result):
+        require(result["returncode"] == 0, result["stderr"] or result["stdout"])
+
+    def rejection(self, result, text):
+        require(result["returncode"] != 0, "Invalid input was accepted")
+        require(text in result["stderr"] + result["stdout"],
+                f"Failed for an unrelated reason; expected {text!r}: {result}")
+
+    def case(self, name, function):
+        start, first = time.monotonic(), len(self.commands)
+        try:
+            detail = function()
+            item = {"name": name, "passed": True, "detail": detail}
+        except Exception as error:
+            item = {"name": name, "passed": False, "error": f"{type(error).__name__}: {error}"}
+        item["elapsedSeconds"] = round(time.monotonic() - start, 4)
+        item["commandIndices"] = list(range(first, len(self.commands)))
+        self.results.append(item)
+        self.log.append(json.dumps(item) + "\n")
+
+    def summarize(self, folder, mode="perfect"):
+        folder.mkdir()
+        inputs = []
+        for i in (1, 2, 3):
+            name = folder / f"full-{i}.jsonl.gz"
+            receipt(name, rows(mode))
+            inputs.append(name)
+        output = folder / "measurement.json"
+        self.success(self.command([self.args.node, self.artifact / "summarize.mjs",
+                                   "--output", output, *inputs]))
+        return output
+
+    def run(self):
+        expected = self.workspace / "expected"
+        actual = self.workspace / "actual"
+
+        def explicit_runs():
+            expected.mkdir()
+            for i in (1, 2, 3):
+                receipt(expected / f"full-{i}.jsonl.gz", rows())
+            stale = expected / "full-4.jsonl.gz"
+            receipt(stale, rows("miss"))
+            before = digest(stale)
+            output = expected / "measurement.json"
+            self.success(self.command([self.args.node, self.artifact / "summarize.mjs", "--output", output,
+                                       *[expected / f"full-{i}.jsonl.gz" for i in (1, 2, 3)]]))
+            value = load(output)
+            require([run["file"] for run in value["runs"]] == [f"full-{i}.jsonl.gz" for i in (1, 2, 3)],
+                    "Summary included an unrequested stale run or changed explicit order")
+            for method in ("native", "personal"):
+                require(value["repeats"][method]["runs"] == 3, "Stale run affected repeat count")
+                require(value["repeats"][method]["metrics"]["hitRate"]["mean"] == 1,
+                        "Stale all-miss run affected the perfect synthetic mean")
+            require(digest(stale) == before, "Stale receipt changed")
+            self.summarize(actual)
+            return {"explicitRuns": 3, "staleRunsExcluded": 1, "syntheticRowsPerRun": 500,
+                    "expectedHitRate": 1, "staleRunHitRate": 0}
+        self.case("explicit_summary_excludes_stale_fourth_run", explicit_runs)
+
+        def empty_precision():
+            output = self.summarize(self.workspace / "empty", mode="empty")
+            value = load(output)
+            slices = 0
+            for run in value["runs"]:
+                for method in ("native", "personal"):
+                    metrics = run["methods"][method]
+                    selected = [metrics[key] for key in ("full", "dev", "holdout", "abstentions")]
+                    selected += list(metrics["categories"].values())
+                    for metrics_slice in selected:
+                        require(metrics_slice["precisionMicro"] == 0 and metrics_slice["precision"] == 0,
+                                "Empty returned depth did not yield finite zero precision")
+                        slices += 1
+            module = (self.artifact / "summarize.mjs").as_uri()
+            program = (f"import {{aggregate}} from {json.dumps(module)}; "
+                       "console.log(JSON.stringify(aggregate([], 'native')));")
+            result = self.command([self.args.node, "--input-type=module", "-e", program])
+            self.success(result)
+            empty = json.loads(result["stdout"])
+            require(empty["questionCount"] == 0 and all(isinstance(v, (int, float)) and v == 0 for v in empty.values()),
+                    "Empty subset produced null, NaN, or a nonzero metric")
+            return {"zeroDepthSlicesChecked": slices, "emptySubset": empty}
+        self.case("empty_depth_and_empty_subset_precision_are_zero", empty_precision)
+
+        for mode, flags, env in (("normal", [], {}), ("python_O", ["-O"], {}),
+                                 ("PYTHONOPTIMIZE_2", [], {"PYTHONOPTIMIZE": "2"})):
+            def rank_guard(flags=flags, env=env):
+                command = [self.args.python, *flags, self.artifact / "check_replay.py",
+                           expected / "measurement.json", actual / "measurement.json"]
+                result = self.command(command, env=env)
+                self.success(result)
+                require(json.loads(result["stdout"])["replayVerified"] is True, "Positive replay control failed")
+                damaged = actual / "full-2.jsonl.gz"
+                original = damaged.read_bytes()
+                tampered = rows()
+                tampered[0]["retrievedIds"]["personal"] = ["synthetic-ranking-drift"]
+                receipt(damaged, tampered)
+                try:
+                    result = self.command(command, env=env)
+                    self.rejection(result, "Ranking digest does not match receipts: personal")
+                    require('"replayVerified": true' not in result["stdout"], "False success receipt emitted")
+                finally:
+                    damaged.write_bytes(original)
+                return {"validReferenceAccepted": True, "mismatchedRankingRejected": True}
+            self.case(f"ranking_validation_survives_{mode}", rank_guard)
+
+            def source_guard(flags=flags, env=env, mode=mode):
+                output = self.workspace / f"verified-{mode}.json"
+                command = [self.args.python, *flags, self.artifact / "verify.py", "--output", output]
+                self.success(self.command(command, env=env))
+                good = load(output)
+                require(good["verifiedPortableCoreSourceFiles"] == 32, "Positive source control did not verify32 sources")
+                source_path = self.artifact / "source-hashes.json"
+                manifest_path = self.artifact / "packaging-provenance.json"
+                old_source, old_manifest = source_path.read_bytes(), manifest_path.read_bytes()
+                modified = load(source_path)
+                modified["sourceFileSha256"]["__init__.py"] = "0" * 64
+                dump(source_path, modified)
+                manifest = load(manifest_path)
+                # Keep the synthetic packaging envelope internally consistent to
+                # reach the installed-core hash check, rather than fail earlier.
+                manifest["referenceMetadataSha256"]["source-hashes.json"] = digest(source_path)
+                dump(manifest_path, manifest)
+                bad_output = self.workspace / f"invalid-{mode}.json"
+                try:
+                    result = self.command([self.args.python, *flags, self.artifact / "verify.py",
+                                           "--output", bad_output], env=env)
+                    self.rejection(result, "Installed portable core source changed: __init__.py")
+                    require(not bad_output.exists(), "Failed source verification wrote a success receipt")
+                finally:
+                    source_path.write_bytes(old_source)
+                    manifest_path.write_bytes(old_manifest)
+                return {"validPortableSourcesVerified": 32, "badExpectedCoreHashRejected": True,
+                        "noInvalidReceiptPublished": True}
+            self.case(f"source_hash_validation_survives_{mode}", source_guard)
+
+        score_dir = self.workspace / "score"
+        score_dir.mkdir()
+        good_input = score_dir / "good.jsonl.gz"
+        receipt(good_input, rows()[:2])
+
+        def scorer_control():
+            output = score_dir / "positive.json"
+            self.success(self.command([self.args.node, self.artifact / "score.mjs", good_input, "--output", output]))
+            require(load(output)["reports"]["personal"]["hitRate"] == 1, "Positive scorer control failed")
+            return {"syntheticRows": 2, "hitRate": 1}
+        self.case("scorer_positive_control", scorer_control)
+
+        def ambiguous_name():
+            ambiguous = score_dir / "results.gz"
+            ambiguous.write_bytes(good_input.read_bytes())
+            before = tree(score_dir)
+            result = self.command([self.args.node, self.artifact / "score.mjs", ambiguous])
+            self.rejection(result, "Input must end in .jsonl.gz")
+            require(tree(score_dir) == before, "Ambiguous input or neighboring files changed")
+            return {"ambiguousResultsGzRejected": True, "filesUnchanged": True}
+        self.case("scorer_results_gz_cannot_overwrite_itself", ambiguous_name)
+
+        def same_path():
+            before = tree(score_dir)
+            result = self.command([self.args.node, self.artifact / "score.mjs", good_input, "--output", good_input])
+            self.rejection(result, "Output aliases an input file")
+            require(tree(score_dir) == before, "Aliased scorer output changed the input")
+            return {"samePathRejected": True, "filesUnchanged": True}
+        self.case("scorer_rejects_explicit_input_output_alias", same_path)
+
+        def hardlink():
+            alias = score_dir / "hardlink-output.json"
+            os.link(good_input, alias)
+            before = tree(score_dir)
+            result = self.command([self.args.node, self.artifact / "score.mjs", good_input, "--output", alias])
+            self.rejection(result, "Output aliases an input file")
+            require(tree(score_dir) == before, "Hardlink output changed input contents")
+            return {"hardlinkAliasRejected": True, "filesUnchanged": True}
+        self.case("scorer_rejects_hardlink_alias", hardlink)
+
+        def existing_score():
+            output = score_dir / "existing.json"
+            output.write_text("existing independent result\n")
+            before = tree(score_dir)
+            result = self.command([self.args.node, self.artifact / "score.mjs", good_input, "--output", output])
+            self.rejection(result, "Output already exists")
+            require(tree(score_dir) == before, "Existing score was overwritten")
+            return {"existingOutputRejected": True, "filesUnchanged": True}
+        self.case("scorer_preserves_existing_output", existing_score)
+
+        # Delegate the actual inline path guard to the pinned interpreter, then
+        # stop before verification/download/inference. This proves rejection is
+        # caused by the real path guard and makes inference impossible here.
+        wrapper = self.workspace / "guard-only-python"
+        wrapper.write_text("#!/usr/bin/env bash\nset -eu\n"
+                           'if [[ "${1-}" == "-" ]]; then\n'
+                           f"  exec {shlex.quote(str(self.args.python))} \"$@\"\nfi\n"
+                           "printf '%s\\n' 'LME_INFERENCE_BLOCKED_BY_SYNTHETIC_TEST' >&2\nexit 97\n")
+        wrapper.chmod(0o755)
+        stub_env = {"LME_PYTHON": str(wrapper)}
+
+        def fresh_control():
+            output = self.workspace / "fresh-replay"
+            result = self.command(["bash", self.artifact / "replay.sh", output], env=stub_env)
+            require(result["returncode"] == 97 and "LME_INFERENCE_BLOCKED_BY_SYNTHETIC_TEST" in result["stderr"],
+                    "Fresh-output positive control did not reach the blocked verification step")
+            require(output.is_dir() and not list(output.iterdir()), "Fresh replay created unexpected files")
+            return {"freshExternalDirectoryAccepted": True, "verificationDownloadAndRetrievalNotRun": True}
+        self.case("replay_fresh_output_positive_control", fresh_control)
+
+        existing = self.workspace / "existing-replay"
+        existing.mkdir()
+        (existing / "sentinel.txt").write_text("must survive\n")
+        alias = self.workspace / "artifact-symlink"
+        alias.symlink_to(self.artifact, target_is_directory=True)
+        targets = [
+            ("reference_directory", self.artifact, "Output already exists"),
+            ("source_file", self.artifact / "run.py", "Output already exists"),
+            ("reference_descendant", self.artifact / "new-replay", "Output must be outside"),
+            ("existing_external_directory", existing, "Output already exists"),
+            ("symlink_to_reference_descendant", alias / "new-replay", "Output must be outside"),
+        ]
+        for label, target, message in targets:
+            def replay_guard(target=target, message=message):
+                before = tree(self.workspace)
+                result = self.command(["bash", self.artifact / "replay.sh", target], env=stub_env)
+                self.rejection(result, message)
+                require(result["returncode"] != 97 and "LME_INFERENCE_BLOCKED_BY_SYNTHETIC_TEST" not in result["stderr"],
+                        "Unsafe output reached a step after the path guard")
+                require(tree(self.workspace) == before, "Refused replay modified existing files or directories")
+                return {"pathRejectedBeforeFurtherWork": True, "allFixtureFilesUnchanged": True}
+            self.case(f"replay_refuses_{label}_without_mutation", replay_guard)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--artifact", required=True, type=Path)
+    parser.add_argument("--python", required=True, type=Path)
+    parser.add_argument("--node", default="node")
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--log", required=True, type=Path)
+    args = parser.parse_args()
+    args.artifact = args.artifact.absolute()
+    # Do not resolve a venv symlink: Python must retain the supplied venv prefix.
+    args.python = args.python.absolute()
+    args.output, args.log = args.output.absolute(), args.log.absolute()
+    require(not args.output.exists() and not args.log.exists(), "Review outputs must be new paths")
+    packaging = load(args.artifact / "packaging-provenance.json")
+    sources = {"freeze.json", "packaging-provenance.json", "source-hashes.json"}
+    sources.update(packaging["currentPackagingSha256"])
+    sources.update(packaging["immutableRetrievalSha256"])
+    sources.update(packaging["referenceMetadataSha256"])
+    sources.update(item["path"] for item in packaging["historicalHarness"].values())
+    require(all(not name.endswith(".gz") and (args.artifact / name).is_file() for name in sources),
+            "Source snapshot must contain only ready scripts/metadata, no original rows")
+    before = {name: digest(args.artifact / name) for name in sorted(sources)}
+    started = datetime.now(ZoneInfo("Asia/Shanghai")).isoformat()
+    with tempfile.TemporaryDirectory(prefix="lme-packaging-synthetic-", dir=Path(__file__).parent) as directory:
+        workspace = Path(directory)
+        isolated = workspace / "artifact"
+        isolated.mkdir()
+        for name in sources:
+            destination = isolated / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(args.artifact / name, destination)
+        # Historical receipt content is not part of this synthetic review. The
+        # ready verifier checks their hashes as well, so install tiny synthetic
+        # stand-ins and their own hashes in this isolated manifest only. This
+        # preserves the real source/packaging/core validation code unchanged.
+        synthetic_historical = {}
+        manifest = load(isolated / "packaging-provenance.json")
+        for name in manifest.get("historicalResultsSha256", {}):
+            path = isolated / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if name.endswith(".jsonl.gz"):
+                receipt(path, rows()[:2])
+            else:
+                dump(path, {"synthetic": True, "purpose": "hash-verification fixture"})
+            synthetic_historical[name] = digest(path)
+        if synthetic_historical:
+            manifest["historicalResultsSha256"] = synthetic_historical
+            dump(isolated / "packaging-provenance.json", manifest)
+        review = Review(args, workspace, isolated)
+        review.run()
+        after = {name: digest(args.artifact / name) for name in sorted(sources)}
+        unchanged = before == after
+        report = {
+            "status": "passed" if unchanged and all(item["passed"] for item in review.results) else "failed",
+            "startedAtAsiaShanghai": started,
+            "finishedAtAsiaShanghai": datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(),
+            "purpose": "Independent synthetic black-box regression review; no benchmark-quality claims",
+            "artifactSource": str(args.artifact),
+            "pinnedPython": str(args.python),
+            "testScriptSha256": digest(__file__),
+            "scope": "Copied scripts and synthetic receipts only; no original question rows, retrieval, model or data downloads",
+            "fixtureManifestOverrides": {
+                "description": "Only the isolated test copy replaces historical receipt hashes with synthetic fixture hashes. Frozen retrieval, scorer, source-code and installed-core pins are copied unchanged.",
+                "historicalResultsSha256": synthetic_historical,
+            },
+            "sourceFilesUnchanged": unchanged,
+            "sourceFileSha256": before,
+            "sourceFileSha256After": after,
+            "passed": sum(item["passed"] for item in review.results),
+            "failed": sum(not item["passed"] for item in review.results),
+            "cases": review.results,
+            "commands": review.commands,
+            "temporaryFixturesRemovedOnExit": True,
+        }
+        dump(args.output, report)
+        args.log.write_text("\n".join(review.log))
+    print(json.dumps({key: report[key] for key in ("status", "passed", "failed", "sourceFilesUnchanged")}))
+    return 0 if report["status"] == "passed" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

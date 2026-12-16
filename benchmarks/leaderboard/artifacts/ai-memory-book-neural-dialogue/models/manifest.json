@@ -1,0 +1,21 @@
+{
+  "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+  "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+  "files": {
+    "rerank.onnx": {
+      "source": "onnx/model_qint8_avx512.onnx",
+      "bytes": 23200716,
+      "sha256": "3573b6b9593cb2f75987a31815d409ca3dd8808629118fd20451bb1a5d90cec7"
+    },
+    "tokenizer.json": {
+      "source": "tokenizer.json",
+      "bytes": 711396,
+      "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"
+    },
+    "config.json": {
+      "source": "config.json",
+      "bytes": 794,
+      "sha256": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc"
+    }
+  }
+}
