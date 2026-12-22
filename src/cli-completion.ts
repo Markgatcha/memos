@@ -33,6 +33,7 @@ const COMMAND_DESCS: Record<string, string> = {
   store: "Store a new memory",
   retrieve: "Retrieve a memory by ID",
   search: "Search memories by text",
+  recall: "Recall local evidence with coverage scores",
   plan: "Explain the retrieval strategy for a query",
   "audit-answer": "Check an answer's claims against memories",
   drift: "Check file sources for drift",
@@ -89,6 +90,7 @@ const COMMAND_FLAGS: Record<string, string[]> = {
   init: ["--yes"],
   store: ["--type", "--ttl", "--pool", "--context", "--scope", "--tags"],
   retrieve: [],
+  recall: ["--fidelity", "--namespace", "--harness", "--limit"],
   search: [
     "--limit",
     "--pool",

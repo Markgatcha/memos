@@ -163,6 +163,16 @@ describe("applyRelevanceGate — abstention end to end", () => {
 });
 
 describe("hasExactTermMatch", () => {
+  test("common words and embedded substrings cannot rescue weak evidence", () => {
+    const results = [
+      scored("a", 0.1, { semantic: 0.05 }, "Use the pnpm workspace"),
+    ];
+    const gate = { abstainBelowSimilarity: 0.3 };
+    expect(shouldAbstain(results, "where is the npm file", gate)).toBe(true);
+    expect(shouldAbstain(results, "npm", gate)).toBe(true);
+    expect(shouldAbstain(results, "PNPM-lock.yaml", gate)).toBe(false);
+  });
+
   test("matches a term of three or more characters", () => {
     const results = [scored("a", 1, undefined, "the Eiffel Tower is tall")];
     expect(hasExactTermMatch("where is the eiffel tower", results)).toBe(true);

@@ -15,6 +15,7 @@ export const CLI_COMMANDS: readonly string[] = [
   "ingest",
   "retrieve",
   "search",
+  "recall",
   "plan",
   "audit-answer",
   "drift",
@@ -153,6 +154,14 @@ their old chunks, deleted files remove theirs.
   retrieve: `memos retrieve <id> [--json]
 
 Retrieve a single memory by its ID.`,
+  recall: `memos recall "<query>" [--fidelity adaptive|L0|L1|L2|L3]
+  [--namespace <ns>] [--harness <name|all>] [--limit <n>] [--json]
+
+Recall local evidence by weighted term coverage, without an embedding provider.
+L3 (default) returns verbatim text. Adaptive starts at the recommended level
+and escalates when needed. JSON includes the served level, text, score, ID,
+namespace and escalation history. The default limit is 10.
+  memos recall "postgres pool size" --fidelity adaptive --namespace Atlas --json`,
   search: `memos search "<query>" [--limit <n>] [--pool event|note|procedure]
   [--scope user:alice[,...]] [--harness <name|all>] [--budget-ms <n>]
   [--budget-tokens <n>] [--json]

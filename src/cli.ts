@@ -27,6 +27,7 @@
  */
 
 import { MemOS } from "./memory.js";
+import { FIDELITY_LEVELS, type FidelityRecallOptions } from "./fidelity.js";
 import { ingestPath, watchPath } from "./ingest.js";
 import { graphToMermaid } from "./graph-mermaid.js";
 import { parseScopeArg } from "./scope.js";
@@ -97,6 +98,7 @@ import {
   readFileSync,
 } from "fs";
 import * as readline from "node:readline";
+import { parseArgs } from "node:util";
 
 const args = process.argv.slice(2);
 const command = args[0];
@@ -1011,6 +1013,8 @@ Commands:
   retrieve <id>           Retrieve a memory by ID
   search <query>          Search memories by text (--pool event|note|procedure,
                           --scope user:alice[,...])
+  recall <query>          Local evidence with coverage scores and fidelity levels
+                          (--fidelity adaptive|L0|L1|L2|L3, --namespace <ns>)
   handoff "<task>"        Compact continue-here brief for another harness
                           (--to <harness>, --token-budget <n>, --json)
   forget <id>             Delete a memory by ID
@@ -1165,6 +1169,48 @@ Examples:
 `);
 }
 
+function parseRecallArgs(argv: string[]) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      db: { type: "string" },
+      json: { type: "boolean" },
+      namespace: { type: "string" },
+      harness: { type: "string" },
+      limit: { type: "string", default: "10" },
+      fidelity: { type: "string", default: "L3" },
+    },
+  });
+  const query = positionals.join(" ").trim();
+  if (!query)
+    throw new Error(
+      "Usage: memos recall <query> [--fidelity adaptive|L0|L1|L2|L3]",
+    );
+  const limit = Number(values.limit);
+  if (!Number.isSafeInteger(limit) || limit < 1) {
+    throw new Error("--limit requires a positive integer");
+  }
+  const fidelity =
+    values.fidelity === "adaptive"
+      ? "adaptive"
+      : FIDELITY_LEVELS.find((level) => level === values.fidelity);
+  if (!fidelity)
+    throw new Error("--fidelity must be adaptive, L0, L1, L2 or L3");
+  for (const key of ["db", "namespace", "harness"] as const) {
+    if (values[key] !== undefined && !values[key].trim()) {
+      throw new Error(`--${key} requires a value`);
+    }
+  }
+  const options: FidelityRecallOptions = {
+    fidelity,
+    limit,
+    harness: values.harness,
+    filter: { namespace: values.namespace },
+  };
+  return { query, options, db: values.db, json: values.json };
+}
+
 async function main(): Promise<void> {
   if (
     !command ||
@@ -1190,8 +1236,13 @@ async function main(): Promise<void> {
     }
   }
 
+  const recall = command === "recall" ? parseRecallArgs(args.slice(1)) : null;
   const dbFlagIdx = args.indexOf("--db");
-  const cliDbPath = dbFlagIdx !== -1 ? args[dbFlagIdx + 1] : undefined;
+  const cliDbPath = recall
+    ? recall.db
+    : dbFlagIdx !== -1
+      ? args[dbFlagIdx + 1]
+      : undefined;
   // --db wins, then ~/.memos/config.json (written by `memos init`), then the
   // SDK default (~/.memos/memos.db).
   const dbPath = resolveDbPath(cliDbPath);
@@ -1620,9 +1671,11 @@ async function main(): Promise<void> {
   const memos = new MemOS({
     dbPath,
     ...(cipherKey ? { cipherKey } : {}),
-    ...(embeddingsConfig
-      ? { embeddings: { ...embeddingsConfig, enabled: true } }
-      : {}),
+    ...(recall
+      ? { embeddings: { enabled: false } }
+      : embeddingsConfig
+        ? { embeddings: { ...embeddingsConfig, enabled: true } }
+        : {}),
     ...(visionEnabled || visionClipEnabled
       ? {
           vision: {
@@ -1635,6 +1688,34 @@ async function main(): Promise<void> {
   await memos.init();
 
   try {
+    if (recall) {
+      const hits = await memos.recall(recall.query, recall.options);
+      // A compact result must not also return the entire underlying node.
+      const evidence = hits.map(
+        ({ node, level, score, text, escalations, correctedFrom }) => ({
+          id: node.id,
+          correctedFrom,
+          namespace: node.namespace,
+          level,
+          score,
+          text,
+          escalations,
+        }),
+      );
+      if (recall.json) {
+        console.log(JSON.stringify(evidence, null, 2));
+      } else if (!evidence.length) {
+        console.log("No matching memories.");
+      } else {
+        for (const hit of evidence) {
+          console.log(
+            `[${hit.namespace} | ${hit.level} | ${hit.score.toFixed(3)}] ${hit.text}`,
+          );
+          console.log(`  ID: ${hit.id}`);
+        }
+      }
+      return;
+    }
     switch (command) {
       case "ingest": {
         const target = args[1];

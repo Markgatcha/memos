@@ -442,6 +442,24 @@ function namespaceInScope(
 }
 
 /** Squash a cross-encoder logit into [0,1] for score display/ordering. */
+function visibleAt(
+  node: MemoryNode,
+  filter: SearchFilter,
+  now: number,
+): boolean {
+  if (filter.validAt === undefined && filter.includeHistorical === true) {
+    return true;
+  }
+  const at = filter.validAt ?? now;
+  if ((node.validFrom ?? -Infinity) > at) return false;
+  if ((node.expiresAt ?? Infinity) * 1000 <= at) return false;
+  return (
+    node.validTo === null ||
+    node.validTo === undefined ||
+    (filter.validAt === undefined ? node.validTo > at : node.validTo >= at)
+  );
+}
+
 function sigmoid(x: number): number {
   return 1 / (1 + Math.exp(-x));
 }
@@ -1030,6 +1048,10 @@ export class MemOS {
   private listeners: Map<MemOSEvent, MemOSEventListener[]> = new Map();
   private initialised = false;
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
+  private indexTimer: ReturnType<typeof setInterval> | null = null;
+  private indexPass: Promise<void> | null = null;
+  private indexRuns = 0;
+  private indexErrors = 0;
   /** Background embedding queue. Null when no provider is configured. */
   private embeddingQueue: EmbeddingQueue | null = null;
   /**
@@ -1232,6 +1254,7 @@ export class MemOS {
       autoLinkThreshold: rest.autoLinkThreshold ?? 0.3,
       storage: rest.storage,
       sweepInterval: rest.sweepInterval ?? 60,
+      indexMaintenanceInterval: rest.indexMaintenanceInterval ?? 0,
       experimental: rest.experimental ?? {},
       // Effective-importance tuning (recency decay + access reinforcement).
       // Defaults live in `DEFAULT_IMPORTANCE_CONFIG` (src/importance.ts).
@@ -1332,6 +1355,7 @@ export class MemOS {
 
     // Start TTL sweep
     this.startSweep();
+    this.startIndexMaintenance();
 
     // Hydrate outcome-conditioned recall state once. Feedback volume is
     // explicit and small; keeping it in memory lets ranking stay sync.
@@ -2742,10 +2766,17 @@ export class MemOS {
       // Post-sort by trustScore when requested — the FTS path always
       // sorts by rank, so we re-sort here.
       const sorted = this.postSortResults(results, filter);
-      this.searchCache.set(cacheKey, {
-        results: sorted,
-        expiry: Date.now() + this.searchCacheTtlMs,
-      });
+      let expiry = Date.now() + this.searchCacheTtlMs;
+      if (filter.validAt === undefined && !filter.includeHistorical) {
+        for (const { node } of sorted) {
+          expiry = Math.min(
+            expiry,
+            node.validTo ?? Infinity,
+            (node.expiresAt ?? Infinity) * 1000,
+          );
+        }
+      }
+      this.searchCache.set(cacheKey, { results: sorted, expiry });
       return sorted;
     }
 
@@ -3342,11 +3373,13 @@ export class MemOS {
 
     // Candidate set: live graph nodes scoped by the caller's filter.
     // Sorted by id for deterministic scoring and tie order.
+    const all = this.graph.getAllNodes();
     const nodes = this.applyRecallFilter(
-      this.graph.getAllNodes(),
+      all,
       opts.filter ?? {},
       opts.harness,
     ).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const corrections = this.recallCorrections(query, opts, all, nodes);
 
     // Effective-importance tie-break, configured only. Exact score ties
     // in `recall()` resolve by node id today; when the `importance`
@@ -3383,7 +3416,10 @@ export class MemOS {
       const docs = nodes.map((n) => levelText(n, level));
       const scores = scoreLevelCorpus(query, docs);
       hits = nodes
-        .map((node, i) => ({ node, score: scores[i]! }))
+        .map((node, i) => ({
+          node,
+          score: corrections.has(node.id) ? 1 : scores[i]!,
+        }))
         .filter((h) => h.score >= threshold)
         .sort((a, b) => {
           if (b.score !== a.score) return b.score - a.score;
@@ -3433,6 +3469,9 @@ export class MemOS {
 
     return hits.map((h) => ({
       node: h.node,
+      ...(corrections.has(h.node.id)
+        ? { correctedFrom: corrections.get(h.node.id) }
+        : {}),
       level,
       text: levelText(h.node, level),
       score: h.score,
@@ -3442,9 +3481,84 @@ export class MemOS {
   }
 
   /**
-   * Scope the recall candidate set. Mirrors the `SearchFilter` fields
-   * that make sense for an in-memory scan (namespace / type / tags /
-   * pool); full-text and vector legs live in `search()`. The harness
+   * Only a full historical match is evidence for a replacement. Traverse
+   * bounded, unambiguous SDK supersession links; a merge is not a revision.
+   */
+  private recallCorrections(
+    query: string,
+    opts: FidelityRecallOptions,
+    all: MemoryNode[],
+    live: MemoryNode[],
+  ): Map<string, string> {
+    const resolved = new Map<string, string>();
+    const filter = opts.filter ?? {};
+    if (
+      opts.followCorrections === false ||
+      filter.includeHistorical ||
+      filter.validAt !== undefined ||
+      filter.quarantinedOnly ||
+      !live.length
+    ) {
+      return resolved;
+    }
+    const now = Date.now();
+    const past = all.filter(
+      (n) =>
+        (n.validTo ?? Infinity) <= now &&
+        !n.quarantined &&
+        (n.validFrom ?? -Infinity) <= now &&
+        (n.expiresAt ?? Infinity) * 1000 > now,
+    );
+    if (!past.length) return resolved;
+    const versions = this.applyRecallFilter(
+      past,
+      { ...filter, includeHistorical: true },
+      opts.harness,
+    );
+    const scores = scoreLevelCorpus(
+      query,
+      versions.map((n) => n.content),
+    );
+    const starts = versions.filter((_, i) => scores[i] === 1);
+    if (!starts.length) return resolved;
+    const allowed = new Map(
+      [...versions, ...live].map((node) => [node.id, node]),
+    );
+    for (const start of starts) {
+      let node = start;
+      const seen = new Set<string>();
+      while (seen.size < 32 && !seen.has(node.id)) {
+        seen.add(node.id);
+        if ((node.validTo ?? Infinity) > now) {
+          if (!resolved.has(node.id)) resolved.set(node.id, start.id);
+          break;
+        }
+        const targets = new Set(
+          this.graph
+            .getEdgesForNode(node.id)
+            .filter(
+              (e) =>
+                e.sourceId === node.id &&
+                e.relation === "temporal_precedes" &&
+                e.metadata?.superseded === true &&
+                e.metadata?.consolidation !== "merge" &&
+                (e.validFrom ?? -Infinity) <= now,
+            )
+            .map((e) => e.targetId),
+        );
+        if (targets.size !== 1) break;
+        const next = allowed.get([...targets][0]!);
+        if (!next || next.quarantined || next.namespace !== start.namespace)
+          break;
+        node = next;
+      }
+    }
+    return resolved;
+  }
+
+  /**
+   * Filter before scoring so hidden rows cannot affect IDF or escalation.
+   * Full-text and vector legs live in `search()`. The harness
    * scope comes from the explicit argument first, then
    * `filter.harness` — `"all"` (or unset) keeps every harness.
    */
@@ -3453,23 +3567,18 @@ export class MemOS {
     filter: SearchFilter,
     harness?: string,
   ): MemoryNode[] {
-    const pools = filter.pool
-      ? Array.isArray(filter.pool)
-        ? filter.pool
-        : [filter.pool]
-      : null;
+    const scope = { ...filter, ...this.resolveScopeFilter(filter) };
+    const now = Date.now();
     const harnessScope = harness ?? filter.harness;
     return nodes.filter((n) => {
-      if (filter.namespace && n.namespace !== filter.namespace) return false;
+      // Fidelity recall historically scopes exclusively. Only add the
+      // shared namespace when the caller explicitly requests it.
       if (
-        filter.namespacePrefix &&
-        !n.namespace.startsWith(filter.namespacePrefix)
+        !namespaceInScope(n.namespace, scope) &&
+        !(filter.includeSharedScope && n.namespace === "default")
       )
         return false;
-      if (filter.type && n.type !== filter.type) return false;
-      if (pools && !pools.includes(n.pool ?? "event")) return false;
-      if (filter.tags && filter.tags.some((t) => !n.tags.includes(t)))
-        return false;
+      if (!this.passesStructuredFilter(n, filter, now)) return false;
       if (
         harnessScope &&
         harnessScope !== "all" &&
@@ -3701,21 +3810,20 @@ export class MemOS {
       const now = Date.now();
       const weight = importance.rankingWeight ?? DEFAULT_IMPORTANCE_RANK_WEIGHT;
       if (weight > 0) {
-        scored = scored
-          .map((r) => {
-            const factor = importanceRankFactor(
-              computeEffectiveImportance(r.node, now, importance),
-              weight,
-            );
-            if (factor === 1) return r;
-            return {
-              ...r,
-              score: r.score * factor,
-              scores: r.scores
-                ? { ...r.scores, hybrid: r.score * factor }
-                : r.scores,
-            };
-          });
+        scored = scored.map((r) => {
+          const factor = importanceRankFactor(
+            computeEffectiveImportance(r.node, now, importance),
+            weight,
+          );
+          if (factor === 1) return r;
+          return {
+            ...r,
+            score: r.score * factor,
+            scores: r.scores
+              ? { ...r.scores, hybrid: r.score * factor }
+              : r.scores,
+          };
+        });
         if (!preserveOrder) scored = scored.sort(compareScoredMemories);
         modulated = true;
       }
@@ -6405,6 +6513,9 @@ export class MemOS {
    */
   async close(): Promise<void> {
     this.stopSweep();
+    if (this.indexTimer) clearInterval(this.indexTimer);
+    this.indexTimer = null;
+    if (this.indexPass) await this.indexPass;
     if (this.embeddingQueue) {
       await this.embeddingQueue.close();
       this.embeddingQueue = null;
@@ -7280,7 +7391,9 @@ export class MemOS {
     const recoveredCandidateIds: string[] = [];
     if (dryRun) {
       for (const actionId of recoveredMerges) {
-        recoveredCandidateIds.push(...(await this.rollbackMerge(actionId, true)));
+        recoveredCandidateIds.push(
+          ...(await this.rollbackMerge(actionId, true)),
+        );
       }
     }
     const mergeResult =
@@ -7399,11 +7512,7 @@ export class MemOS {
         if (present.has(id)) continue;
         const node =
           (await this.storage.peekNode?.(id)) ?? this.graph.getNode(id);
-        if (
-          node &&
-          node.namespace === opts.namespace &&
-          !node.quarantined
-        ) {
+        if (node && node.namespace === opts.namespace && !node.quarantined) {
           // These ids come from a dry-run rollback: preview them as the
           // live pass would see them after recovery — validTo cleared.
           // A live run counts them within the 10k scan window; mirror that
@@ -10573,18 +10682,7 @@ export class MemOS {
         continue;
       }
       if (filter.source && node.source !== filter.source) continue;
-      if (filter.validAt !== undefined) {
-        if (node.validFrom !== null && node.validFrom > filter.validAt) {
-          continue;
-        }
-        if (node.validTo !== null && node.validTo < filter.validAt) continue;
-      } else if (
-        filter.includeHistorical !== true &&
-        node.validTo !== null &&
-        node.validTo <= now
-      ) {
-        continue;
-      }
+      if (!visibleAt(node, filter, now)) continue;
       // Provenance-trust: quarantined memories stay out of recall by
       // default, like every other retrieval leg (see `queryNodes`).
       if (!quarantineVisible(node.quarantined, filter)) continue;
@@ -12014,8 +12112,8 @@ export class MemOS {
         // tags, metadata, importance/trust bounds, temporal windows, and
         // quarantine) or injection would leak across filter boundaries —
         // e.g. a procedure-only search surfacing an event-pool neighbour.
-        // Same gate the PPR leg applies (`pprInjectedNodePassesFilter`).
-        if (!this.pprInjectedNodePassesFilter(neighbour, filter, now)) continue;
+        // Same gate the PPR leg applies.
+        if (!this.passesStructuredFilter(neighbour, filter, now)) continue;
         present.add(neighbourId);
         injected.set(neighbourId, {
           node: neighbour,
@@ -12110,7 +12208,7 @@ export class MemOS {
     // experimental expansion leg: same namespace as a seed, same
     // historical/current visibility (an injected stale fact must never
     // appear when defaults hide history). The remaining structured
-    // filters are enforced by `pprInjectedNodePassesFilter` below:
+    // filters are enforced by `passesStructuredFilter` below:
     // traversal crosses the pool/type/tag/metadata/importance/trust/
     // temporal boundaries that the SQL legs filter at scan time.
     const seedNamespaces = new Set(seeds.map((s) => s.node.namespace));
@@ -12125,7 +12223,7 @@ export class MemOS {
       if (!node) continue;
       if (!seedNamespaces.has(node.namespace)) continue;
       if (!seedHistorical.has(node.validTo !== null)) continue;
-      if (!this.pprInjectedNodePassesFilter(node, filter, now)) continue;
+      if (!this.passesStructuredFilter(node, filter, now)) continue;
       const score = alpha * pprNorm;
       injected.push({
         node,
@@ -12139,7 +12237,7 @@ export class MemOS {
 
   /**
    * In-memory mirror of the SQLite `queryNodes` structured-filter
-   * semantics, applied to PPR-injected neighbours. The SQL legs filter
+   * semantics, applied to fidelity recall and graph neighbours. The SQL legs filter
    * type, pool, tags, metadata, importance/trust bounds, and temporal
    * windows at scan time; graph traversal bypasses all of that, so an
    * injected node must satisfy the same constraints or the expansion
@@ -12152,7 +12250,7 @@ export class MemOS {
    * query text itself is intentionally not re-applied — injected nodes
    * are recall wins the keyword/semantic legs missed.
    */
-  private pprInjectedNodePassesFilter(
+  private passesStructuredFilter(
     node: MemoryNode,
     filter: SearchFilter,
     now: number,
@@ -12160,6 +12258,12 @@ export class MemOS {
     // Provenance-trust: quarantined neighbours must not ride into recall
     // along a PPR walk — same visibility rule as the SQL legs.
     if (!quarantineVisible(node.quarantined, filter)) return false;
+    if (
+      filter.provenance !== undefined &&
+      node.provenance !== filter.provenance
+    ) {
+      return false;
+    }
     if (filter.type !== undefined && node.type !== filter.type) return false;
     if (
       filter.minImportance !== undefined &&
@@ -12212,24 +12316,7 @@ export class MemOS {
         return false;
       }
     }
-    // Temporal windows mirror the structured branch.
-    if (filter.validAt !== undefined) {
-      if (
-        typeof node.validFrom === "number" &&
-        node.validFrom > filter.validAt
-      ) {
-        return false;
-      }
-      if (typeof node.validTo === "number" && node.validTo < filter.validAt) {
-        return false;
-      }
-    } else if (filter.includeHistorical !== true) {
-      // Strict `<=`: mirrors the SQL `valid_to > now` exclusion.
-      if (typeof node.validTo === "number" && node.validTo <= now) {
-        return false;
-      }
-    }
-    return true;
+    return visibleAt(node, filter, now);
   }
 
   /**
@@ -12584,7 +12671,7 @@ export class MemOS {
     const nodePassesFilter = (node: MemoryNode): boolean =>
       seedNamespaces.has(node.namespace) &&
       seedHistorical.has(node.validTo !== null) &&
-      this.pprInjectedNodePassesFilter(node, filter, now);
+      this.passesStructuredFilter(node, filter, now);
 
     const expanded = expandMultiHop(firstHopPool, {
       query: filter.query,
@@ -12632,6 +12719,39 @@ export class MemOS {
     ) {
       (this.sweepTimer as NodeJS.Timeout).unref();
     }
+  }
+
+  /** Session counters, not a statement about retrieval accuracy. */
+  indexMaintenanceStatus() {
+    return {
+      enabled: this.indexTimer !== null,
+      running: this.indexPass !== null,
+      runs: this.indexRuns,
+      errors: this.indexErrors,
+    };
+  }
+
+  private startIndexMaintenance(): void {
+    const seconds = this.config.indexMaintenanceInterval ?? 0;
+    const pass = this.storage.maintainIndexes?.bind(this.storage);
+    if (!pass || !Number.isFinite(seconds) || seconds <= 0 || this.indexTimer)
+      return;
+    const delay = Math.min(2_147_483_647, Math.max(seconds, 60) * 1000);
+    this.indexTimer = setInterval(() => {
+      if (this.indexPass) return;
+      this.indexPass = Promise.resolve()
+        .then(pass)
+        .then((ran) => {
+          if (ran) this.indexRuns++;
+        })
+        .catch(() => {
+          this.indexErrors++;
+        })
+        .finally(() => {
+          this.indexPass = null;
+        });
+    }, delay);
+    this.indexTimer.unref?.();
   }
 
   /**

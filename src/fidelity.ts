@@ -555,17 +555,11 @@ function renderLevel(node: MemoryNode, level: FidelityLevel): string {
  * canonicalized through the entity alias table so "postgres" matches
  * "postgresql" ("db" matches "database", …). Deterministic.
  */
-function scorerTerms(text: string): string[] {
-  const terms: string[] = [];
-  const seen = new Set<string>();
+function forEachScorerTerm(text: string, visit: (term: string) => void): void {
   for (const raw of text.toLowerCase().split(/[^a-z0-9]+/)) {
     if (raw.length < 2 || FIDELITY_STOPWORDS.has(raw)) continue;
-    const canonical = BUILTIN_ENTITY_ALIASES[raw] ?? raw;
-    if (seen.has(canonical)) continue;
-    seen.add(canonical);
-    terms.push(canonical);
+    visit(BUILTIN_ENTITY_ALIASES[raw] ?? raw);
   }
-  return terms;
 }
 
 /**
@@ -575,23 +569,30 @@ function scorerTerms(text: string): string[] {
  * deterministic — the hot-path scorer for level corpora.
  */
 export function scoreLevelCorpus(query: string, docs: string[]): number[] {
-  const qTerms = scorerTerms(query);
-  if (qTerms.length === 0) return docs.map(() => 0);
-  const docSets = docs.map((d) => new Set(scorerTerms(d)));
-  const n = docs.length;
-  const idf = new Map<string, number>();
-  for (const t of qTerms) {
-    let df = 0;
-    for (const s of docSets) if (s.has(t)) df += 1;
-    idf.set(t, Math.log(1 + n / (1 + df)));
+  const scores = new Array<number>(docs.length).fill(0);
+  const matches = new Map<string, number[]>();
+  forEachScorerTerm(query, (term) => matches.set(term, []));
+  if (!matches.size) return scores;
+
+  // Keep only matching document indexes, not a complete vocabulary per
+  // memory. Repeated terms and aliases in one doc count once toward IDF.
+  for (let i = 0; i < docs.length; i++) {
+    forEachScorerTerm(docs[i]!, (term) => {
+      const indexes = matches.get(term);
+      if (indexes && indexes[indexes.length - 1] !== i) indexes.push(i);
+    });
   }
-  const denom = qTerms.reduce((sum, t) => sum + idf.get(t)!, 0);
-  if (denom === 0) return docs.map(() => 0);
-  return docSets.map((set) => {
-    let num = 0;
-    for (const t of qTerms) if (set.has(t)) num += idf.get(t)!;
-    return num / denom;
-  });
+  let totalWeight = 0;
+  for (const indexes of matches.values()) {
+    const weight = Math.log(1 + docs.length / (1 + indexes.length));
+    totalWeight += weight;
+    for (const i of indexes) scores[i] = scores[i]! + weight;
+  }
+  if (totalWeight > 0) {
+    for (let i = 0; i < scores.length; i++)
+      scores[i] = scores[i]! / totalWeight;
+  }
+  return scores;
 }
 
 // ---------------------------------------------------------------------------
@@ -910,6 +911,8 @@ export function routeFidelity(query: string): FidelityRoute {
 
 /** Options for `MemOS.recall()` — additive; nothing here changes search(). */
 export interface FidelityRecallOptions {
+  /** Resolve complete matches on explicitly superseded facts to a live revision. */
+  followCorrections?: boolean;
   /**
    * Starting fidelity level, or `"adaptive"` to let `routeFidelity()`
    * choose from query signals. Default `"L3"` — verbatim output,
@@ -950,7 +953,7 @@ export interface FidelityRecallOptions {
    * restore pure coverage-gated escalation.
    */
   escalateOnMissingDecisiveToken?: boolean;
-  /** Scope the candidate set (namespace/type/tags/pool). */
+  /** Apply namespace, metadata, trust, visibility and time filters before scoring. */
   filter?: SearchFilter;
   /**
    * Scope recall to one authoring harness (e.g. `"claude-code"`), or
@@ -963,6 +966,8 @@ export interface FidelityRecallOptions {
 
 /** One recalled memory with its served fidelity level. */
 export interface FidelityRecallResult {
+  /** Original matching ID if this hit came through a correction rather than its text. */
+  correctedFrom?: string;
   /** The full memory node (identity preserved; text served at `level`). */
   node: MemoryNode;
   /** Level the text was served at (after escalation). */

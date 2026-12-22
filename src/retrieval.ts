@@ -1027,13 +1027,19 @@ export function hasExactTermMatch(
   query: string,
   results: ScoredMemory[],
 ): boolean {
-  const terms = tokenize(query).filter((term) => term.length >= 3);
-  if (terms.length === 0) return false;
+  // A shared function word or a substring (npm in pnpm) isn't evidence.
+  const terms = new Set(
+    (query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter(
+      (term) => term.length >= 3 && !STOPWORDS.has(term),
+    ),
+  );
+  if (terms.size === 0) return false;
   for (const result of results) {
-    const haystack =
-      `${result.node.summary ?? ""} ${result.node.content ?? ""}`.toLowerCase();
-    for (const term of terms) {
-      if (haystack.includes(term)) return true;
+    for (const text of [result.node.summary, result.node.content]) {
+      if (!text) continue;
+      for (const [word] of text.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)) {
+        if (terms.has(word)) return true;
+      }
     }
   }
   return false;

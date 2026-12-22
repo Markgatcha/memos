@@ -736,9 +736,8 @@ export interface SearchFilter {
   /** When true, return only quarantined memories (the review queue). */
   quarantinedOnly?: boolean;
   /**
-   * When true (default), exclude memories whose `validTo` is in the
-   * past (i.e. historical/superseded memories). Set to false to
-   * include historical memories.
+   * Historical or superseded memories are excluded by default. Set true
+   * to include them, or use `validAt` for a point-in-time read.
    */
   includeHistorical?: boolean;
   /**
@@ -1917,6 +1916,8 @@ export interface StorageAdapter {
 
   /** Delete expired nodes and return the count of deleted nodes. */
   sweepExpired(): Promise<number>;
+  /** One optional incremental index pass. False when idle or busy. */
+  maintainIndexes?(): Promise<boolean>;
 
   /** Get all nodes with a specific tag. */
   queryNodesByTag(tag: string): Promise<MemoryNode[]>;
@@ -2698,6 +2699,13 @@ export interface MemOSConfig {
    * @default 60
    */
   sweepInterval?: number;
+
+  /**
+   * Opt in to incremental FTS merges and SQLite planner maintenance in
+   * long-running writers. Seconds between checks (minimum 60); 0 disables.
+   * Unsupported adapters do not start a timer. Default: 0.
+   */
+  indexMaintenanceInterval?: number;
 
   /**
    * Experimental feature flags.

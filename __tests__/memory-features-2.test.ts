@@ -230,12 +230,19 @@ describe("MemOS.importExternal", () => {
     expect(result.detected).toBe("chatgpt");
     expect(result.imported).toBe(1);
 
-    const found = await memos.search({
+    // Imports are held by default. History alone must never bypass review.
+    const visible = await memos.search({
       query: "deploy",
       includeHistorical: true,
     });
+    expect(visible.some((r) => r.node.content.includes("Fridays"))).toBe(false);
+    const found = await memos.search({
+      query: "deploy",
+      quarantinedOnly: true,
+    });
     const imported = found.find((r) => r.node.content.includes("Fridays"));
     expect(imported).toBeDefined();
+    expect(imported!.node.quarantined).toBe(true);
     expect(imported!.node.source).toBe("external_data");
     expect(imported!.node.tags).toContain("imported");
     expect(imported!.node.tags).toContain("chatgpt");

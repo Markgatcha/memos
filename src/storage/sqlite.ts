@@ -399,6 +399,24 @@ export function buildFtsQuery(
   return buildFtsTerms(query).join(operator);
 }
 
+/** All retrieval legs must apply the same window before ranking and LIMIT.
+ * The SDK stores validity in milliseconds but TTL deadlines in seconds. */
+function visibilityWindow(filter: SearchFilter, alias = "") {
+  if (filter.validAt === undefined && filter.includeHistorical === true) {
+    return null;
+  }
+  const at = filter.validAt ?? Date.now();
+  // Historical reads have an inclusive end; current reads exclude a note
+  // superseded in this very millisecond.
+  const end = filter.validAt === undefined ? ">" : ">=";
+  return {
+    sql: `(${alias}valid_from IS NULL OR ${alias}valid_from <= ?)
+      AND (${alias}valid_to IS NULL OR ${alias}valid_to ${end} ?)
+      AND (${alias}expires_at IS NULL OR ${alias}expires_at > ?)`,
+    params: [at, at, Math.floor(at / 1000)],
+  };
+}
+
 /**
  * SQLite storage implementation.
  */
@@ -419,6 +437,7 @@ export class SQLiteStorage implements StorageAdapter {
   > = new Map();
   private accessFlushTimer: ReturnType<typeof setTimeout> | null = null;
   private accessFlushIntervalMs: number;
+  private indexedChanges: number | undefined;
 
   /**
    * Create a new SQLiteStorage instance.
@@ -1912,21 +1931,10 @@ export class SQLiteStorage implements StorageAdapter {
     } else if (filter.includeQuarantined !== true) {
       extraConds.push("n.quarantined = 0");
     }
-    // Temporal: exclude historical (validTo in the past) unless
-    // includeHistorical is explicitly true. Also support validAt.
-    const now = Date.now();
-    if (filter.validAt !== undefined) {
-      extraConds.push("(n.valid_from IS NULL OR n.valid_from <= ?)");
-      extraParams.push(filter.validAt);
-      extraConds.push("(n.valid_to IS NULL OR n.valid_to >= ?)");
-      extraParams.push(filter.validAt);
-    } else if (filter.includeHistorical !== true) {
-      // Default and explicit false: exclude historical memories.
-      // Strict `>` (not `>=`): a memory superseded in the same millisecond
-      // as this query (validTo === now) is already historical and must be
-      // excluded. `>=` would keep it. validAt below intentionally stays `>=`.
-      extraConds.push("(n.valid_to IS NULL OR n.valid_to > ?)");
-      extraParams.push(now);
+    const window = visibilityWindow(filter, "n.");
+    if (window) {
+      extraConds.push(window.sql);
+      extraParams.push(...window.params);
     }
     // Type and importance filters apply to the FTS path too — without
     // these, `search({ query, type })` leaked keyword hits of any type
@@ -2014,7 +2022,8 @@ export class SQLiteStorage implements StorageAdapter {
       };
 
       const operator = filter.ftsOperator ?? "AUTO";
-      const andRows = runFts(ftsTerms.join(" AND "));
+      // An explicit OR never consumes the AND leg.
+      const andRows = operator === "OR" ? [] : runFts(ftsTerms.join(" AND "));
       if (operator === "OR") {
         rows = runFts(ftsTerms.join(" OR "));
       } else if (
@@ -2048,9 +2057,7 @@ export class SQLiteStorage implements StorageAdapter {
         // pages whenever AND and OR rank the same row differently, and
         // could return more rows than `limit`.
         const andFull =
-          pageOffset === 0
-            ? andRows
-            : runFts(ftsTerms.join(" AND "), want, 0);
+          pageOffset === 0 ? andRows : runFts(ftsTerms.join(" AND "), want, 0);
         const orRows = runFts(ftsTerms.join(" OR "), want, 0);
         const andIds = new Set(andFull.map((row) => row.id));
         const filler: Record<string, unknown>[] = [];
@@ -2147,17 +2154,10 @@ export class SQLiteStorage implements StorageAdapter {
         conditions.push("trust_score >= ?");
         params.push(filter.minTrustScore);
       }
-      // Temporal filters (structured path)
-      if (filter.validAt !== undefined) {
-        conditions.push("(valid_from IS NULL OR valid_from <= ?)");
-        params.push(filter.validAt);
-        conditions.push("(valid_to IS NULL OR valid_to >= ?)");
-        params.push(filter.validAt);
-      } else if (filter.includeHistorical !== true) {
-        // Strict `>`: a memory superseded in the same millisecond as the
-        // query (validTo === now) is historical and must be excluded.
-        conditions.push("(valid_to IS NULL OR valid_to > ?)");
-        params.push(now);
+      const structuredWindow = visibilityWindow(filter);
+      if (structuredWindow) {
+        conditions.push(structuredWindow.sql);
+        params.push(...structuredWindow.params);
       }
 
       const metadata = this.buildMetadataFilter(filter.metadata);
@@ -2819,22 +2819,12 @@ export class SQLiteStorage implements StorageAdapter {
     // memory disappeared from FTS but still surfaced through its embedding,
     // silently violating the documented "historical memories are excluded
     // from default search" guarantee.
-    if (filter.validAt !== undefined) {
-      conditions.push("(n.valid_from IS NULL OR n.valid_from <= ?)");
-      params.push(filter.validAt);
-      nodeConditions.push("(n.valid_from IS NULL OR n.valid_from <= ?)");
-      nodeParams.push(filter.validAt);
-      conditions.push("(n.valid_to IS NULL OR n.valid_to >= ?)");
-      params.push(filter.validAt);
-      nodeConditions.push("(n.valid_to IS NULL OR n.valid_to >= ?)");
-      nodeParams.push(filter.validAt);
-      needsNodeJoin = true;
-    } else if (filter.includeHistorical !== true) {
-      const nowMs = Date.now();
-      conditions.push("(n.valid_to IS NULL OR n.valid_to > ?)");
-      params.push(nowMs);
-      nodeConditions.push("(n.valid_to IS NULL OR n.valid_to > ?)");
-      nodeParams.push(nowMs);
+    const window = visibilityWindow(filter, "n.");
+    if (window) {
+      conditions.push(window.sql);
+      params.push(...window.params);
+      nodeConditions.push(window.sql);
+      nodeParams.push(...window.params);
       needsNodeJoin = true;
     }
 
@@ -3458,6 +3448,33 @@ export class SQLiteStorage implements StorageAdapter {
   // -----------------------------------------------------------------------
   // Lifecycle
   // -----------------------------------------------------------------------
+
+  /** Yield to an active writer instead of spending its busy timeout on
+   * optional housekeeping. Never rebuild, vacuum or force a checkpoint. */
+  async maintainIndexes(): Promise<boolean> {
+    if (this.db.inTransaction) return false;
+    const counter = this.db.prepare("SELECT total_changes() AS n");
+    const changes = () => (counter.get() as { n: number }).n;
+    const before = changes();
+    if (before === this.indexedChanges) return false;
+    const timeout = this.db.pragma("busy_timeout", { simple: true }) as number;
+    this.db.pragma("busy_timeout = 0");
+    try {
+      this.db.exec("INSERT INTO nodes_fts(nodes_fts,rank) VALUES('merge',16)");
+      const merging = changes() - before >= 2;
+      this.db.pragma("optimize");
+      // Even a no-op FTS5 merge counts as one change. Continue a partially
+      // merged segment next tick only if the index actually changed.
+      this.indexedChanges = merging ? undefined : changes();
+      return true;
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (code === "SQLITE_BUSY" || code === "SQLITE_LOCKED") return false;
+      throw err;
+    } finally {
+      this.db.pragma(`busy_timeout = ${timeout}`);
+    }
+  }
 
   async close(): Promise<void> {
     if (this.accessFlushTimer !== null) {
