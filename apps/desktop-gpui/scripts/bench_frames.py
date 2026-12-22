@@ -36,8 +36,15 @@ def main():
             for _ in range(reps):
                 for exe in exes:
                     out = subprocess.run(
-                        [exe, "--db", db, "--bench-frames", str(frames),
-                         "--startup-report", os.path.join(home, "startup.json")],
+                        [
+                            exe,
+                            "--db",
+                            db,
+                            "--bench-frames",
+                            str(frames),
+                            "--startup-report",
+                            os.path.join(home, "startup.json"),
+                        ],
                         env=env,
                         capture_output=True,
                         text=True,
@@ -55,7 +62,9 @@ def main():
             name = os.path.splitext(os.path.basename(exe))[0]
             p50 = statistics.median(samples[exe]["p50"])
             p95 = statistics.median(samples[exe]["p95"])
-            print(f"{view:5} {name}: draw_p50_us={p50:.0f} draw_p95_us={p95:.0f} (median of {reps} runs x {frames} frames)")
+            print(
+                f"{view:5} {name}: draw_p50_us={p50:.0f} draw_p95_us={p95:.0f} (median of {reps} runs x {frames} frames)"
+            )
 
 
 if __name__ == "__main__":

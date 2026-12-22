@@ -42,7 +42,8 @@ export const DIAGNOSTIC_CODES: Readonly<
 > = {
   "MEMOS-E101": {
     title: "Memory store not found",
-    explanation: "No store file exists at the configured path, so there is nothing to inspect. Doctor reports this before opening anything, because opening would create an empty store.",
+    explanation:
+      "No store file exists at the configured path, so there is nothing to inspect. Doctor reports this before opening anything, because opening would create an empty store.",
     likelyCauses: [
       "--db or config points at a path that was never initialised",
       "The store lives in a different directory than expected",
@@ -52,7 +53,8 @@ export const DIAGNOSTIC_CODES: Readonly<
   },
   "MEMOS-E102": {
     title: "Memory store cannot be opened",
-    explanation: "The store file exists but SQLite cannot open it. Doctor stops here rather than risking writes to a file it cannot read.",
+    explanation:
+      "The store file exists but SQLite cannot open it. Doctor stops here rather than risking writes to a file it cannot read.",
     likelyCauses: [
       "File permissions deny read access",
       "Another tool holds an exclusive lock",
@@ -62,7 +64,8 @@ export const DIAGNOSTIC_CODES: Readonly<
   },
   "MEMOS-E103": {
     title: "Encrypted store: key missing or rejected",
-    explanation: "The store is encrypted and the supplied key was missing or rejected, or a key was supplied for a plaintext store.",
+    explanation:
+      "The store is encrypted and the supplied key was missing or rejected, or a key was supplied for a plaintext store.",
     likelyCauses: [
       "MEMOS_KEY or --key not set for an encrypted store",
       "Wrong key or wrong cipherKeyEnv variable name",
@@ -72,7 +75,8 @@ export const DIAGNOSTIC_CODES: Readonly<
   },
   "MEMOS-E104": {
     title: "SQLite integrity check failed",
-    explanation: "PRAGMA integrity_check reported corruption. Continuing to write risks compounding the damage.",
+    explanation:
+      "PRAGMA integrity_check reported corruption. Continuing to write risks compounding the damage.",
     likelyCauses: [
       "A copy of a live WAL database missing recent commits",
       "Unclean shutdown mid-write on a failing disk",
@@ -82,7 +86,8 @@ export const DIAGNOSTIC_CODES: Readonly<
   },
   "MEMOS-E105": {
     title: "Store schema is behind this version",
-    explanation: "The store's schema version predates this MemOS version. Migrations are additive and run on open, so most store-opening commands (e.g. `memos stats`) upgrade it. Diagnostics commands like `memos doctor` inspect the schema without migrating.",
+    explanation:
+      "The store's schema version predates this MemOS version. Migrations are additive and run on open, so most store-opening commands (e.g. `memos stats`) upgrade it. Diagnostics commands like `memos doctor` inspect the schema without migrating.",
     likelyCauses: [
       "Store created by an older MemOS release",
       "Downgrade then upgrade left the schema mid-way",
@@ -91,7 +96,8 @@ export const DIAGNOSTIC_CODES: Readonly<
   },
   "MEMOS-E106": {
     title: "Write-ahead log is unusually large",
-    explanation: "The write-ahead log has grown far beyond normal because checkpoints are not completing.",
+    explanation:
+      "The write-ahead log has grown far beyond normal because checkpoints are not completing.",
     likelyCauses: [
       "A long-lived reader pinning an old snapshot",
       "An MCP server or dashboard holding the store open for days",
@@ -100,7 +106,8 @@ export const DIAGNOSTIC_CODES: Readonly<
   },
   "MEMOS-E107": {
     title: "Low free disk space",
-    explanation: "The volume holding the store is nearly full. SQLite needs headroom for the WAL, backups, and migrations.",
+    explanation:
+      "The volume holding the store is nearly full. SQLite needs headroom for the WAL, backups, and migrations.",
     likelyCauses: [
       "Volume above ~95% full",
       "Large WAL plus backups accumulating in the store directory",
@@ -109,7 +116,8 @@ export const DIAGNOSTIC_CODES: Readonly<
   },
   "MEMOS-E108": {
     title: "Unknown MEMOS_* environment variable",
-    explanation: "An environment variable starting with MEMOS_ is set but matches no documented variable. MemOS ignores it silently.",
+    explanation:
+      "An environment variable starting with MEMOS_ is set but matches no documented variable. MemOS ignores it silently.",
     likelyCauses: [
       "Typo in the variable name",
       "A variable renamed or removed in a newer release",
@@ -118,7 +126,8 @@ export const DIAGNOSTIC_CODES: Readonly<
   },
   "MEMOS-E109": {
     title: "Invalid MemOS config file",
-    explanation: "A MemOS config file exists but is not valid JSON, or contains keys MemOS does not use.",
+    explanation:
+      "A MemOS config file exists but is not valid JSON, or contains keys MemOS does not use.",
     likelyCauses: [
       ".memos.json or ~/.memos/config.json malformed",
       "Hand-edited config with a trailing comma or wrong quoting",
@@ -127,7 +136,8 @@ export const DIAGNOSTIC_CODES: Readonly<
   },
   "MEMOS-E110": {
     title: "MCP handshake failed",
-    explanation: "The in-process MCP handshake (tools/list) failed, so MCP clients would not be able to use this install.",
+    explanation:
+      "The in-process MCP handshake (tools/list) failed, so MCP clients would not be able to use this install.",
     likelyCauses: [
       "MCP server dependencies not installed or broken",
       "A partial global install missing @modelcontextprotocol packages",
@@ -136,7 +146,8 @@ export const DIAGNOSTIC_CODES: Readonly<
   },
   "MEMOS-E111": {
     title: "Memories missing embeddings",
-    explanation: "Some memories have no embedding vectors, so hybrid search cannot rank them semantically.",
+    explanation:
+      "Some memories have no embedding vectors, so hybrid search cannot rank them semantically.",
     likelyCauses: [
       "Memories stored before embeddings were enabled",
       "A failed or interrupted reindex",
@@ -145,7 +156,8 @@ export const DIAGNOSTIC_CODES: Readonly<
   },
   "MEMOS-E112": {
     title: "Embeddings from mixed or stale models",
-    explanation: "Stored vectors come from more than one embedding model or a stale one, so distances are not comparable.",
+    explanation:
+      "Stored vectors come from more than one embedding model or a stale one, so distances are not comparable.",
     likelyCauses: [
       "The embedding model changed without reindexing",
       "Vectors written across different provider configurations",

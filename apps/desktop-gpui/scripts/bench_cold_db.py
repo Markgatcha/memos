@@ -29,18 +29,37 @@ def main():
     results = {e: [] for e in exes}
     try:
         for exe in exes:  # warm the executables themselves
-            subprocess.run([exe, "--db", db, "--smoke-exit-after-first-frame"],
-                           env=env, capture_output=True, check=True, timeout=120)
+            subprocess.run(
+                [exe, "--db", db, "--smoke-exit-after-first-frame"],
+                env=env,
+                capture_output=True,
+                check=True,
+                timeout=120,
+            )
         for i in range(runs):
             for j, exe in enumerate(exes):
                 copy_dir = os.path.join(scratch, f"c{i}-{j}")
                 os.makedirs(copy_dir)
-                subprocess.run(["xcopy", "/J", "/Q", "/Y", db, copy_dir + "\\"],
-                               capture_output=True, check=True)
+                subprocess.run(
+                    ["xcopy", "/J", "/Q", "/Y", db, copy_dir + "\\"],
+                    capture_output=True,
+                    check=True,
+                )
                 cold_db = os.path.join(copy_dir, os.path.basename(db))
-                subprocess.run([exe, "--db", cold_db, "--smoke-exit-after-first-frame",
-                                "--startup-report", report],
-                               env=env, capture_output=True, check=True, timeout=120)
+                subprocess.run(
+                    [
+                        exe,
+                        "--db",
+                        cold_db,
+                        "--smoke-exit-after-first-frame",
+                        "--startup-report",
+                        report,
+                    ],
+                    env=env,
+                    capture_output=True,
+                    check=True,
+                    timeout=120,
+                )
                 with open(report, encoding="utf-8") as f:
                     d = json.load(f)
                 ff, fl = d["first_frame_ms"], d["first_list_page_ms"]
@@ -49,8 +68,10 @@ def main():
         for exe in exes:
             name = os.path.splitext(os.path.basename(exe))[0]
             med = [statistics.median(r[k] for r in results[exe]) for k in range(3)]
-            print(f"{name}: cold-db median (n={runs}) first_frame_ms={med[0]:.1f} "
-                  f"first_list_page_ms={med[1]:.1f} content_ms={med[2]:.1f}")
+            print(
+                f"{name}: cold-db median (n={runs}) first_frame_ms={med[0]:.1f} "
+                f"first_list_page_ms={med[1]:.1f} content_ms={med[2]:.1f}"
+            )
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 

@@ -30,7 +30,9 @@ def main():
                 samples[f"{m.group(1)}.{key}"].append(float(val))
     for key in sorted(samples):
         vals = samples[key]
-        print(f"{key}: median={statistics.median(vals):.2f} min={min(vals):.2f} max={max(vals):.2f}")
+        print(
+            f"{key}: median={statistics.median(vals):.2f} min={min(vals):.2f} max={max(vals):.2f}"
+        )
 
 
 if __name__ == "__main__":
