@@ -6,6 +6,129 @@ measured against a baseline. Changes that did not measurably help were
 reverted; the one kept trade-off (app crate at `opt-level = "s"`, slightly
 slower graph view) is called out with its numbers.
 
+## Recency paging and read diagnostics, 2026-12-19
+
+Windows x64, Rust 1.100.0, GPUI 2.3.0, Desktop 0.0.1. The control was
+the existing local `dev` source at `983dee9`, including its uncommitted
+changes. Both executables used the same locked dependencies, fixtures
+and scroll probe. Numbers below are medians of 11 alternating pairs
+after one warm-up each. Each cursor probe fetches 250 rows 11 times and
+checks the count and both endpoints. These are database times, separate
+from the user interface. [Reproduction steps](../apps/desktop-gpui/docs/DEBUGGING.md#compare-two-builds)
+and [comparison script](../apps/desktop-gpui/scripts/compare_reads.py).
+
+| Synthetic workload | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| 50k, next page at 500 | 0.540 ms | 0.383 ms | −29.1% |
+| 50k, next page at 5,000 | 0.687 ms | 0.384 ms | −44.1% |
+| 50k, next page at 45,000 | 2.154 ms | 0.372 ms | −82.7% |
+| 50k, first 500 rows, query only | 1.34 ms | 1.05 ms | −21.6% |
+| 50k, open + fast metadata + first page | 7.06 ms | 6.33 ms | −10.3% |
+| 50k, broad substring list and count | 16.77 ms | 16.98 ms | +1.3% |
+| 50k, broad substring graph query | 37.31 ms | 37.65 ms | +0.9% |
+| 10k, warm FTS5 search median | 1.76 ms | 1.65 ms | −6.2% |
+| 10k, warm FTS5 search p95 | 2.75 ms | 2.78 ms | +1.1% |
+| 10k, broad FTS5 list and count | 3.01 ms | 3.11 ms | +3.3% |
+| 10k, namespace graph snapshot | 10.45 ms | 9.35 ms | −10.5% |
+
+A separate nine-pair run measured 2.610 → 0.372 ms at 45,000, but open
+through first page changed from 9.62 to 9.65 ms. Deep paging improved
+consistently. Startup, broad search and graph results varied with host load.
+Seven alternating warm GUI launches per build on the same 50k store yielded
+124.0 → 124.8 ms to first frame and 111.2 → 111.8 ms to first list. One
+eight-second working-set sample per build measured 100.5 → 101.7 MiB.
+The GUI measurements predate the final change to mouse activation.
+
+The native CLI's `--json health` command took 153.83 → 123.12 ms at 50k,
+including process launch, overview and output parsing up to receipt of
+stdout. Eleven pairs returned identical health data. Another 66 comparisons
+verified complete list/search JSON for three sort orders, tag, type and
+namespace filters, mixed terms and citation prefixes. Both fixture hashes
+were unchanged. The 10k store has FTS5 and the 50k store uses substring
+search. Neither fixture represents a particular person's data.
+
+### What made the difference
+
+- **Cursor seek.** The old disjunction bound the same timestamp twice.
+  On a 5k test table its selector stepped over 4,004 rows for an eight-row
+  page. An explicit upper bound on the indexed expression lets SQLite seek
+  before comparing equal timestamps by ID. The test now checks the
+  [full-scan counter](https://sqlite.org/c3ref/c_stmtstatus_counter.html)
+  rather than relying on the format of [EXPLAIN QUERY PLAN](https://www.sqlite.org/eqp.html).
+  The plain recency path also avoids a second join and sort. SQLite's
+  [expression index rules](https://www.sqlite.org/expridx.html) explain why
+  the ordering expression must stay aligned with the existing index.
+- **Health.** The query uses [short-circuit CASE evaluation](https://sqlite.org/lang_expr.html#the_case_expression)
+  to avoid repeating the drift check for unquarantined rows. It binds only
+  time limits used by the available columns. Duplicate detection trims each
+  candidate once and excludes empty keys.
+- **Interpreting a search.** The header distinguishes all-term, any-term,
+  citation and substring searches. The design follows the useful precedent
+  of [Obsidian's search explanations](https://obsidian.md/help/plugins/search).
+  The read history stays in the window. The opt-in copy action reports a
+  small set of measurements. It complements the log-based workflow described
+  in [Zed's troubleshooting guide](https://zed.dev/docs/troubleshooting).
+
+## GPUI 2.3.0 preview, 2026-12-16
+
+Windows x64, Rust 1.100.1, `0.0.1`, release profile. The before executable
+is the local GPUI 1.29.2 preview archived earlier the same day. The after
+build updates GPUI, SQLite and the locked dependency set together. This is
+a comparison of two builds, not an estimate of GPUI's contribution alone.
+
+| Same synthetic 50k store | Before | After |
+| --- | ---: | ---: |
+| Warm first frame, internal median | 152.7 ms | 102.1 ms |
+| Warm process launch through smoke exit, median | 348.9 ms | 295.9 ms |
+| First frame at a fresh executable path, one run | 187.8 ms | 141.8 ms |
+| Working set after 8 seconds | 104.5 MB | 84.4 MB |
+| Executable size | 16,020,992 bytes | 17,662,464 bytes |
+
+From `apps/desktop-gpui` on Windows, preserve both executables and use the
+same local fixture for both. The startup script alternates seven warm runs
+per binary. A fresh path isn't a cold filesystem cache. Don't compare an
+individual launch to the earlier rehearsal as if system conditions matched.
+
+```sh
+python scripts/bench_startup.py before.exe target/release/memos-desktop.exe smoke-50k.db 7
+cargo test --locked --release --test smoke_bench -- --nocapture
+```
+
+The separate smoke tests measured **2.64 ms** p95 search at 10k rows
+(1.72 ms median) and **6.42 ms** to open the store, read fast metadata and
+fetch the first page at 50k. These are database timings, excluding UI
+debounce, rendering and model inference. Results aren't platform guarantees.
+
+## Earlier local dev rehearsal, 2026-12-16
+
+Windows x64, Rust 1.100.0, `dev` plus local changes. These numbers describe
+the unsigned `0.0.1` preview, not the older release measured below.
+
+- A release `smoke_bench` run on synthetic stores measured **4.45 ms p95**
+  search at 10k rows and **9.96 ms** for the first list page at 50k. This
+  last number covers database work, not application launch. The smoke
+  process's RSS is not the GUI working set.
+- With the 50k store, `scripts/bench_startup.py` interleaved seven warm
+  launches each of the previous local executable and the new build. Median
+  first frame was 233.8 and **235.6 ms** respectively, measured from inside
+  the app. Startup was effectively unchanged. The new measurement is higher
+  than the historical 147.13-163.26 ms README range; that range is not a
+  current guarantee. First launch at a fresh executable path was 288.9 ms
+  internally and 1.92 s wall time through smoke-process exit. The new GUI
+  used **93.5 MB working set** after eight seconds. Binary: 16,020,992 bytes.
+- `cargo test --locked --release --lib bench_inspector_refresh -- --ignored --nocapture`
+  compares 201 selections of alternating IDs with 201 refreshes of one ID,
+  using the same long Markdown body and JSON metadata. Median refresh work
+  was **68.1 us** rebuilding and **1.2 us** reusing the prepared fields
+  (p95 97.4 and 1.6 us). This measures inspector preparation, not SQLite,
+  input latency or frame time.
+
+Reproduce from `apps/desktop-gpui`: set `MEMOS_BENCH_EXPORT_DIR` to an
+empty scratch directory and run `cargo test --locked --release --test
+smoke_bench -- --nocapture --test-threads=1`. Use the emitted `smoke-50k.db`
+with `python -I scripts/bench_startup.py <previous.exe> <current.exe>
+<scratch>/smoke-50k.db 7` on Windows.
+
 ## Results
 
 | Metric | Baseline | Final | Change |

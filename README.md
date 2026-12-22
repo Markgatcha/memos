@@ -37,6 +37,27 @@
 
 ## Start here
 
+**Want to see what your agent remembers?** [MemOS Desktop](docs/desktop-app.md)
+opens a local SQLite store in native Rust. In the `0.0.1` development preview,
+try a conflict without connecting your data:
+
+```sh
+cargo run --locked --release --manifest-path apps/desktop-gpui/Cargo.toml -- --sample
+```
+
+Press `R`, set a baseline, then mute the old npm instruction. Compare the two
+prompts without changing the store or sending anything to a model.
+
+[Downloads by OS](docs/desktop-app.md#choose-a-build) |
+[User guide](apps/desktop-gpui/docs/USER-GUIDE.md) |
+[Architecture](docs/desktop-app.md#how-a-read-works) |
+[CLI](apps/desktop-gpui/README.md#portable-cli) |
+[Performance](docs/desktop-perf.md) |
+[Releases](docs/releasing.md) |
+[Crash help](apps/desktop-gpui/docs/USER-GUIDE.md#troubleshooting)
+
+**Prefer the SDK?**
+
 ```bash
 npx -y @mem-os/sdk store "Prefers pnpm over npm" --db ./memos.db   # store
 npx -y @mem-os/sdk search "package manager" --db ./memos.db        # recall

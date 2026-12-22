@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Local recall and search
+
+- SDK fidelity recall follows unambiguous, explicitly marked corrections within a namespace and includes `correctedFrom`. Use `followCorrections: false` for direct matches only.
+- Desktop v0.0.1: Recall Lab adds per-ID explanations, a correction timeline, labeled accuracy checks and an optional term coverage floor. The native CLI exposes `recall-lab --why`, `history`, `accuracy` and `--min-coverage`.
+- Writable SQLite SDKs can opt into incremental FTS and planner upkeep with `indexMaintenanceInterval` in seconds. Off by default; no new desktop writes.
+
+- `memos recall "postgres pool size" --fidelity adaptive --json` returns
+  evidence with IDs, coverage scores and the text actually served, without
+  an embedding provider. The default is verbatim (`L3`).
+- Fidelity recall filters by visibility, scope, trust and metadata before
+  scoring. It indexes only query-term matches instead of building a full
+  vocabulary for each note. Quarantined imports stay out of ordinary recall.
+- Current searches exclude scheduled and expired notes before ranking.
+  Cached hits cannot outlive their validity or TTL. Stopwords and embedded
+  substrings such as `npm` in `pnpm` no longer rescue weak semantic matches.
+- The separate Rust `memos-read` adds strict full-text matching and a
+  `pack` command for exporting a budgeted Recall Lab simulation.
+
 ### Changed - Consolidation is reversible and resolves clear contradictions
 
 - `memos consolidate` / `MemOS.consolidate()` no longer hard-deletes merged
@@ -180,10 +198,10 @@ correct V1 and V2 forms; the previous V1 output would never have fired.
 Harness attribution now detects DeepSeek Harness via its runtime-injected
 `DSH_HOME` / `DSH_SHELL` environment variables (slug: `dsh`).
 
-### Added - MemOS Desktop 0.1.0 (Rust/GPUI)
+### Added - MemOS Desktop 0.0.1 (Rust/GPUI)
 
-First public 0.1 release of the native memory explorer for the MemOS store, at
-`apps/desktop-gpui` (`memos-desktop` 0.1.0). It opens the SQLite database
+The native memory explorer for the MemOS store lives at
+`apps/desktop-gpui` (`memos-desktop` 0.0.1). It opens the SQLite database
 directly through bundled `rusqlite` with no Node sidecar, WebView, or Electron;
 every Rust connection stays read-only (`SQLITE_OPEN_READ_ONLY`,
 `PRAGMA query_only = ON`), and writes route through an opt-in MCP writer so
@@ -220,7 +238,7 @@ embeddings, provenance, contradictions, and tamper receipts remain intact.
 Also updated CLI `memos retrieve` text output to print `Updated` and
 `Last accessed` timestamps.
 
-See `apps/desktop-gpui/CHANGELOG.md` for the full 0.1.0 notes and measured
+See `apps/desktop-gpui/CHANGELOG.md` for earlier build notes and measured
 startup/search/RSS figures.
 
 ### Added - Retrieval flight recorder

@@ -67,13 +67,55 @@ Retrieve a single memory by its ID.
 
 ```text
 memos search "<query>" [--limit <n>] [--pool event|note|procedure]
+  [--scope user:alice[,...]] [--harness <name|all>] [--json]
 ```
-
-[--scope user:alice[,...]] [--harness <name|all>] [--json]
 
 Search memories by text (full-text + semantic when embeddings are on).
 Example:
   memos search "dark mode" --limit 5
+
+### `memos recall`
+
+For current fidelity recall, a full query match on an older fact can return
+its explicitly recorded live correction. JSON includes `correctedFrom` for
+redirected hits. No replacement is inferred from a contradiction, and the
+original text is not appended to the prompt. In TypeScript, pass
+`{ followCorrections: false }` to `memos.recall` for direct matches only.
+History and explicit point-in-time reads do not redirect. These semantics
+do not change the SDK's general `search` ranking.
+
+The separate **native** `memos-read` CLI can inspect this path without
+loading the SDK. See [Recall Lab checks](../../apps/desktop-gpui/docs/USER-GUIDE.md#check-recall-accuracy).
+
+For long-running SQLite writers, configure `new MemOS({ dbPath,
+indexMaintenanceInterval: 300 })` to schedule incremental index work.
+The option defaults to 0 (off) and positive values are clamped to at least
+60 seconds. Each tick tries a 16-page FTS5 merge and `PRAGMA optimize`,
+then skips unchanged ticks when no further merge work is indicated. The
+timer is unreferenced and stops on `close()`. This uses the writer's
+synchronous SQLite connection, not a separate CPU worker. Monitor
+`memos.indexMaintenanceStatus()` for `enabled`, `running`, `runs` and
+`errors`. Busy writers take precedence; no full rebuild is scheduled.
+
+```sh
+memos recall "postgres pool size" --fidelity adaptive --namespace Atlas --limit 5 --json
+```
+
+Use `recall` to inspect the exact evidence the SDK would serve. It scores
+local text by weighted query term coverage, without generating embeddings.
+The score measures matching words, not the probability that a claim is true.
+Use `search` instead for semantic or paraphrase retrieval.
+
+`--fidelity` sets the starting level (`L0` through `L3` or `adaptive`).
+The default `L3` serves verbatim text. Adaptive recall can escalate to more
+detail when an answer is missing. `--limit` defaults to 10. `--namespace`
+is exclusive; `--harness` limits authorship. Current recall skips held,
+superseded, expired and not-yet-valid notes.
+
+`--json` returns an array with `id`, `namespace`, `level`, `text`, `score`
+and `escalations` for each hit, or `[]` if none match. The command uses
+normal SDK initialization. For read-only access without Node, use the
+[native portable CLI](../../apps/desktop-gpui/README.md#portable-cli).
 
 ### `memos profile`
 

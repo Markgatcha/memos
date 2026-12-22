@@ -8,6 +8,41 @@ versioned independently from the `@mem-os/sdk` package.
 
 ### Added
 
+- **Recall Lab evidence review.** Follow explicitly marked corrections, inspect revision dates with `history`, and explain a full memory ID with `recall-lab --why`. No hidden text is returned by the explanation or timeline.
+- **Accuracy checks.** Compare labeled prompts in Recall Lab or `memos-read accuracy`. Optional `--min-coverage` filters weak evidence before packing, with JSON abstention and withheld counts.
+- **Phrase and current-only searches.** `--phrase` matches adjacent indexed terms in order. `--current` filters list, search and count with the same eligibility window as Recall Lab, without hiding historical rows by default.
+- **Scoped reads.** Legacy stores now honor filters against their displayed defaults. Prompt export and Recall Lab reject blank namespace and exclusion arguments instead of returning unfiltered context.
+- **Native prompt export.** `memos-read pack` prints the simulated Recall Lab prompt in plain text, Markdown or a JSON envelope. It accepts time, budget, namespace, ordering and exclusion options.
+- **Strict search.** Use `--strict` on search or count to require all full-text terms. List/search JSON now reports `match_mode` and `has_more`. Indexed stores can check conflict flags for just the returned page.
+- **Recall correctness.** Held and out-of-window notes no longer crowd out eligible results. The 40-row display limit no longer drops included prompt slots. Punctuation-only FTS requests do not return the entire store, and `pnpm` no longer earns lexical credit for `npm`.
+- **Context pack review.** Pin memories from the list, check their individual token costs, exclude conflicting instructions and preview the exact clipboard text. Excluding a memory never edits the store or removes its pin.
+- The sample shows the npm and pnpm commands with their sources. Portable archives now include the illustrated guide, debugging guide, architecture notes and desktop changelog.
+
+- **Performance** in the bottom bar and command palette shows startup and recent read times. **Copy timings** omits paths, IDs, queries and memory content.
+- The sidebar shows a health score and clickable namespaces with store-wide counts. A namespace narrows the current filters. The list explains its search mode and shows the retained range after 5,000 rows.
+- The [debugging guide](docs/DEBUGGING.md) covers startup, searching, scrolling and measuring changes with the new release benchmark comparison script.
+
+- **Recall Lab comparisons.** Set a baseline, change the query, budget,
+  ordering or muted memories and inspect added, removed and moved prompt
+  slots. The sample opens a guided comparison of the npm and pnpm notes.
+
+- Optional first-run tasks, reading text scale, graph limit notices and shared row/inspector actions.
+- Local Similar memories, Projects from namespace views, project context packs and offline HTML snapshots.
+- Opt-in global capture (`Cmd+Option+Shift+M` on macOS, `Ctrl+Alt+Shift+M` on Windows and X11). New captures wait in Review for approval; unsaved local drafts last only until exit.
+- Portable `memos-read` CLI with `--sample`, filtered `count`, and an explicit
+  `sdk` handoff for commands outside the native reader.
+- GPUI 2.3.0, rusqlite 0.44, notify 9 and ureq 3.6. The headless self-test
+  checks bindings and view models without opening a window. A separate sample
+  smoke run checks actual first-frame rendering.
+
+- Explore a separate offline sample store from first run or with `--sample`.
+- Switch between 2D and Memory Atlas in Namespace and Contradictions. Orbit
+  the graph, follow real links and inspect conflicting decisions.
+- Share a minimal `--support-report` without installation IDs or paths.
+  Local `--diagnostics` remains available for private troubleshooting.
+- Use `--safe-mode` to bypass preferences, or `--open-backup PATH` to inspect
+  a verified desktop backup without replacing the original store.
+
 - **Batch review and a quarantine queue.** Review has two queues: **Needs approval** (memories an agent stored with review on) and **Quarantined** (memories the write gate held as possible prompt injection or data theft, listed read-only from SQLite with the reason in plain words). Rows have checkboxes (`Space` toggles the highlighted one) and a **Select all** box; the toolbar approves, rejects, releases or forgets the selection one writer call at a time and shows `Approving 2 of 5…`. Reject and Forget ask for a second click. Memories that fail stay selected and the status line names the first error. The sidebar Review badge counts both queues.
 - **Forget everything from one source (`memos forget --source` parity).** When a memory says where it came from (`sourcePath`, `sourceId`, `url` or `source` in metadata, the SDK's precedence), the inspector offers **Forget source…** in write mode. The dialog runs `memos_forget_source` as a dry run to show how many memories match, then deletes them on confirm; the SDK writes a proof-of-forgetting certificate for each and the status line reports the count. The field is always passed, so a file path never also matches a harness of the same name.
 - **Today leads with decisions.** Under the date, one line of counts (*N quarantined*, *N to approve*, *N conflicts*, *N expiring this week*) links to where each is handled. Quarantined memories get their own section under *Needs your attention* with plain-language reasons, and Today no longer says you're caught up while approvals are waiting.
@@ -27,6 +62,13 @@ versioned independently from the `@mem-os/sdk` package.
 
 ### Changed
 
+- The default recency list can seek directly to the next page using the existing index. Short indexed searches and small lists now wait 55 ms after typing two characters. Clearing a query runs immediately.
+
+- The inspector reuses prepared Markdown, metadata, tags and entities when
+  those fields have not changed. Applying live updates refreshes the open note.
+
+- Compute graph labels once per layout and stop repulsion scans at already-visited nodes.
+
 - **Row markers tell holds apart.** A memory waiting for approval reads *Needs approval* (amber) instead of the red *Quarantined* used for write-gate holds. Rows also say *Outdated* when a newer version superseded the memory and *Expiring* when its TTL runs out within 7 days. Today's rows use the same markers, and expiring rows say when (`expires in 2d`).
 - **Quarantine reasons in words.** The inspector and Dream diff showed rule codes such as `suspicious:role-marker;exfil:imperative-with-destination`. They now say what the memory tried to do ("Imitates a system or role message", "Asks the agent to send data somewhere"), keep the codes as a muted line, and say what quarantine means for recall. An approval hold reads *Waiting for approval*.
 - **Review uses the shared kit.** One primary action at most, danger buttons never filled, and visible keyboard focus on rows, checkboxes and buttons (Today rows too).
@@ -42,6 +84,17 @@ versioned independently from the `@mem-os/sdk` package.
 - Monospace text uses each platform's stock face (Consolas, Menlo, DejaVu Sans Mono) instead of Windows-only Consolas.
 
 ### Fixed
+
+- Retain the visible row when a long list evicts older pages. Select rows on mouse press so returning focus from search does not swallow a click.
+- Store health now works on older stores without both time columns. The sidebar counts actionable issue groups without counting a single memory several times.
+
+- Recall Lab reads conflicts on current SDK and desktop stores and older
+  layouts. Editing a query or starting a new run clears stale copy targets.
+  The desktop self-test now checks the sample prompt on each release build.
+
+- Unreadable settings now trigger a read-only session rather than being
+  replaced with defaults. Missing settings still use the first-run flow.
+- Graph grouping lines no longer count as evidence in the inspector.
 
 - **Review never starts the writer in read-only mode.** Reloads triggered while Review was open (store changes, writes) called the writer's `memos_review list` directly; they now go through the same path as opening Review, which lists from SQLite unless write mode is on.
 - **Versions had no history view.** The SDK records supersession as `old --temporal_precedes--> new`, but the inspector's causal lineage only knew a `supersedes` relation the SDK never writes. Versions made by **Edit** or `memos supersede` showed up only as a raw `temporal_precedes` row under Connections, with no earlier or newer version and no current-version status. The Versions block reads both relations.

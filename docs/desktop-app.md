@@ -6,8 +6,52 @@ zero Node sidecar for browsing, zero WebView or Electron), and users can
 optionally enable **Write mode (MCP)** in Settings to route creates, edits, and
 deletes through the MemOS MCP stdio server.
 
-Source: [`apps/desktop-gpui`](https://github.com/Markgatcha/memos/tree/main/apps/desktop-gpui) ·
-Changelog: [`apps/desktop-gpui/CHANGELOG.md`](https://github.com/Markgatcha/memos/blob/main/apps/desktop-gpui/CHANGELOG.md)
+[Source and prerequisites](../apps/desktop-gpui/README.md) |
+[Changelog](../apps/desktop-gpui/CHANGELOG.md) |
+[Crash help](../apps/desktop-gpui/docs/USER-GUIDE.md#troubleshooting)
+
+## Choose a build
+
+Look for a **desktop-v** tag in [GitHub Releases](https://github.com/Markgatcha/memos/releases?q=desktop-v).
+The repository's Latest link can point to the SDK. The `0.0.1` desktop
+build on `dev` is a local preview, not an upgrade for `0.1.x` installs.
+Use the portable ZIP in a separate folder to test this build.
+If a matching asset isn't listed, build from source instead.
+
+| Platform | Asset to look for | First run |
+| --- | --- | --- |
+| Windows 10/11 x64 | `.msi` or portable `.zip` | Install, or extract the entire ZIP and run `memos-desktop.exe --sample` from it. |
+| Apple silicon Mac | `.dmg` | Drag MemOS to Applications. Check signing notes for that build. Intel Macs need a native source build. |
+| Ubuntu / Debian amd64 | `.deb` | From the download directory, run `sudo apt install ./<filename>.deb` with the actual filename. |
+| Other Linux x86_64 | `.AppImage`, `.rpm` or `.tar.gz` | Make the AppImage executable, or extract the tarball and run `./memos-desktop --sample`. |
+
+Compare the file hash with the **same release's** `SHA256SUMS.txt` using
+`Get-FileHash <file> -Algorithm SHA256`, `shasum -a 256 <file>` or
+`sha256sum <file>`. Stop on a mismatch. For a local build from the repo root:
+
+```sh
+cargo run --release --locked --manifest-path apps/desktop-gpui/Cargo.toml -- --sample
+```
+
+## How a read works
+
+1. [Startup](../apps/desktop-gpui/src/main.rs) resolves the file or makes a
+   disposable sample. [Prefetch](../apps/desktop-gpui/src/core/startup_prefetch.rs)
+   starts the first page while GPUI initializes.
+2. [ReadOnlyStore](../apps/desktop-gpui/src/core/db.rs) uses bundled SQLite,
+   read-only open flags and `query_only`. Keyset pagination avoids scanning
+   every preceding page. The list renders visible rows; selecting one loads
+   [the inspector](../apps/desktop-gpui/src/ui/views/detail.rs), which reuses
+   prepared text and metadata on unchanged refreshes.
+3. [Recall Lab](../apps/desktop-gpui/src/core/recall_lab.rs) assembles a
+   simulated context locally. It can compare a baseline with a different
+   budget or a muted note. This is not an audit of a live model request.
+4. [The writer](../apps/desktop-gpui/src/core/write_bridge.rs) is separate:
+   approved writes go through the configured MCP process, never a writable
+   handle to the user's store in the viewer.
+
+See [reproduction commands and measurements](desktop-perf.md) and the
+[packaging runbook](releasing.md).
 
 ## What it shows
 
@@ -92,6 +136,60 @@ writers show an actionable capability card instead of raw `-32602` errors,
 keeping embeddings, provenance, contradiction scans, and tamper logs consistent
 with the CLI and SDK.
 
+## Portable Linux AppImage
+
+For a single-file preview on a modern x86_64 Linux desktop, download
+the `.AppImage` and `SHA256SUMS.txt` from the same release. In the download
+folder, replace `VERSION` with the release version:
+
+```bash
+image="memos-desktop-VERSION-linux-x64.AppImage"
+awk -v file="$image" '{name=$2; sub(/^\*/, "", name); sub(/^\.\//, "", name); if (name == file) print}' SHA256SUMS.txt |
+  sha256sum --check --strict - &&
+  chmod u+x "$image" &&
+  "./$image" --sample
+```
+
+Omit `--sample` to open your own workspace. No root access or package
+manager is needed. If FUSE cannot mount the image, try:
+
+```bash
+"./$image" --appimage-extract-and-run --sample
+```
+
+The AppImage is a native app, not a sandbox. It targets glibc-based systems
+with a working Vulkan driver and a Wayland or X11 session. Older glibc
+versions, musl-based distributions and ARM systems are not covered by this
+build. Try the [Flatpak reader](../packaging/flatpak/README.md) if the host
+libraries are too old. To update, close the app and replace the image with
+a verified newer download. Your store is separate from the executable.
+
+## Omarchy and Arch Linux
+
+The x86_64 native package targets Omarchy's Hyprland desktop. It uses
+the same Linux binary as the tarball, plus launcher metadata and icons.
+It is a direct download, not an AUR or official repository package.
+
+Once a release includes the `.pkg.tar.zst`, download that file and
+`SHA256SUMS.txt` into an otherwise empty folder. From that folder:
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS.txt &&
+  sudo pacman -U ./memos-desktop-*.pkg.tar.zst
+```
+
+Confirm the package name and checksum before installation. Launch
+**MemOS** from the app launcher, or run `memos-desktop --sample` to try
+it without a personal store. Use `pacman -U` again for a newer download;
+these builds do not add a package repository or modify Hyprland settings.
+The [Flatpak reader](../packaging/flatpak/README.md) is a separate option.
+
+If no window appears, run `memos-desktop --self-test` and check
+`vulkaninfo --summary` (from `vulkan-tools`). The Vulkan loader needs a
+working driver for your GPU. For file picker issues check the desktop
+portal and its file chooser backend. Include the Omarchy version, GPU
+and `memos-desktop --support-report` when reporting an issue.
+
 ## Run it
 
 ```bash
@@ -107,18 +205,45 @@ Useful flags:
 
 | Flag | Purpose |
 | --- | --- |
-| `--diagnostics` | Print versions, DB path, table counts, log paths, and harness detection. No memory text. |
+| `--sample` | Explore a disposable read-only sample in its own process. |
+| `--safe-mode` | Ignore saved settings without replacing them. Start with integrations and ambient motion off. |
+| `--open-backup PATH` | Verify the desktop backup and its companion manifest before inspecting it read-only. |
+| `--support-report` | Share versions and session state. No paths, install ID, memory content or query text. |
+| `--diagnostics` | Local troubleshooting only: includes install ID, DB path, table counts, log paths and harness detection. |
 | `--startup-report <path>` | Write a JSON startup timeline. |
 | `--smoke-exit-after-first-frame` | Exit after the first frame and initial DB load; used for timing. |
 | `--self-test` | Exercise onboarding, DB resolution, harness detection, and core views without input. |
 | `MEMOS_DESKTOP_HOME` | Override the settings/log directory for isolated runs. |
 
-## Recall X-Ray & Bitemporal Time-Travel Lab
+## Memory Atlas preview
 
-Press `R` (or open **Recall X-Ray & Time-Travel** from the Command Palette or
+Choose **Explore sample** on first run or launch with `--sample`. Find
+`install dependencies`, then open **Graph > Namespace > 3D Preview**.
+The red dashed link joins two conflicting decisions. Inspect each source
+before deciding which one to keep. No edit or writer is required.
+
+In Namespace and Contradictions, `D` switches projection. Drag to orbit,
+Shift-drag to pan, scroll to zoom, `[` / `]` to rotate by keyboard and `0`
+to reset. `F` focuses on direct neighbors. The initial depth axis encodes
+creation time, not validity or trust. Unknown dates and clusters occupy
+the middle plane. The graph does not count layout aids as relationships.
+List and 2D remain available.
+
+After **Back up**, keep the database and `.manifest.json` together. Choose
+**Open backup read-only** to check the saved copy without replacing your
+store. The check compares SQLite integrity, row counts and file size; it
+does not prove authenticity. Never copy a live WAL database by itself.
+
+## Recall Lab
+
+Press `R` (or open **Recall Lab** from the Command Palette or
 **View** menu) to simulate local hybrid recall against SQLite without touching
 the database or network:
 
+- **Compare prompts:** Choose **Set baseline** (`Ctrl/Cmd+B`), then change
+  a query, budget, time or mute. **Show changes** (`Ctrl/Cmd+D`) lists
+  additions, removals and moves by prompt slot. The baseline stays in
+  memory only until cleared or the lab closes.
 - **4-signal attribution bar:** Lexical (FTS5), Importance, Trust, and
   Ebbinghaus Recency + read reinforcement, plus normalized Shannon focus/entropy.
 - **Bitemporal "As-Of" time-travel:** Scrub backward (`Now`, `24h`, `7d`, `30d`,
@@ -133,7 +258,7 @@ the database or network:
 
 ## Keyboard
 
-`Ctrl/Cmd+K` opens the command palette, `R` opens Recall X-Ray & Time-Travel,
+`Ctrl/Cmd+K` opens the command palette, `R` opens Recall Lab,
 `Ctrl/Cmd+F` focuses search, `Ctrl/Cmd+1` and `Ctrl/Cmd+2` switch list/graph,
 `j`/`k` and arrows move the selection, `Enter` opens the detail pane,
 `Home`/`End` jump, and `?` opens the shortcut sheet.

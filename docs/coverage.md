@@ -9,8 +9,8 @@ command without explaining it.
 
 | Surface | Documented | Total | Coverage |
 | --- | ---: | ---: | ---: |
-| CLI commands | 61 | 61 | 100% |
-| MCP tools | 40 | 40 | 100% |
+| CLI commands | 69 | 69 | 100% |
+| MCP tools | 42 | 42 | 100% |
 | HTTP routes | 34 | 34 | 100% |
 
 ## CLI commands
@@ -23,6 +23,10 @@ command without explaining it.
 | `memos ingest` | yes |
 | `memos retrieve` | yes |
 | `memos search` | yes |
+| `memos recall` | yes |
+| `memos plan` | yes |
+| `memos audit-answer` | yes |
+| `memos drift` | yes |
 | `memos profile` | yes |
 | `memos handoff` | yes |
 | `memos forget` | yes |
@@ -36,6 +40,7 @@ command without explaining it.
 | `memos untag` | yes |
 | `memos list` | yes |
 | `memos export` | yes |
+| `memos mount` | yes |
 | `memos backup` | yes |
 | `memos restore` | yes |
 | `memos import-external` | yes |
@@ -61,10 +66,13 @@ command without explaining it.
 | `memos audit` | yes |
 | `memos eval` | yes |
 | `memos explain` | yes |
+| `memos explain-recall` | yes |
+| `memos replay` | yes |
 | `memos explain-error` | yes |
 | `memos feedback` | yes |
 | `memos compact` | yes |
 | `memos doctor` | yes |
+| `memos support-bundle` | yes |
 | `memos connect` | yes |
 | `memos reindex-embeddings` | yes |
 | `memos extract-facts` | yes |
@@ -84,6 +92,7 @@ command without explaining it.
 | Tool | Documented |
 | --- | --- |
 | `memos_audit` | yes |
+| `memos_audit_answer` | yes |
 | `memos_brief` | yes |
 | `memos_consolidate` | yes |
 | `memos_context` | yes |
@@ -92,6 +101,7 @@ command without explaining it.
 | `memos_diagnostics` | yes |
 | `memos_eval` | yes |
 | `memos_explain` | yes |
+| `memos_explain_recall` | yes |
 | `memos_extract_facts` | yes |
 | `memos_feedback` | yes |
 | `memos_forget` | yes |
