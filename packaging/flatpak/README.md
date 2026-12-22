@@ -37,8 +37,8 @@ SQLite sidecars or copy just the main file of a live store.
 ## Build and install locally
 
 Use a disposable x86_64 Linux account with Flatpak, flatpak-builder, Git,
-Cargo, Python 3 + PyYAML, desktop-file-utils and a user Flathub remote.
-The script installs the candidate for this user. It takes source from
+Cargo, Python 3 + PyYAML, desktop-file-utils, dbus-x11 and a user Flathub
+remote. The script installs the candidate for this user. It takes source from
 `git archive HEAD`, not uncommitted edits. It fetches dependencies during
 staging with `cargo vendor --locked`, then builds without downloads.
 
@@ -48,6 +48,16 @@ flatpak install --user flathub org.freedesktop.Platform//26.08 org.freedesktop.S
 bash packaging/flatpak/build-bundle.sh
 flatpak run io.github.markgatcha.memos --sample
 ```
+
+On a headless machine or CI runner, wrap the build in a private session bus
+so `flatpak run` can reach the sandbox:
+
+```sh
+dbus-run-session -- bash packaging/flatpak/build-bundle.sh
+```
+
+The `Flatpak (offline reader)` job in `.github/workflows/desktop-release.yml`
+runs that command on `ubuntu-24.04` for packaging PRs and release rehearsals.
 
 Validate the installed permissions and metadata; also run the manual
 [store tests](../../docs/superpowers/plans/2026-12-13-flatpak-runbook.md).
