@@ -771,7 +771,13 @@ pub fn run_self_test(
             let _input = cx.new(|cx| TextInput::new(cx, "self-test", theme));
             let _multiline = cx.new(|cx| TextInput::new_multiline(cx, "self-test multi", theme));
             let _onboarding = cx.new(|cx| OnboardingView::new(path, settings, theme, cx));
-            cx.quit();
+            // Quit from the foreground executor, not synchronously: on Linux the
+            // calloop stop flag is reset when the event loop starts, so a quit
+            // requested before run() begins is lost and the loop never exits.
+            cx.spawn(async move |cx| {
+                cx.update(|cx| cx.quit());
+            })
+            .detach();
         });
         ensure!(crate::ui::views::detail::is_sticky_header_visible(60.0));
         Ok(())
