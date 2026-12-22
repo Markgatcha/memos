@@ -7,7 +7,7 @@ import Footer from "./_components/Footer";
 
 const spectral = Spectral({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500"],
   style: ["normal", "italic"],
   variable: "--font-spectral",
   display: "swap",
@@ -22,12 +22,13 @@ const plexSans = IBM_Plex_Sans({
 
 const plexMono = IBM_Plex_Mono({
   subsets: ["latin"],
-  weight: ["400", "500"],
+  weight: "400",
   variable: "--font-plex-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
+  other: { "text-scale": "scale" },
   title: {
     default:
       "ContextCore — Local-first AI memory, tools, and cost control",

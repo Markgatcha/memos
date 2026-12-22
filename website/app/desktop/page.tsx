@@ -13,6 +13,7 @@ import {
 import Reveal from "../_components/Reveal";
 import PageHeader from "../_components/PageHeader";
 import GithubIcon from "../_components/GithubIcon";
+import InstallCommand from "../_components/InstallCommand";
 
 export const metadata: Metadata = {
   title: "MemOS Desktop — native memory explorer",
@@ -53,13 +54,13 @@ const features = [
   },
   {
     icon: Gauge,
-    title: "Small by design",
-    text: "About an 18.8 MB GUI app (2.69 MB headless CLI) and ~32.5 MB RSS at 50k memories (750 paginated rows loaded). Virtualized list, capped graph, lazy detail.",
+    title: "Load the visible work first",
+    text: "The list draws visible rows, the graph caps its node count and the inspector prepares full notes on selection.",
   },
   {
     icon: Eye,
-    title: "What the AI sees",
-    text: "Preview the exact citation block an agent receives for a memory or the current view, with a token estimate and copy.",
+    title: "Compare prompts",
+    text: "Save a baseline in Recall Lab. Mute one note or change the budget to see which sources enter, leave or move in the simulated prompt.",
   },
 ];
 
@@ -75,44 +76,42 @@ const surfaces = [
 const steps = [
   {
     step: "01",
-    title: "Open the file",
-    text: "Point it at ~/.memos/memos.db or pass --db. The app introspects the schema and opens read-only.",
+    title: "Open the sample",
+    text: "Explore 16 fictional notes without connecting your own store. Press R to open Recall Lab.",
   },
   {
     step: "02",
-    title: "See what it knows",
-    text: "Search, filter, and sort the store. Open a memory to read its receipts, contradictions, and connections.",
+    title: "Compare the instructions",
+    text: "Search for install dependencies. Both the README and the team note match, but they recommend different tools.",
   },
   {
     step: "03",
-    title: "Prove why",
-    text: "Inspect the graph, the health score, the dream diff, and the exact context an agent would receive.",
+    title: "Mute the old note",
+    text: "Set a baseline and mute the npm guide. Compare the two prompts without editing or deleting the original.",
   },
 ];
 
 export default function Desktop() {
   return (
     <main className="min-h-screen">
-      <div className="mx-auto max-w-5xl px-6 py-16 md:py-20">
+      <div className="page-frame">
         <PageHeader
-          kicker="native rust app · v0.1.0"
+          kicker="native rust app · v0.0.1"
           title="MemOS Desktop"
-          subtitle="A native explorer for your memory store. Opens SQLite strictly read-only through Rust/GPUI, with optional MCP writes when you enable them."
+          subtitle="Find the note that put an outdated instruction in your prompt. Inspect your SQLite store and compare simulated prompts offline, without editing a single memory."
         />
 
-        <Reveal className="mb-12">
+        <Reveal className="mb-9">
           <div className="flex flex-wrap gap-3">
             <a
-              href="https://github.com/Markgatcha/memos/releases"
-              target="_blank"
-              rel="noopener noreferrer"
+              href="#try"
               className="btn btn-primary"
             >
-              Download
+              Get the app
               <ArrowRight size={14} />
             </a>
             <a
-              href="https://github.com/Markgatcha/memos/tree/main/apps/desktop-gpui"
+              href="https://github.com/Markgatcha/memos/tree/dev/apps/desktop-gpui"
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn-secondary"
@@ -126,32 +125,59 @@ export default function Desktop() {
           </div>
         </Reveal>
 
-        <Reveal className="mb-14" delay={40}>
-          <div className="window">
-            <div className="window-bar">
-              <span className="window-dot" />
-              <span className="window-dot" />
-              <span className="window-dot" />
-              <span className="window-title">powershell</span>
-            </div>
-            <div className="p-5 font-mono text-[13px] leading-7">
-              <div>
-                <span className="select-none text-zinc-600">$ </span>
-                <span className="text-zinc-100">
-                  cd apps/desktop-gpui && cargo run --release -- --db ~/.memos/memos.db
-                </span>
-              </div>
-              <div className="text-zinc-500">
-                <span className="select-none">  </span>
-                # read-only SQLite · optional MCP writes · 18.8 MB binary
-              </div>
-            </div>
+        <div className="mb-14 grid items-center gap-7 border-y border-white/15 py-8 lg:grid-cols-[1.6fr_1fr]">
+          <a href="/desktop/recall-comparison.webp">
+            <img src="/desktop/recall-comparison.webp" width={783} height={397}
+              alt="Recall Lab comparing a baseline to a prompt with the old npm note muted" />
+          </a>
+          <div>
+            <h2 className="font-serif text-3xl leading-tight">Two notes, one conflict</h2>
+            <p className="my-4 max-w-prose leading-relaxed text-zinc-300">
+              Muting an old README takes the sample from 68 to 35 estimated tokens.
+              The comparison shows exactly which instruction disappeared.
+            </p>
+            <a href="/blogs/inside-recall-lab" className="text-accent underline underline-offset-4">
+              Walk through Recall Lab
+            </a>
           </div>
-        </Reveal>
+        </div>
+
+        <section id="try" className="mb-14">
+          <h2 className="section-title">Choose your build</h2>
+          <p className="mb-5 max-w-2xl leading-relaxed text-zinc-300">
+            Version 0.0.1 is a development preview, not a public release.
+            Check <a className="text-accent underline" href="https://github.com/Markgatcha/memos/releases?q=desktop-v">desktop releases</a> for
+            published builds and compare the checksum with the same release&apos;s SHA256SUMS.txt.
+          </p>
+          <dl className="mb-6 divide-y divide-white/10 text-sm">
+            {[
+              ["Windows 10 and 11", "x64 MSI installer or portable ZIP"],
+              ["macOS", "Apple silicon DMG or developer tarball"],
+              ["Ubuntu and Debian", "amd64 DEB package"],
+              ["Other Linux", "x86_64 AppImage, RPM or tarball"],
+            ].map(([os, format]) => (
+              <div key={os} className="grid gap-1 py-3 sm:grid-cols-[14rem_1fr]">
+                <dt className="font-medium">{os}</dt>
+                <dd className="text-zinc-400">{format}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mb-3 text-sm text-zinc-300">
+            To try the preview from source, install Rust and run this from
+            the <a className="underline" href="https://github.com/Markgatcha/memos/tree/dev/apps/desktop-gpui">dev checkout</a> root:
+          </p>
+          <InstallCommand command="cargo run --locked --release --manifest-path apps/desktop-gpui/Cargo.toml -- --sample" />
+          <p className="mt-5 max-w-2xl text-sm leading-relaxed text-zinc-400">
+            Windows x64, local release build: 102.1 ms median warm first frame
+            with 50k synthetic notes. Separate search test: 2.64 ms p95 at 10k.
+            {" "}<a className="underline" href="https://github.com/Markgatcha/memos/blob/dev/docs/desktop-perf.md">Method and trade-offs</a>
+          </p>
+        </section>
 
         <Reveal className="mb-14" delay={60}>
           <img
             src="/desktop/desktop-detail.png"
+            width={1552} height={908}
             alt="MemOS Desktop showing paginated memory list, search scopes, and Detail pane with receipts and tabular Time section"
             className="w-full rounded-lg border border-white/10"
             loading="lazy"
@@ -201,6 +227,7 @@ export default function Desktop() {
           </p>
           <img
             src="/desktop/desktop-context.png"
+            width={1552} height={908}
             alt="MemOS Desktop context preview showing the citation block an AI agent receives"
             className="w-full rounded-lg border border-white/10"
             loading="lazy"
@@ -216,6 +243,7 @@ export default function Desktop() {
           </p>
           <img
             src="/desktop/desktop-palette.png"
+            width={1552} height={908}
             alt="MemOS Desktop command palette with warm translucent glass over the graph"
             className="w-full rounded-lg border border-white/10"
             loading="lazy"
@@ -242,6 +270,7 @@ export default function Desktop() {
         <Reveal className="mb-14" delay={160}>
           <img
             src="/desktop/desktop-graph.png"
+            width={1552} height={908}
             alt="MemOS Desktop namespace graph view across 96 nodes with warm low-chroma type colors"
             className="w-full rounded-lg border border-white/10"
             loading="lazy"
@@ -263,6 +292,7 @@ export default function Desktop() {
           <div className="mb-4">
             <img
               src="/desktop/desktop-today.png"
+              width={1552} height={908}
               alt="MemOS Desktop Today daily brief grouped into Expiring, Contradictions, and Needs attention sections"
               className="w-full rounded-lg border border-white/10"
               loading="lazy"
@@ -275,6 +305,7 @@ export default function Desktop() {
             <div>
               <img
                 src="/desktop/desktop-review.png"
+                width={1552} height={908}
                 alt="MemOS Desktop Review queue with confidence scores, reasons, and Approve/Reject actions"
                 className="w-full rounded-lg border border-white/10"
                 loading="lazy"
@@ -286,6 +317,7 @@ export default function Desktop() {
             <div>
               <img
                 src="/desktop/desktop-ingest.png"
+                width={1552} height={908}
                 alt="MemOS Desktop Ingest modal showing folder picker, presets, and live Added/Updated/Chunks counts"
                 className="w-full rounded-lg border border-white/10"
                 loading="lazy"
@@ -309,6 +341,7 @@ export default function Desktop() {
             <div>
               <img
                 src="/desktop/desktop-composer.png"
+                width={1552} height={908}
                 alt="MemOS Desktop multiline memory composer over MCP"
                 className="w-full rounded-lg border border-white/10"
                 loading="lazy"
@@ -320,6 +353,7 @@ export default function Desktop() {
             <div>
               <img
                 src="/desktop/desktop-tools.png"
+                width={1552} height={908}
                 alt="MemOS Desktop Tools modal showing 16 supported harnesses and OpenCode version disambiguation"
                 className="w-full rounded-lg border border-white/10"
                 loading="lazy"

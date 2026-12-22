@@ -11,7 +11,18 @@ export type Post = {
  * Single source of truth for writing links, shared by the blog index and
  * the three-post teaser on the homepage.
  */
+export const recallLabPost: Post = {
+  date: "Dec 16, 2026",
+  tag: "engineering",
+  title: "Why does my agent still suggest npm?",
+  excerpt:
+    "We moved to pnpm. The old README made it into the prompt anyway. Follow two conflicting notes through Recall Lab, then see what it costs to open 50,000 memories in native Rust.",
+  href: "/blogs/inside-recall-lab",
+  internal: true,
+};
+
 export const posts: Post[] = [
+  recallLabPost,
   {
     date: "Oct 21, 2026",
     tag: "benchmarks",

@@ -1,12 +1,14 @@
 import GithubIcon from "./GithubIcon";
 import DiscordIcon from "./DiscordIcon";
 import XIcon from "./XIcon";
+import Wordmark from "./Wordmark";
 
 const columns = [
   {
     title: "Products",
     links: [
       { label: "MemOS", href: "/memos" },
+      { label: "MemOS Desktop", href: "/desktop" },
       { label: "Universal MCP Toolkit", href: "/umt" },
       { label: "LLM Guardian", href: "/guardian" },
       { label: "Playground", href: "/playground" },
@@ -48,21 +50,11 @@ const community = [
 export default function Footer() {
   return (
     <footer className="border-t border-white/[0.08]">
-      <div className="mx-auto max-w-6xl px-6 py-14">
+      <div className="site-frame py-14">
         <div className="grid grid-cols-2 gap-8 md:grid-cols-[1.5fr_1fr_1fr_1fr] md:gap-10">
           <div className="col-span-2 max-w-xs md:col-span-1">
-            <a href="/" className="flex items-center gap-2.5">
-              <span
-                aria-hidden="true"
-                className="grid h-7 w-7 place-items-center border border-white/20 font-serif text-[15px] leading-none text-ink"
-              >
-                C
-              </span>
-              <span className="text-[15px] font-medium tracking-[-0.02em] text-zinc-100">
-                ContextCore
-              </span>
-            </a>
-            <p className="mt-4 text-[13px] leading-relaxed text-zinc-500">
+            <Wordmark />
+            <p className="mt-4 text-sm leading-relaxed text-zinc-400">
               Local-first memory, tooling, and cost control for AI agents.
               Open source, MIT licensed, and designed to keep working when the
               network doesn&apos;t.
@@ -77,7 +69,7 @@ export default function Footer() {
                   <li key={l.href}>
                     <a
                       href={l.href}
-                      className="text-[13px] text-zinc-500 transition-colors hover:text-zinc-100"
+                      className="text-sm text-zinc-400 transition-colors hover:text-zinc-100"
                     >
                       {l.label}
                     </a>
@@ -96,7 +88,7 @@ export default function Footer() {
                     href={l.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 text-[13px] text-zinc-500 transition-colors hover:text-zinc-100"
+                    className="inline-flex items-center gap-2 text-sm text-zinc-400 transition-colors hover:text-zinc-100"
                   >
                     <l.icon size={13} />
                     {l.label}
@@ -106,7 +98,7 @@ export default function Footer() {
               <li>
                 <a
                   href="/compare/memos-vs-mem0"
-                  className="text-[13px] text-zinc-500 transition-colors hover:text-zinc-100"
+                  className="text-sm text-zinc-400 transition-colors hover:text-zinc-100"
                 >
                   MemOS vs Mem0
                 </a>
@@ -115,7 +107,7 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="mt-14 flex flex-col gap-3 border-t border-white/[0.07] pt-5 font-mono text-[10px] tracking-[0.02em] text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-14 flex flex-col gap-3 border-t border-white/[0.07] pt-5 font-mono text-xs text-zinc-400 sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 ContextCore</p>
           <p className="flex items-center gap-2 text-zinc-500">
             <span className="h-1 w-1 rounded-full bg-zinc-400" />

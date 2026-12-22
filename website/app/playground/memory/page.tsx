@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function MemoryPlaygroundPage() {
   return (
     <main className="min-h-screen">
-      <div className="mx-auto max-w-5xl px-6 py-16 md:py-20">
+      <div className="page-frame">
         <PageHeader
           kicker="playground / memory"
           title="Store it. Restart. Recall it."

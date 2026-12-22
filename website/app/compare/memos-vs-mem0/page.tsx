@@ -75,7 +75,7 @@ const rows = [
 export default function CompareMemory() {
   return (
     <main className="min-h-screen">
-      <div className="max-w-5xl mx-auto px-6 py-16 md:py-20">
+      <div className="page-frame">
         <PageHeader
           kicker="comparison"
           title="MemOS vs Mem0 vs Zep vs Letta"

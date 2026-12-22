@@ -4,7 +4,7 @@ bundled `rusqlite` (no WebView or Electron), while users can optionally enable
 **Write mode (MCP)** in Settings to route creates, versioned edits
 (`memos_supersede`), and forgets through the MemOS MCP stdio server.
 
-Source: [`apps/desktop-gpui`](https://github.com/Markgatcha/memos/tree/main/apps/desktop-gpui)
+[Choose a build](/desktop#try) | [Source and prerequisites](https://github.com/Markgatcha/memos/tree/dev/apps/desktop-gpui) | [Recall Lab walkthrough](/blogs/inside-recall-lab)
 
 ## What it shows
 
@@ -64,25 +64,32 @@ consistent with the CLI and SDK.
 
 ```bash
 cd apps/desktop-gpui
+cargo run --locked --release -- --sample
 cargo run --release -- --db ~/.memos/memos.db
 
-# Or run the lightweight headless read-only CLI (2.65 MB, no GPUI)
-cargo run --no-default-features --features cli --bin memos -- list
+# Or use the reader CLI without GPUI
+cargo run --locked --no-default-features --features cli --bin memos -- --sample count
 ```
 
-The path resolves in this order: `--db`, `MEMOS_DB`, then `~/.memos/memos.db`.
+The path resolves in this order: `--db`, `MEMOS_DB`, the saved path, then `~/.memos/memos.db`.
 If the file or `nodes` table is missing, the app shows the resolved path and the
 command to create a store.
 
 | Flag | Purpose |
 | --- | --- |
-| `--diagnostics` | Versions, DB path, table counts, log paths, harness detection. No memory text. |
+| `--sample` | Open a disposable workspace. Press R and set a Recall Lab baseline. |
+| `--safe-mode` | Ignore settings and integrations for one launch. |
+| `--support-report` | A short report without paths, IDs, memory text or queries. Review before sharing. |
+| `--diagnostics` | Local only: includes paths and the installation ID. Do not post this output. |
 | `--startup-report <path>` | Write a JSON startup timeline. |
 | `--smoke-exit-after-first-frame` | Exit after the first frame and initial load. |
 | `--self-test` | Exercise onboarding, DB resolution, harness detection, and core views. |
 | `MEMOS_DESKTOP_HOME` | Override the settings/log directory for isolated runs. |
 
 ## Keyboard
+
+Use Cmd on macOS and Ctrl on Windows and Linux. Global capture is optional:
+Cmd+Option+Shift+M on macOS and Ctrl+Alt+Shift+M on Windows or X11.
 
 `Ctrl/Cmd+K` opens the command palette. `Ctrl/Cmd+F` focuses search,
 `Ctrl/Cmd+1` and `Ctrl/Cmd+2` switch list/graph, `j`/`k` and arrows move,
@@ -103,6 +110,12 @@ The two benchmark cases serialize themselves. Running them concurrently made the
 10k p95 gate flaky because the 50k setup competed for CPU and disk.
 
 ## Privacy
+
+If the app won't start, run `memos-desktop --self-test`, then try `--sample`
+and `--safe-mode` separately. Include your OS build, package, display session
+and reviewed `--support-report` in a [support request](/support). Do not
+attach databases, raw logs or local diagnostics. See the
+[OS troubleshooting guide](https://github.com/Markgatcha/memos/blob/dev/apps/desktop-gpui/docs/USER-GUIDE.md#troubleshooting).
 
 Memory text, summaries, tags, and queries are never written to logs, analytics,
 or crash reports. Crash reporting is opt-in and off by default; the scrubber

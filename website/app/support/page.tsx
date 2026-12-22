@@ -40,14 +40,15 @@ export default function Support() {
                 Join our Discord server for real-time chat with developers and
                 users.
               </p>
-              <iframe
-                src="https://discord.com/widget?id=1486822260332298485&theme=dark"
-                width="100%"
-                height="400"
-                frameBorder="0"
-                allowFullScreen
-                title="ContextCore Discord"
-              />
+              <p className="max-w-2xl text-sm leading-relaxed text-zinc-300">
+                Desktop crash? Run <code>memos-desktop --self-test</code> and
+                try <code>--sample</code> separately. Include the OS, package
+                and a reviewed <code>--support-report</code>. Keep databases,
+                logs and <code>--diagnostics</code> private.{" "}
+                <a className="text-accent underline" href="/docs/memos/desktop">
+                  Desktop troubleshooting
+                </a>
+              </p>
               <a
                 href="https://discord.gg/DyQGgPuueu"
                 target="_blank"

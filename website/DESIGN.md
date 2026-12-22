@@ -18,7 +18,7 @@ inspect, not a dashboard you subscribe to.
 | Ink | `#efe6d3` | Primary text |
 | Muted | `#b9b1a0` | Body copy |
 | Quiet | `#918a7b` | Metadata |
-| Accent | `#cf7b52` | Links, active nav, primary CTA |
+| Accent | `#cf7b52` | Provenance, links, active nav and reading progress |
 | Line | `rgba(239,230,211,0.16)` | Borders and rules |
 
 Tailwind's `zinc` scale is remapped to this warm palette in `globals.css`, so
@@ -34,9 +34,13 @@ existing utility classes inherit the paper neutrals.
 
 ## Layout
 
-- Asymmetry is allowed. The hero puts the claim on the left and the memory
-  index on the right; it is not a centered stack.
+- The homepage centers a brief introduction above the wide Recall Lab
+  diagram. Keep the original stacked-memory icon in both wordmarks.
 - Borders, not shadows. Cards are square and sit on hairline rules.
+- Use the fluid site frame for navigation, landing sections and the footer.
+  Keep prose near 70 characters per line; widen the surrounding layout instead.
+- Primary buttons use ink on canvas in reverse. In Recall Lab, oxide traces
+  identify the historical source. Motion must not be needed to read it.
 - One accent, used for action and provenance. Never for decoration.
 - Numbers are allowed when they are measured. No ornamental `01 / 02 / 03`
   unless the content is actually a sequence.

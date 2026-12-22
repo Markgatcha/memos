@@ -1,0 +1,309 @@
+.demo {
+  container-type: inline-size;
+  width: 100%;
+  color: var(--ink);
+}
+
+.flow {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, 3.5fr) minmax(12rem, 1fr);
+  align-items: center;
+  column-gap: clamp(1rem, 2.4cqi, 3rem);
+  max-width: 98rem;
+  margin-inline: auto;
+}
+
+.sources {
+  display: grid;
+  align-self: stretch;
+  grid-template-rows: repeat(2, 1fr);
+  align-items: center;
+  justify-self: end;
+}
+
+.source > span,
+.controls > span {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  color: var(--muted);
+  font:
+    400 0.9375rem/1.4 var(--font-plex-sans),
+    sans-serif;
+}
+
+.source svg {
+  color: var(--ink);
+}
+
+.previous svg {
+  color: var(--accent);
+}
+
+.demo .source code {
+  display: block;
+  padding: 0;
+  border: 0;
+  margin-top: 0.45rem;
+  background: none;
+  color: var(--ink);
+  font:
+    400 clamp(1rem, 0.7rem + 0.7cqi, 1.5rem)/1.3 var(--font-plex-mono),
+    monospace;
+}
+
+.drawing {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1000 / 340;
+  overflow: visible;
+  fill: currentColor;
+}
+
+.trace,
+.register,
+.seam {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.trace {
+  opacity: 0.58;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 0.8;
+}
+
+.packet {
+  opacity: 0;
+  /* Anchor each packet at its own center, not the center of the SVG. */
+  transform-box: fill-box;
+  offset-anchor: center;
+}
+
+.active,
+.lid {
+  color: var(--ink);
+}
+
+.historical {
+  color: var(--accent);
+}
+
+.archive {
+  color: #b56944;
+}
+
+.index {
+  color: #908d7f;
+}
+
+.edge {
+  fill: var(--bg);
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.seam {
+  stroke: var(--bg);
+}
+
+.register,
+.print {
+  color: var(--bg);
+}
+
+.register {
+  stroke-width: 2;
+}
+
+.readout {
+  color: var(--ink);
+  font:
+    400 0.8125rem/1.5 var(--font-plex-mono),
+    monospace;
+  font-variant-numeric: tabular-nums;
+  margin-block: 0.5rem 1rem;
+  width: min(24ch, 100%);
+}
+
+.meter {
+  display: flex;
+  height: 3px;
+  margin-top: 0.5rem;
+  background: var(--line);
+}
+
+.meter::before,
+.meter::after {
+  content: "";
+}
+
+.meter::before {
+  flex: 35;
+  background: var(--ink);
+}
+
+.meter::after {
+  flex: 33;
+  background: var(--accent);
+  transform-origin: left;
+}
+
+.controls button {
+  min-width: min(100%, 11.75rem);
+  font-size: 0.875rem;
+  padding-inline: 0.75rem;
+}
+
+.demo[data-muted="true"] .meter::after {
+  transform: scaleX(0);
+}
+
+.demo[data-muted="true"] .historical {
+  opacity: 0.13;
+}
+
+.demo[data-muted="true"] .packet {
+  animation: none;
+}
+
+.demo[data-muted="true"] .archive {
+  color: #474c43;
+  transform: translateY(-24px);
+}
+
+.demo[data-muted="true"] .previous code {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: baseline;
+  justify-content: center;
+  margin-top: clamp(1rem, 2cqi, 2rem);
+  text-align: center;
+  color: var(--muted);
+  font:
+    400 0.8125rem/1.5 var(--font-plex-mono),
+    monospace;
+}
+
+.caption a {
+  color: var(--ink);
+  font:
+    400 0.9375rem/1.5 var(--font-plex-sans),
+    sans-serif;
+  text-underline-offset: 0.22em;
+}
+
+.caption a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+
+.caption svg {
+  display: inline;
+  vertical-align: middle;
+}
+
+@container (width < 58rem) {
+  .flow {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+
+  .drawing {
+    grid-row: 1;
+  }
+
+  .sources,
+  .controls {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, 1fr);
+    grid-template-rows: auto;
+    gap: 0.5rem 1rem;
+    align-items: center;
+  }
+
+  .source {
+    justify-self: center;
+  }
+
+  .controls {
+    padding-top: 1rem;
+    border-block-start: 1px solid var(--line);
+  }
+
+  .controls button {
+    justify-self: end;
+    grid-area: 1 / 2 / 3;
+  }
+
+  .readout {
+    margin: 0;
+    font-size: 0.75rem;
+  }
+}
+
+@container (width < 24rem) {
+  .controls {
+    grid-template-columns: 1fr;
+  }
+
+  .controls > span {
+    display: none;
+  }
+
+  .readout,
+  .controls button {
+    width: 100%;
+    text-align: center;
+    grid-area: auto;
+  }
+
+  .readout {
+    font-size: 0.8125rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (offset-path: path("M0 0H1")) {
+    .packet {
+      animation: transmit 1.7s cubic-bezier(0.34, 0, 0.66, 1) 2;
+    }
+  }
+
+  .historical {
+    transition: opacity 250ms ease;
+  }
+
+  .archive {
+    transition:
+      transform 420ms var(--settle),
+      color 220ms ease;
+  }
+
+  .meter::after {
+    transition: transform 300ms var(--settle);
+  }
+}
+
+@keyframes transmit {
+  from {
+    opacity: 0;
+    offset-distance: 0%;
+  }
+  10%,
+  90% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    offset-distance: 100%;
+  }
+}

@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export default function PlaygroundPage() {
   return (
     <main className="min-h-screen">
-      <div className="max-w-4xl mx-auto px-6 py-16 md:py-20">
+      <div className="page-frame">
         <PageHeader
           kicker="playground"
           title="Watch your prompt shrink."

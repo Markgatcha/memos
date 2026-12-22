@@ -32,7 +32,7 @@
   --color-zinc-300: #d0c5ad;
   --color-zinc-400: #b3a891;
   --color-zinc-500: #948a77;
-  --color-zinc-600: #6f6657;
+  --color-zinc-600: #968c7b;
   --color-zinc-700: #4c463b;
   --color-zinc-800: #302c25;
   --color-zinc-900: #1c1a16;
@@ -47,15 +47,18 @@
   --line-soft: rgba(239, 230, 211, 0.09);
   --ink: #efe6d3;
   --muted: #b9b1a0;
-  --quiet: #918a7b;
+  --quiet: #a69e8e;
   --faint: #6f6657;
   --accent: #cf7b52;
   --accent-soft: rgba(207, 123, 82, 0.14);
   --green: #8fae91;
+  --gutter: clamp(1.25rem, 4.5vw, 6rem);
+  --settle: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 6rem;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -142,6 +145,146 @@ body {
   font-weight: 500;
   letter-spacing: -0.018em;
   line-height: 1.02;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.site-frame, .page-frame {
+  margin-inline: auto;
+  width: min(calc(100% - 2 * var(--gutter)), 108rem);
+}
+
+.page-frame {
+  max-width: 94rem;
+  padding-block: clamp(2.5rem, 5vw, 5rem);
+  container-type: inline-size;
+}
+
+.page-frame :where(p) {
+  max-inline-size: 72ch;
+}
+
+.page-intro {
+  display: grid;
+  gap: 1rem;
+  margin-block-start: clamp(1.5rem, 3vw, 3rem);
+}
+
+@container (min-width: 62rem) {
+  .page-intro {
+    grid-template-columns: 1fr 0.95fr;
+    align-items: center;
+    gap: 3rem;
+  }
+}
+
+.site-links a::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0.35rem;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.site-links [aria-current]::after {
+  background: var(--accent);
+  transform: scaleX(1);
+}
+
+.site-links a:is(:hover, :focus-visible)::after {
+  transform: scaleX(1);
+}
+
+.site-links a {
+  white-space: nowrap;
+}
+
+.home-lead {
+  padding-block: clamp(2.75rem, 5.5svh, 5rem) 2rem;
+}
+
+.home-title {
+  margin-inline: auto;
+  font-size: clamp(2.65rem, 1.85rem + 3.1vw, 5.5rem);
+  font-weight: 400;
+  line-height: 0.99;
+  letter-spacing: -0.04em;
+  max-width: 10em;
+  text-align: center;
+}
+
+.home-lead .intro-copy {
+  margin: 1.25rem auto 0;
+  max-width: 55ch;
+  font-size: clamp(1rem, 0.87rem + 0.32vw, 1.25rem);
+  line-height: 1.5;
+  color: var(--color-zinc-300);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.intro-actions {
+  width: fit-content;
+  max-width: 100%;
+  margin: 1.65rem auto clamp(2rem, 3.3vw, 3.75rem);
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.625rem;
+}
+
+.intro-actions .intro-install {
+  grid-column: 1 / -1;
+}
+
+.intro-install > div:first-child {
+  justify-content: space-between;
+  background: none;
+  border-style: dashed;
+  border-color: var(--line);
+}
+
+.intro-install code {
+  font-size: 0.8125rem;
+}
+
+.home-section {
+  padding-block: clamp(3.75rem, 6vw, 7rem);
+}
+
+.home-section .display {
+  font-size: clamp(2.3rem, 1.65rem + 2.3vw, 4rem);
+}
+
+@media (width < 29rem) {
+  .home-lead {
+    padding-block: 2.5rem 1.5rem;
+  }
+
+  .intro-actions .btn {
+    padding-inline: 0.65rem;
+    font-size: 0.86rem;
+    gap: 0.375rem;
+  }
+}
+
+@media (width < 22.5rem) {
+  .intro-actions .btn svg {
+    display: none;
+  }
+}
+
+.page-title {
+  font-size: clamp(2.4rem, 1.65rem + 3vw, 4.5rem);
+}
+
+main :where(h2, h3, p, dd, li, code, figcaption) {
+  overflow-wrap: anywhere;
+}
+
+main :where(.grid > *, .flex > div) {
+  min-inline-size: 0;
 }
 
 /* Replaces the old gradient text; a solid ink line with an oxide underline. */
@@ -175,7 +318,7 @@ body {
 
 .mono-label {
   font-family: var(--font-mono), monospace;
-  font-size: 0.7rem;
+  font-size: 0.8125rem;
   letter-spacing: 0.02em;
   text-transform: none;
   color: var(--quiet);
@@ -218,12 +361,16 @@ body {
   gap: 0.5rem;
   border-radius: 0;
   font-family: var(--font-sans), system-ui, sans-serif;
-  font-size: 0.8rem;
+  font-size: 0.9375rem;
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
   padding: 0.72rem 1.05rem;
-  line-height: 1;
+  line-height: 1.3;
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
   transition:
     background 0.18s ease,
     border-color 0.18s ease,
@@ -236,14 +383,14 @@ body {
 }
 
 .btn-primary {
-  background: var(--accent);
-  color: #17120e;
-  border: 1px solid var(--accent);
+  background: var(--ink);
+  color: var(--bg);
+  border: 1px solid var(--ink);
 }
 
 .btn-primary:hover {
-  background: #e08d63;
-  border-color: #e08d63;
+  background: #fff6e5;
+  border-color: #fff6e5;
 }
 
 .btn-secondary {
@@ -301,7 +448,6 @@ body {
   height: 14px;
   background: var(--accent);
   vertical-align: text-bottom;
-  animation: caret-blink 1.1s steps(1) infinite;
 }
 
 @keyframes caret-blink {
@@ -361,16 +507,58 @@ body {
   transition: color 0.2s ease;
 }
 
-.arrow-link svg {
-  transition: transform 0.2s ease;
-}
-
 .arrow-link:hover {
   color: var(--accent);
 }
 
-.arrow-link:hover svg {
-  transform: translateX(3px);
+@media (prefers-reduced-motion: no-preference) {
+  .arrow-link svg, .btn svg, .post-line > svg {
+    transition: transform 260ms var(--settle);
+  }
+
+  .site-links a::after {
+    transition: transform 320ms var(--settle);
+  }
+
+  .term-caret {
+    animation: caret-blink 1.1s steps(1) 3;
+  }
+
+  #mobile-menu:not([hidden]) {
+    animation: menu-in 190ms var(--settle);
+  }
+
+  @media (hover: hover) {
+    .arrow-link:hover svg, .btn-primary:hover svg:last-child,
+    .post-line:hover .arrow-link svg {
+      transform: translateX(3px);
+    }
+    .post-line:hover > svg {
+      transform: translate(3px, -3px);
+    }
+  }
+
+  @supports (animation-timeline: scroll()) {
+    .site-header::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 -1px;
+      height: 1px;
+      background: var(--accent);
+      transform-origin: left;
+      animation: reading-progress linear both;
+      animation-timeline: scroll(root block);
+    }
+  }
+}
+
+@keyframes menu-in {
+  from { opacity: 0.55; transform: translateY(-0.5rem); }
+}
+
+@keyframes reading-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 .link-underline {
@@ -428,25 +616,21 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
   html {
     scroll-behavior: auto;
+  }
+  .skip-link, .link-underline {
+    transition: none;
   }
 }
 
 /* ---------- Docs handbook ---------- */
 
 .docs-prose {
-  max-width: 760px;
+  max-width: 74ch;
   margin-inline: auto;
   color: var(--muted);
-  font-size: 15px;
+  font-size: clamp(1rem, 0.93rem + 0.15vw, 1.125rem);
   line-height: 1.75;
 }
 

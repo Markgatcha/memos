@@ -1,27 +1,72 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0c0c0e"/>
-  <rect x="0.5" y="0.5" width="63" height="63" rx="13.5" fill="none" stroke="rgba(255,255,255,0.12)"/>
-
-  <!-- memory thread: one memory traced through the layers (drawn first, layers mask it) -->
-  <line x1="32" y1="15" x2="32" y2="52" stroke="#52525b" stroke-width="1.25" stroke-dasharray="2.5 4"/>
-
-  <!-- vertical slab edges -->
-  <g stroke="#3f3f46" stroke-width="1.25">
-    <line x1="17" y1="24" x2="17" y2="42"/>
-    <line x1="47" y1="24" x2="47" y2="42"/>
-  </g>
-
-  <!-- middle + bottom layers -->
-  <g fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M14 33 L32 43 L50 33" stroke="#71717a"/>
-    <path d="M14 42 L32 52 L50 42" stroke="#3f3f46"/>
-  </g>
-
-  <!-- top layer: the current memory graph -->
-  <path d="M32 14 L50 24 L32 34 L14 24 Z" fill="#0c0c0e" fill-opacity="0.55" stroke="#fafafa" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-
-  <!-- graph nodes: apex node on each layer, connected by the thread -->
-  <circle cx="32" cy="14" r="3.4" fill="#fafafa" stroke="#0c0c0e" stroke-width="1.4"/>
-  <circle cx="32" cy="43" r="2.4" fill="#a1a1aa" stroke="#0c0c0e" stroke-width="1"/>
-  <circle cx="32" cy="52" r="2.4" fill="#52525b" stroke="#0c0c0e" stroke-width="1"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" fill="none" viewBox="0 0 512 512">
+<!-- SVG created with Arrow, by QuiverAI (https://quiver.ai) -->
+  <defs>
+    <linearGradient id="paint0_linear_6360_51351" x1="24.53" x2="63.47" y1="59.21" y2="59.21" gradientTransform="scale(5.818)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4D4D55" offset="0"/>
+      <stop stop-color="#515159" offset=".5052"/>
+      <stop stop-color="#515159" offset="1"/>
+    </linearGradient>
+    <linearGradient id="paint1_linear_6360_51351" x1="24.53" x2="44" y1="62.37" y2="62.37" gradientTransform="scale(5.818)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6D6D75" offset="0"/>
+      <stop stop-color="#717178" offset=".6458"/>
+      <stop stop-color="#6D6D75" offset="1"/>
+    </linearGradient>
+    <linearGradient id="paint2_linear_6360_51351" x1="44" x2="63.47" y1="62.37" y2="62.37" gradientTransform="scale(5.818)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3D3D44" offset="0"/>
+      <stop stop-color="#3A3A41" offset="1"/>
+    </linearGradient>
+    <linearGradient id="paint3_linear_6360_51351" x1="24.53" x2="63.47" y1="44.81" y2="44.81" gradientTransform="scale(5.818)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9F9FA7" offset="0"/>
+      <stop stop-color="#A2A2AA" offset=".5156"/>
+      <stop stop-color="#9F9FA7" offset="1"/>
+    </linearGradient>
+    <linearGradient id="paint4_linear_6360_51351" x1="24.53" x2="44" y1="47.98" y2="47.98" gradientTransform="scale(5.818)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6D6D75" offset="0"/>
+      <stop stop-color="#717178" offset=".6458"/>
+      <stop stop-color="#75757D" offset="1"/>
+    </linearGradient>
+    <linearGradient id="paint5_linear_6360_51351" x1="44" x2="63.47" y1="47.98" y2="47.98" gradientTransform="scale(5.818)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3D3D44" offset="0"/>
+      <stop stop-color="#414148" offset="1"/>
+    </linearGradient>
+    <linearGradient id="paint6_linear_6360_51351" x1="24.45" x2="63.5" y1="26.49" y2="26.49" gradientTransform="scale(5.818)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FAFAFA" offset="0"/>
+      <stop stop-color="#F8F8F8" offset=".5156"/>
+      <stop stop-color="#FAFAFA" offset="1"/>
+    </linearGradient>
+    <linearGradient id="paint7_linear_6360_51351" x1="24.45" x2="44" y1="31.83" y2="31.83" gradientTransform="scale(5.818)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#75757D" offset="0"/>
+      <stop stop-color="#717178" offset=".6458"/>
+      <stop stop-color="#6D6D75" offset="1"/>
+    </linearGradient>
+    <linearGradient id="paint8_linear_6360_51351" x1="44" x2="63.5" y1="31.83" y2="31.83" gradientTransform="scale(5.818)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3A3A41" offset="0"/>
+      <stop stop-color="#3D3D44" offset="1"/>
+    </linearGradient>
+  </defs>
+  <path d="m0 80.17c2.618-44.04 39.33-80.17 81.22-80.17h349.6c41.89 0 78.6 36.13 81.22 80.17v351.7c-1.455 44.39-39.85 79.42-80.12 80.17h-351.8c-41.43-0.7564-78.66-36.42-80.12-80.17v-351.7z" fill="#08080A"/>
+  <path d="m297.9 235-83.37-2.793v61.73l-71.8 30.25v25.83l113.2 45.67 113.3-45.67v-25.83l-71.39-30.25v-58.94z" fill="#515159" fill-opacity=".01"/>
+  <path d="m297.9 293.9-41.95-3.084-41.83 3.084-71.39 30.25v25.83l113.2 45.67 113.3-45.67v-25.83l-71.39-30.25z" fill="url(#paint0_linear_6360_51351)"/>
+  <path d="m142.7 324.2v25.83l113.2 45.67v-22.92l-113.2-48.58z" fill="url(#paint1_linear_6360_51351)"/>
+  <path d="m369.3 324.2v25.83l-113.3 45.67v-22.92l113.3-48.58z" fill="url(#paint2_linear_6360_51351)"/>
+  <circle cx="255.9" cy="404.7" r="3.997" fill="#F5F5F7"/>
+  <circle cx="255.9" cy="420.1" r="3.997" fill="#F5F5F7"/>
+  <circle cx="255.9" cy="439.9" r="8.062" fill="#F5F5F7"/>
+  <path d="m296.4 209.6-40.49-3.491-40.61 3.491-72.79 30.14v25.54l113.4 45.32 113.5-45.32v-25.54l-73.02-30.14z" fill="url(#paint3_linear_6360_51351)"/>
+  <path d="m142.5 239.7v25.54l113.4 45.32v-24.26l-113.4-46.6z" fill="url(#paint4_linear_6360_51351)"/>
+  <path d="m369.5 239.7v25.54l-113.5 45.32v-24.26l113.5-46.6z" fill="url(#paint5_linear_6360_51351)"/>
+  <circle cx="255.9" cy="236.6" r="3.997" fill="#08080A"/>
+  <circle cx="255.9" cy="256" r="8.062" fill="#F5F5F7"/>
+  <circle cx="255.9" cy="275.7" r="3.997" fill="#F5F5F7"/>
+  <circle cx="255.9" cy="312.9" r="3.997" fill="#F5F5F7"/>
+  <circle cx="255.9" cy="327.7" r="3.997" fill="#F5F5F7"/>
+  <circle cx="255.8" cy="346.8" r="8.062" fill="#F5F5F7"/>
+  <path d="m256.1 108.7-113.8 45.56v25.77l113.7 45.91 113.5-45.91v-25.77l-113.4-45.56z" fill="url(#paint6_linear_6360_51351)"/>
+  <path d="m142.3 154.3v25.77l113.7 45.91v-25.66l-113.7-46.02z" fill="url(#paint7_linear_6360_51351)"/>
+  <path d="m369.5 154.3v25.77l-113.5 45.91v-25.66l113.5-46.02z" fill="url(#paint8_linear_6360_51351)"/>
+  <circle cx="255.9" cy="105.7" r="3.997" fill="#F5F5F7"/>
+  <circle cx="255.9" cy="90.35" r="3.997" fill="#F5F5F7"/>
+  <circle cx="255.8" cy="71.05" r="8.168" fill="#F5F5F7"/>
+  <circle cx="255.9" cy="118" r="3.997" fill="#08080A"/>
+  <circle cx="255.9" cy="137.5" r="8.168" fill="#08080A"/>
 </svg>

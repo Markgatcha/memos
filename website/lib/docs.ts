@@ -66,6 +66,21 @@ export const docs: DocEntry[] = [
     keywords: ["quickstart", "install", "npx", "claude code", "cursor"],
   },
   {
+    slug: "memos/desktop",
+    title: "MemOS Desktop",
+    description:
+      "Try the native Rust preview, inspect a store, compare prompts and diagnose startup problems.",
+    product: "MemOS",
+    keywords: [
+      "download",
+      "GPUI",
+      "Recall Lab",
+      "sample",
+      "crash",
+      "support report",
+    ],
+  },
+  {
     slug: "memos/concepts",
     title: "Memory model",
     description:

@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { docs } from "@/lib/docs";
+import { posts } from "@/lib/posts";
 
 // Required for `output: "export"` — metadata routes are dynamic by default.
 export const dynamic = "force-static";
@@ -9,6 +10,7 @@ const BASE = "https://context-core.dev";
 const pages = [
   "",
   "memos",
+  "desktop",
   "umt",
   "guardian",
   "playground",
@@ -18,11 +20,9 @@ const pages = [
   "docs/install",
   "benchmarks",
   "blogs",
-  "blogs/beating-supermemory-longmemeval",
-  "blogs/ai-memory-landscape-2026",
-  "blogs/benchmarks-honestly-explained",
-  "blogs/rag-is-not-memory",
-  "blogs/add-only-memory",
+  ...posts
+    .filter((post) => post.internal && post.href.startsWith("/blogs/"))
+    .map((post) => post.href.slice(1)),
   "changelog",
   "privacy",
   "terms",
@@ -35,7 +35,7 @@ const pages = [
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date();
-  return pages.map((slug) => ({
+  return [...new Set(pages)].map((slug) => ({
     url: slug ? `${BASE}/${slug}/` : `${BASE}/`,
     lastModified,
     changeFrequency: "weekly",

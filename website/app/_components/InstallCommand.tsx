@@ -18,45 +18,46 @@ export default function InstallCommand({
   className?: string;
 }) {
   const [copied, setCopied] = useState(false);
+  const [blocked, setBlocked] = useState(false);
 
   const copy = async () => {
-    if (!navigator.clipboard) return;
     try {
       await navigator.clipboard.writeText(command);
+      setBlocked(false);
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch {
-      /* clipboard blocked — leave the command selectable instead */
+      setBlocked(true);
     }
   };
 
   return (
-    <div
-      className={`group inline-flex max-w-full items-stretch border border-white/[0.1] bg-white/[0.025] ${className}`}
-    >
-      <code className="flex min-w-0 items-center gap-2 px-3 py-2 font-mono text-[11.5px] text-zinc-300">
-        <span className="select-none text-zinc-600">$</span>
-        <span className="truncate">{command}</span>
-      </code>
-      <button
-        type="button"
-        onClick={copy}
-        aria-label={copied ? "Copied" : `Copy command: ${command}`}
-        className="grid w-10 shrink-0 place-items-center border-l border-white/[0.08] text-zinc-500 transition-colors hover:bg-white/[0.05] hover:text-zinc-200"
-      >
-        {copied ? (
-          <Check size={13} className="text-zinc-100" />
-        ) : (
-          <Copy size={13} />
+    <div className={`group inline-flex max-w-full flex-col ${className}`}>
+      <div className="flex items-stretch border border-white/[0.1] bg-white/[0.025]">
+        <code className="flex min-w-0 items-center gap-2 px-3 py-2 font-mono text-xs text-zinc-300">
+          <span className="select-none text-zinc-600">$</span>
+          <span className="select-all [overflow-wrap:anywhere]">{command}</span>
+        </code>
+        <button
+          type="button"
+          onClick={copy}
+          aria-label={copied ? "Copied" : `Copy command: ${command}`}
+          className="grid min-h-11 w-11 shrink-0 place-items-center border-l border-white/[0.08] text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-zinc-200"
+        >
+          {copied ? <Check size={13} className="text-zinc-100" /> : <Copy size={13} />}
+        </button>
+        {note && (
+          <span className="install-note hidden items-center border-l border-white/[0.08] px-3 font-mono text-xs text-zinc-400 sm:flex">
+            {note}
+          </span>
         )}
-      </button>
-      {note && (
-        <span className="hidden items-center border-l border-white/[0.08] px-3 font-mono text-[10px] tracking-[0.02em] text-zinc-600 sm:flex">
-          {note}
-        </span>
-      )}
-      <span aria-live="polite" className="sr-only">
-        {copied ? "Command copied to clipboard" : ""}
+      </div>
+      <span role="status" className={blocked ? "mt-2 text-sm text-zinc-300" : "sr-only"}>
+        {blocked
+          ? "Clipboard unavailable. Select the command to copy it."
+          : copied
+            ? "Command copied to clipboard"
+            : ""}
       </span>
     </div>
   );
