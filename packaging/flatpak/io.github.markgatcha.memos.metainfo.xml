@@ -6,7 +6,7 @@
   <project_license>MIT</project_license>
 
   <name>MemOS</name>
-  <summary>Browse and curate a local memory store for AI agents</summary>
+  <summary>Explore a local memory store for AI agents</summary>
   <developer id="io.github.markgatcha">
     <name>Markgatcha</name>
   </developer>
@@ -20,10 +20,11 @@
     <ul>
       <li>Search and browse the memories your agents have stored</li>
       <li>Review quarantined or drifted records and see store health</li>
-      <li>Connect MemOS to the coding agents and harnesses you already use</li>
+      <li>Explore a sample workspace or inspect connections in the 3D graph preview</li>
     </ul>
     <p>
-      Everything stays on your machine. Crash reports are opt-in and off by default.
+      No account or network is needed for browsing. The Flatpak reader does not
+      start host tools or upload crash reports.
     </p>
   </description>
 

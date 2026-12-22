@@ -1,30 +1,23 @@
-# Flatpak manifest for MemOS Desktop (apps/desktop-gpui).
+# MemOS Desktop local/GitHub bundle recipe, not a Flathub submission manifest.
 # Build and submission steps: packaging/flatpak/README.md.
 #
-# cargo-sources.json is generated from apps/desktop-gpui/Cargo.lock with
-# flatpak-cargo-generator; Flatpak builds run offline, so every crate must be
-# listed there. Regenerate it whenever Cargo.lock changes.
+# build-bundle.sh stages the exact Git snapshot and vendored Cargo.lock sources.
 id: io.github.markgatcha.memos
 runtime: org.freedesktop.Platform
-runtime-version: "24.08"
+runtime-version: "26.08"
 sdk: org.freedesktop.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
 command: memos-desktop
 
-# Local-first: no --share=network. Opt-in crash uploads need network; users
-# who enable them can grant it with `flatpak override` (see README).
+# Local reader: no network, host commands or blanket home permission.
 finish-args:
   - --socket=wayland
   - --socket=fallback-x11
   - --share=ipc
   - --device=dri
-  # The memory store: ~/.memos/memos.db (cli.rs default path).
-  - --filesystem=~/.memos:create
-  # Write mode: lets the app escape the sandbox with `flatpak-spawn --host`
-  # to start the MCP writer on the host (there is no npx/SDK CLI inside the
-  # sandbox). Read/search flows never use it.
-  - --talk-name=org.freedesktop.Flatpak
+  # Keep the database and existing SQLite WAL/SHM siblings together.
+  - --filesystem=~/.memos:ro
 
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
@@ -49,10 +42,4 @@ modules:
         /app/share/icons/hicolor/256x256/apps/io.github.markgatcha.memos.png
       - install -Dm644 packaging/linux/icons/memos-desktop-512.png
         /app/share/icons/hicolor/512x512/apps/io.github.markgatcha.memos.png
-    sources:
-      - type: git
-        url: https://github.com/Markgatcha/memos.git
-        tag: desktop-v0.1.0
-        # Flathub requires the commit pinned next to the tag:
-        # commit: <sha of desktop-v0.1.0>
-      - cargo-sources.json
+    sources: [] # Filled by build-bundle.sh, never fetched during compilation.

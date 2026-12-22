@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="MemOS Desktop" Manufacturer="Mark Gatcha"
+           Language="1033" Version="$(var.Version)"
+           UpgradeCode="032E3396-DAEF-48CF-85C3-500416DF6E2F">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser"
+             InstallPrivileges="limited" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of MemOS Desktop is installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="MemOS.ico" SourceFile="$(var.Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="MemOS.ico" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="INSTALLDIR" Name="MemOS Desktop">
+          <Component Id="Desktop" Guid="36B9B771-A769-4656-BCC0-BAE413CA4434" Win64="yes">
+            <File Id="DesktopExe" Source="$(var.Executable)" Name="memos-desktop.exe" />
+            <Shortcut Id="MemOSShortcut" Directory="ProgramMenuFolder" Name="MemOS Desktop"
+                      Target="[#DesktopExe]" WorkingDirectory="INSTALLDIR" Icon="MemOS.ico" />
+            <RegistryValue Root="HKCU" Key="Software\MemOS\Desktop" Name="InstallPath"
+                           Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
+            <RemoveFolder Id="RemoveAppDirectory" On="uninstall" />
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+    </Directory>
+    <Feature Id="DesktopFeature" Title="MemOS Desktop" Level="1">
+      <ComponentRef Id="Desktop" />
+    </Feature>
+  </Product>
+</Wix>

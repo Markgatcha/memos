@@ -5,11 +5,11 @@ This runbook covers two release trains:
 | Train | Tag | Version source | Ships |
 | --- | --- | --- | --- |
 | SDK | `vX.Y.Z` (next: `v1.7.0`) | `package.json` (+ every surface `check-versions` gates) | npm `@mem-os/sdk`, PyPI `mem-os-python`, native prebuilds |
-| Desktop | `desktop-vX.Y.Z` (next: `desktop-v0.1.0`) | `apps/desktop-gpui/Cargo.toml` | Windows zip, macOS tar.gz, Linux tar.gz + `.deb`, then Flathub |
+| Desktop | `desktop-vX.Y.Z` (`0.0.1` is rehearsal only) | `apps/desktop-gpui/Cargo.toml` | Windows MSI/ZIP, macOS DMG/tar, Linux Flatpak/DEB/RPM/tar |
 
 The trains are separate: `publish.yml`, `publish-pypi.yml`, and
-`prebuilds.yml` skip `desktop-v*` releases. `desktop-release.yml` runs only
-on `desktop-v*` tags.
+`prebuilds.yml` skip `desktop-v*` releases. Packaging PRs rehearse without
+signing credentials or a release upload.
 
 ## 1. Merge the open PR chain into `dev`
 
@@ -118,38 +118,78 @@ gh release view v1.7.0 --json assets --jq '.assets[].name'
 `.github/workflows/desktop-release.yml` builds `memos-desktop` on Windows,
 macOS, and Linux.
 
+For a preview, select **Desktop release**, choose the reviewed `dev`
+revision and leave `tag` blank. Only committed files on the remote branch
+are included. Before doing this, rehearse locally from the repository root:
+
+```sh
+python -B scripts/check_desktop_release.py
+cargo run --locked --release --manifest-path apps/desktop-gpui/Cargo.toml --bin memos-desktop -- --self-test
+```
+
+The self-test runs Recall Lab against the real sample schema, including
+full-text search and both sides of the install conflict. For each packaged
+build, also open `--sample`, compare the two sources and use **Try Recall
+Lab** to set a baseline, mute the old npm note and inspect **Show changes**.
+Expect one removal and the pnpm decision to remain. Close and reopen the
+lab to check that the baseline is gone.
+
 | Trigger | Result |
 | --- | --- |
 | Push tag `desktop-vX.Y.Z` | Builds and packages, then creates a **draft** release with `--latest=false` |
-| Manual dispatch with `tag` | Rebuilds that tag and replaces the assets on its release |
-| Manual dispatch, no `tag` | Builds and packages only. Artifacts are kept for 14 days |
+| Manual dispatch with `tag` | Rebuilds the tag; refuses to replace a published release |
+| Packaging PR or manual dispatch, no `tag` | Rehearsal only. Artifacts are kept for two days |
 | `apps/desktop-gpui` absent | Prints a notice and skips every job |
 
 The tag must match the `version` in `apps/desktop-gpui/Cargo.toml`, or the run
 fails. Assets:
 
-- `memos-desktop-<v>-windows-x64.zip`: portable exe
-- `memos-desktop-<v>-macos-arm64.tar.gz`: Apple silicon binary
-- `memos-desktop-<v>-linux-x64.tar.gz`, `memos-desktop_<v>_amd64.deb`
+- Windows x64: per-user `.msi` and portable `.zip`
+- macOS arm64: `.dmg` preview and developer `.tar.gz`
+- Linux x86_64: portable `.AppImage`, offline-reader `.flatpak`, native `.deb`, `.rpm`, Omarchy/Arch `.pkg.tar.zst` and `.tar.gz`
 - `SHA256SUMS.txt`
 
-```sh
-git tag -a desktop-v0.1.0 -m "MemOS Desktop 0.1.0" && git push origin desktop-v0.1.0
-```
+Portable ZIP and tar archives include the native `memos-read` CLI next to the
+GUI, license, README, desktop changelog, design notes and illustrated guides.
+Open `docs/USER-GUIDE.md` offline and verify the screenshots and link to
+`DEBUGGING.md`. Check `memos-read --sample count` returns 16.
+On real Windows 10 and 11 machines, Apple silicon, Ubuntu and Debian, test
+install, sample, `R`, `Mod+K`, `Mod+1` through `Mod+4`, `Mod+,`, safe mode,
+and uninstall. Use Cmd on macOS and Ctrl elsewhere. Record OS build, package,
+architecture, display server and driver. Hosted Windows runners are Windows
+Server, not evidence for either consumer Windows version. Debian's headless
+check does not exercise graphics. Record any untested targets explicitly.
+
+The native desktop and portable CLI use `0.0.1` for the requested local
+preview. This does not change the SDK version. Use a separate portable
+directory rather than installing over a `0.1.x` build. Before tagging,
+check prior tester installs and the local `desktop-v0.1.0` tag. Do not reuse tags. Run
+`python scripts/check_desktop_release.py --tag desktop-vX.Y.Z --highest A.B.C`
+with the proposed tag and highest previously distributed version (omit
+`--highest` only if none was distributed). The tag job enforces a minimum
+of greater than `0.1.0` based on desktop changelog history. Advance that
+floor after each public release. A local rehearsal is not proof that an
+upgrade will work. Require explicit maintainer approval to tag.
 
 Download each artifact from the draft and smoke-test it, check the footprint
 (below), then publish the draft. The `desktop-v*` guards keep the npm and PyPI
 publishers from running.
 
-The binaries are not code-signed. On first launch, Windows SmartScreen shows a
-warning. On macOS, run `xattr -d com.apple.quarantine memos-desktop` first.
+**Zero-budget track:** drafts start as prereleases. Assume unsigned Windows
+packages and ad-hoc-signed, unnotarized Mac previews unless verified otherwise.
+SmartScreen or Gatekeeper may prevent launch. Offer a source build rather than
+asking people to disable OS protections. Creating a DMG is free. Apple
+[Developer Program membership](https://developer.apple.com/programs/whats-included/)
+normally costs USD 99/year and is needed for Developer ID notarization.
+The workflow needs no signing subscription or purchase for preview builds.
+Use only standard public-repo runners; check storage quotas before dispatch.
 
 ## 6. Flathub, after the first desktop release
 
-Submit to Flathub once `desktop-v0.1.0` is published. Follow
-[`packaging/flatpak/README.md`](https://github.com/Markgatcha/memos/blob/main/packaging/flatpak/README.md): add an icon,
-screenshots, and a `<release>` entry, pin the commit, generate
-`cargo-sources.json`, run the linter, and open the PR against `flathub/flathub`.
+The direct bundle is not a Flathub listing. See the
+[Flatpak runbook](superpowers/plans/2026-12-13-flatpak-runbook.md) for the
+clean-machine tests and human-only distribution requirements. Do not
+submit the GitHub bundle recipe to Flathub.
 
 ## 7. Footprint targets
 
@@ -166,11 +206,17 @@ over budget, open a blocking issue and do not ship with it.
 
 ## Optional signing secrets
 
-- **macOS:** `.app` bundle and `.dmg` build automatically in CI; configure
+- **macOS:** requires a signing identity installed on the runner, not just its
+  name. If membership is already available, configure
   `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID`, and
   `APPLE_APP_PASSWORD` to enable Developer ID signing and notarization.
 - **Windows:** `.msi` and `.zip` build automatically in CI; configure
   `WINDOWS_SIGN_CERT_BASE64` and `WINDOWS_SIGN_CERT_PASSWORD` to enable
   Authenticode signing.
-- **Linux:** `.deb`, `.rpm`, `.tar.gz`, and Flatpak (`io.github.markgatcha.memos`)
-  are supported; AppImage is intentionally omitted.
+- **Linux:** the AppImage job builds on Ubuntu 22.04 separately from the
+  24.04 native packages to reduce the glibc requirement. The packager
+  verifies pinned linuxdeploy and runtime hashes. Rehearse with
+  `bash apps/desktop-gpui/packaging/linux/build-appimage.sh X.Y.Z` from
+  the repository root after a native Linux release build. Verify both
+  [launch paths](desktop-app.md#portable-linux-appimage) on clean machines
+  before claiming distribution compatibility.

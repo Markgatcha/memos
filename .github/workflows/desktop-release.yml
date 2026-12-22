@@ -16,6 +16,15 @@ name: Desktop release
 # See docs/releasing.md.
 
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/desktop-release.yml"
+      - "apps/desktop-gpui/wix/**"
+      - "apps/desktop-gpui/scripts/build-msi.ps1"
+      - "apps/desktop-gpui/packaging/**"
+      - "packaging/flatpak/**"
+      - "packaging/arch/**"
+      - "scripts/*check_desktop_release.py"
   push:
     tags: ["desktop-v*"]
   workflow_dispatch:
@@ -43,6 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
       present: ${{ steps.resolve.outputs.present }}
       tag: ${{ steps.resolve.outputs.tag }}
       version: ${{ steps.resolve.outputs.version }}
@@ -50,7 +60,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          persist-credentials: false
           ref: ${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: Resolve tag and version
         id: resolve
@@ -60,6 +75,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           if [ ! -f "$APP_DIR/Cargo.toml" ]; then
             echo "::notice title=Desktop release skipped::$APP_DIR is not on this ref yet (it arrives with the desktop PR chain). Nothing to build."
             echo "present=false" >> "$GITHUB_OUTPUT"
@@ -74,6 +90,14 @@ jobs:
             tag="$GITHUB_REF_NAME"
           fi
           crate_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$APP_DIR/Cargo.toml" | head -n 1)"
+          python -B -m unittest discover -s scripts -p test_check_desktop_release.py
+          # The desktop changelog records 0.1.0 as superseding the internal
+          # 0.0.1 preview. Rehearse older trees, but never ship a downgrade.
+          checks=()
+          if [ -n "$tag" ]; then
+            checks+=(--tag "$tag" --highest 0.1.0)
+          fi
+          python -B scripts/check_desktop_release.py "${checks[@]}"
 
           if [ -n "$tag" ]; then
             case "$tag" in
@@ -110,21 +134,25 @@ jobs:
             target: windows-x64
           - os: macos-latest
             target: macos-arm64
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: linux-x64
+          # Build against an older glibc without changing the DEB/RPM baseline.
+          - os: ubuntu-22.04
+            target: linux-appimage
     defaults:
       run:
         shell: bash
     env:
       VERSION: ${{ needs.meta.outputs.version }}
+      MEMOS_BUILD_SHA: ${{ needs.meta.outputs.sha }}
       NAME: memos-desktop-${{ needs.meta.outputs.version }}-${{ matrix.target }}
     steps:
-      # refs/tags/… pins tag checkouts: a branch sharing the tag's name must
-      # never win the checkout on a rebuild.
+      # Build the exact commit validated by meta, even if the branch advances.
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          ref: ${{ needs.meta.outputs.sha }}
+          persist-credentials: false
 
       # Same list as desktop-gpui.yml; keep the two in sync.
       - name: Install Linux system libraries for GPUI
@@ -152,8 +180,24 @@ jobs:
         working-directory: ${{ env.APP_DIR }}
         run: cargo build --release --locked --bin memos-desktop
 
+      - name: Smoke-test the exact release build
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          export MEMOS_DESKTOP_HOME="$RUNNER_TEMP/desktop-test" MEMOS_DB="$RUNNER_TEMP/desktop-test/empty.db"
+          ./target/release/memos-desktop --self-test
+          ./target/release/memos-desktop --sample --support-report | grep -q 'store: open'
+
+      - name: Build and smoke-test the portable reader CLI
+        if: matrix.target != 'linux-appimage'
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          cargo build --locked --release --no-default-features --features cli --bin memos
+          ./target/release/memos --sample --json count | grep -q '"count": 16'
+
       - name: Sign Windows binary (optional)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && needs.meta.outputs.tag != '' && github.event_name != 'pull_request'
         shell: pwsh
         env:
           WINDOWS_SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 }}
@@ -166,16 +210,25 @@ jobs:
           $certPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
           [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_SIGN_CERT_BASE64))
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1 -ExpandProperty FullName
-          & $signtool sign /f $certPath /p $env:WINDOWS_SIGN_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "$env:APP_DIR\target\release\memos-desktop.exe"
+          & $signtool sign /f $certPath /p $env:WINDOWS_SIGN_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "$env:APP_DIR\target\release\memos-desktop.exe" "$env:APP_DIR\target\release\memos.exe"
+          if ($LASTEXITCODE) { throw 'EXE signing failed' }
           Remove-Item -Force $certPath
 
       - name: Package archive
+        if: matrix.target != 'linux-appimage'
         run: |
           set -euo pipefail
           exe="memos-desktop"
           [ "$RUNNER_OS" = "Windows" ] && exe="memos-desktop.exe"
-          mkdir -p "dist/$NAME"
+          mkdir -p "dist/$NAME/docs"
           cp "$APP_DIR/target/release/$exe" LICENSE "$APP_DIR/README.md" "dist/$NAME/"
+          # Never shadow the SDK's `memos` in PATH or MCP writer discovery.
+          suffix=""
+          [ "$RUNNER_OS" = "Windows" ] && suffix=".exe"
+          cp "$APP_DIR/target/release/memos$suffix" "dist/$NAME/memos-read$suffix"
+          cp "$APP_DIR/DESIGN.md" "$APP_DIR/CHANGELOG.md" "dist/$NAME/"
+          cp "$APP_DIR/docs/USER-GUIDE.md" "$APP_DIR/docs/DEBUGGING.md" "dist/$NAME/docs/"
+          cp -R "$APP_DIR/docs/images" "dist/$NAME/docs/"
 
           # Footprint target: <50 MB installed (docs/releasing.md).
           bytes="$(wc -c < "dist/$NAME/$exe")"
@@ -197,36 +250,30 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         env:
-          WINDOWS_SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 }}
-          WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
+          WINDOWS_SIGN_CERT_BASE64: ${{ needs.meta.outputs.tag != '' && github.event_name != 'pull_request' && secrets.WINDOWS_SIGN_CERT_BASE64 || '' }}
+          WINDOWS_SIGN_CERT_PASSWORD: ${{ needs.meta.outputs.tag != '' && github.event_name != 'pull_request' && secrets.WINDOWS_SIGN_CERT_PASSWORD || '' }}
         run: |
-          cargo install cargo-wix --locked
-          Push-Location $env:APP_DIR
-          try {
-            cargo wix --no-build --nocapture
-            $msi = Get-ChildItem "target\wix\*.msi" | Select-Object -First 1
-            if ($msi) {
-              $dest = Join-Path (Resolve-Path "..\..\dist").Path "$env:NAME.msi"
-              Copy-Item $msi.FullName $dest
-              if ($env:WINDOWS_SIGN_CERT_BASE64) {
-                $certPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
-                [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_SIGN_CERT_BASE64))
-                $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1 -ExpandProperty FullName
-                & $signtool sign /f $certPath /p $env:WINDOWS_SIGN_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $dest
-                Remove-Item -Force $certPath
-              }
+          $dest = Join-Path (Resolve-Path 'dist').Path "$env:NAME.msi"
+          & "$env:APP_DIR/scripts/build-msi.ps1" -Executable "$env:APP_DIR/target/release/memos-desktop.exe" -Output $dest
+          if ($env:WINDOWS_SIGN_CERT_BASE64) {
+            $certPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+            try {
+              [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_SIGN_CERT_BASE64))
+              $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1 -ExpandProperty FullName
+              & $signtool sign /f $certPath /p $env:WINDOWS_SIGN_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $dest
+              if ($LASTEXITCODE) { throw 'MSI signing failed' }
+            } finally {
+              Remove-Item -Force $certPath
             }
-          } finally {
-            Pop-Location
           }
 
       - name: Package macOS .dmg
         if: runner.os == 'macOS'
         env:
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ needs.meta.outputs.tag != '' && github.event_name != 'pull_request' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ needs.meta.outputs.tag != '' && github.event_name != 'pull_request' && secrets.APPLE_ID || '' }}
+          APPLE_TEAM_ID: ${{ needs.meta.outputs.tag != '' && github.event_name != 'pull_request' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_APP_PASSWORD: ${{ needs.meta.outputs.tag != '' && github.event_name != 'pull_request' && secrets.APPLE_APP_PASSWORD || '' }}
         run: |
           set -euo pipefail
           bash "$APP_DIR/packaging/macos/build-dmg.sh"
@@ -234,7 +281,7 @@ jobs:
           cp "$APP_DIR/target/release/MemOS-Desktop.dmg" "dist/$NAME.dmg"
 
       - name: Package .deb
-        if: runner.os == 'Linux'
+        if: matrix.target == 'linux-x64'
         run: |
           set -euo pipefail
           # Debian sorts "~" before the release, so 0.1.0~dev.abc < 0.1.0.
@@ -281,12 +328,31 @@ jobs:
           dpkg-deb --info "dist/memos-desktop_${deb_version}_amd64.deb" | sed -n '/Package:/,/Recommends:/p'
 
       - name: Package .rpm
-        if: runner.os == 'Linux'
+        if: matrix.target == 'linux-x64'
         run: |
           set -euo pipefail
           cargo install cargo-generate-rpm --locked
           (cd "$APP_DIR" && cargo generate-rpm)
           cp "$APP_DIR"/target/generate-rpm/*.rpm dist/
+
+      - name: Build and test Omarchy / Arch package
+        if: matrix.target == 'linux-x64'
+        run: bash packaging/arch/build-package.sh "$VERSION"
+
+      - name: Bundle and smoke-test portable Linux AppImage
+        if: matrix.target == 'linux-appimage'
+        run: bash "$APP_DIR/packaging/linux/build-appimage.sh" "$VERSION"
+
+      - name: Check complete native package set
+        if: matrix.target != 'linux-appimage'
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            Windows) test -s "dist/$NAME.zip"; test -s "dist/$NAME.msi" ;;
+            macOS) test -s "dist/$NAME.tar.gz"; test -s "dist/$NAME.dmg" ;;
+            Linux) test -s "dist/$NAME.tar.gz"; test -s dist/*.deb; test -s dist/*.rpm; test -s dist/*.pkg.tar.zst ;;
+            *) exit 1 ;;
+          esac
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -299,13 +365,44 @@ jobs:
             dist/*.dmg
             dist/*.deb
             dist/*.rpm
+            dist/*.pkg.tar.zst
+            dist/*.AppImage
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 2
+
+  flatpak:
+    name: Flatpak (offline reader)
+    needs: meta
+    if: needs.meta.outputs.present == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install builder and matching SDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder desktop-file-utils python3-yaml dbus-x11
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08 org.freedesktop.Sdk.Extension.rust-stable//26.08
+      - name: Build and smoke-test bundle
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: dbus-run-session -- bash packaging/flatpak/build-bundle.sh "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-flatpak
+          path: dist/*.flatpak
+          if-no-files-found: error
+          retention-days: 2
 
   release:
     name: Attach to GitHub release
-    needs: [meta, build]
-    if: needs.meta.outputs.tag != ''
+    needs: [meta, build, flatpak]
+    if: github.event_name != 'pull_request' && needs.meta.outputs.tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -327,18 +424,26 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          sha256sum -- * > SHA256SUMS.txt
+          test -s ./*.flatpak
+          test -s ./*.pkg.tar.zst
+          test -s "./memos-desktop-$VERSION-linux-x64.AppImage"
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 10
+          sha256sum -- ./* > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
           cat SHA256SUMS.txt
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$TAG" * --clobber -R "$GITHUB_REPOSITORY"
+            test "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true || {
+              echo "::error::Refusing to replace published assets. Cut a new version."; exit 1;
+            }
+            gh release upload "$TAG" ./* --clobber -R "$GITHUB_REPOSITORY"
             echo "::notice::Updated assets on existing release $TAG"
           else
             notes="MemOS Desktop $VERSION. See apps/desktop-gpui/CHANGELOG.md for changes.
 
-          Downloads: Windows installer (.msi) and portable .zip, macOS (.dmg) and .tar.gz, Linux (.deb, .rpm, .tar.gz). Verify with SHA256SUMS.txt.
-          Code-signing and notarization run automatically when repository signing secrets are configured; see docs/releasing.md."
-            gh release create "$TAG" * -R "$GITHUB_REPOSITORY" \
-              --draft --latest=false --verify-tag \
+          Downloads: Windows installer (.msi) and portable .zip, macOS (.dmg) and .tar.gz, Linux (portable .AppImage, .pkg.tar.zst for Omarchy/Arch, .flatpak reader, .deb, .rpm, .tar.gz). Verify with SHA256SUMS.txt.
+          Preview: assume Windows is unsigned and macOS is not notarized unless verified by the maintainer. OS security checks may prevent launch. Source builds are available."
+            gh release create "$TAG" ./* -R "$GITHUB_REPOSITORY" \
+              --draft --prerelease --latest=false --verify-tag \
               --title "MemOS Desktop $VERSION" \
               --notes "$notes"
             echo "::notice::Created draft release $TAG. Review it, then publish."

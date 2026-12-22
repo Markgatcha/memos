@@ -38,7 +38,14 @@ else
     codesign --force --deep --sign - "$APP_DIR"
 fi
 
-hdiutil create -volname "$APP_NAME" -srcfolder "$APP_DIR" -ov -format UDZO "$DMG"
+# Stage a complete application bundle beside the standard drag-to-install target.
+STAGE=$(mktemp -d "${TMPDIR:-/tmp}/memos-dmg.XXXXXXXX")
+ditto "$APP_DIR" "$STAGE/$APP_NAME.app"
+ln -s /Applications "$STAGE/Applications"
+plutil -lint "$STAGE/$APP_NAME.app/Contents/Info.plist"
+codesign --verify --strict --verbose=2 "$STAGE/$APP_NAME.app"
+hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+hdiutil verify "$DMG"
 
 if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
     codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$DMG"
@@ -49,7 +56,13 @@ if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
             --password "$APPLE_APP_PASSWORD" \
             --wait
         xcrun stapler staple "$DMG"
+        xcrun stapler validate "$DMG"
+        spctl --assess --type open --context context:primary-signature -v "$DMG"
+    else
+        echo "PREVIEW: Developer ID signature only; not notarized."
     fi
+else
+    echo "PREVIEW: ad-hoc app signature only; not notarized."
 fi
 
 echo "wrote $DMG"

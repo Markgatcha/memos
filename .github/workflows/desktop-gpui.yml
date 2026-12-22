@@ -2,14 +2,16 @@ name: MemOS Desktop (GPUI)
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - "apps/desktop-gpui/**"
       - ".github/workflows/desktop-gpui.yml"
+      - "packaging/flatpak/**"
   pull_request:
     paths:
       - "apps/desktop-gpui/**"
       - ".github/workflows/desktop-gpui.yml"
+      - "packaging/flatpak/**"
   workflow_dispatch:
 
 permissions:
@@ -27,14 +29,14 @@ jobs:
   verify:
     name: Verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: apps/desktop-gpui
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-22.04, ubuntu-24.04, macos-latest, windows-latest]
 
     steps:
       - name: Checkout repository
@@ -79,7 +81,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          cargo clippy --release --all-targets -- -D warnings 2>&1 | tee "${RUNNER_TEMP}/memos-ci-logs/clippy.log"
+          cargo fmt --all -- --check
+          cargo clippy --locked --release --all-targets -- -D warnings 2>&1 | tee "${RUNNER_TEMP}/memos-ci-logs/clippy.log"
 
       - name: Run release library tests
         shell: bash
@@ -87,7 +90,9 @@ jobs:
           MEMOS_DESKTOP_HOME: ${{ runner.temp }}/memos-desktop-home
         run: |
           set -o pipefail
-          cargo test --release --lib 2>&1 | tee "${RUNNER_TEMP}/memos-ci-logs/lib-tests.log"
+          cargo test --locked --release --lib 2>&1 | tee "${RUNNER_TEMP}/memos-ci-logs/lib-tests.log"
+          cargo test --locked --no-default-features --features cli
+          cargo clippy --locked --no-default-features --features cli --all-targets -- -D warnings
 
       - name: Run crash scrubber tests
         shell: bash
@@ -95,7 +100,7 @@ jobs:
           MEMOS_DESKTOP_HOME: ${{ runner.temp }}/memos-desktop-home
         run: |
           set -o pipefail
-          cargo test --release --test crash_scrubber 2>&1 | tee "${RUNNER_TEMP}/memos-ci-logs/crash-scrubber-tests.log"
+          cargo test --locked --release --test crash_scrubber 2>&1 | tee "${RUNNER_TEMP}/memos-ci-logs/crash-scrubber-tests.log"
 
       - name: Run headless smoke benchmarks
         shell: bash
@@ -103,13 +108,13 @@ jobs:
           MEMOS_DESKTOP_HOME: ${{ runner.temp }}/memos-desktop-home
         run: |
           set -o pipefail
-          cargo test --release --test smoke_bench -- --nocapture 2>&1 | tee "${RUNNER_TEMP}/memos-ci-logs/smoke-bench.log"
+          cargo test --locked --release --test smoke_bench -- --nocapture 2>&1 | tee "${RUNNER_TEMP}/memos-ci-logs/smoke-bench.log"
 
       - name: Build release desktop binary
         shell: bash
         run: |
           set -o pipefail
-          cargo build --release --bin memos-desktop 2>&1 | tee "${RUNNER_TEMP}/memos-ci-logs/release-build.log"
+          cargo build --locked --release --bin memos-desktop 2>&1 | tee "${RUNNER_TEMP}/memos-ci-logs/release-build.log"
 
       - name: Run desktop self-test
         shell: bash
@@ -118,6 +123,17 @@ jobs:
         run: |
           set -o pipefail
           ./target/release/memos-desktop --self-test 2>&1 | tee "${RUNNER_TEMP}/memos-ci-logs/self-test.log"
+          ./target/release/memos-desktop --sample --support-report | grep -q 'store: open'
+
+      - name: Check a rendered sample frame on desktop runners
+        if: runner.os != 'Linux'
+        timeout-minutes: 2
+        shell: bash
+        env:
+          MEMOS_DESKTOP_HOME: ${{ runner.temp }}/memos-desktop-home
+        run: |
+          ./target/release/memos-desktop --sample --allow-multiple --smoke-exit-after-first-frame --startup-report sample-frame.json
+          node -e "if (!(require('./sample-frame.json').first_frame_ms > 0)) process.exit(1)"
 
       - name: Upload logs on failure
         if: failure()
@@ -129,6 +145,32 @@ jobs:
             ${{ runner.temp }}/memos-desktop-home/logs
           retention-days: 7
           if-no-files-found: ignore
+
+  debian:
+    name: Debian 12 (headless)
+    runs-on: ubuntu-latest
+    container: rust:slim-bookworm
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/desktop-gpui
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install native build dependencies and Node for the SDK adapter test
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends nodejs pkg-config libssl-dev \
+            libx11-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libvulkan1 libasound2-dev libfontconfig1-dev
+      - name: Check the native CLI and desktop without a display
+        run: |
+          cargo test --locked --no-default-features --features cli
+          cargo build --locked --bin memos-desktop
+          ./target/debug/memos-desktop --self-test
+          ./target/debug/memos-desktop --sample --support-report > sample-report.txt
+          grep -q 'store: open' sample-report.txt
 
   # Supply-chain gate: RustSec advisories, license allow-list, and banned
   # crates, configured by apps/desktop-gpui/deny.toml. Needs no build.
