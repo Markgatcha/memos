@@ -88,3 +88,7 @@ scripts/dataset/convomem/
 # Local probe databases and scratch tests
 probe-chroma*/
 __tests__/tmp-probe.test.ts
+
+# Internal research notes and launch drafts (kept locally, not published)
+research/
+docs/research/
