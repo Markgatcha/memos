@@ -94,6 +94,11 @@ pub struct StoreHealthReport {
     pub duplicate_count: usize,
     pub has_fts5: bool,
     pub missing_tables: Vec<String>,
+    /// Read-path indexes (see store_optimize::INDEXES) absent from this
+    /// store. Empty for stores created by current SDKs; older stores may
+    /// list several until Optimize store runs.
+    #[serde(default)]
+    pub missing_indexes: Vec<String>,
     pub newest_updated_at: Option<i64>,
     pub oldest_created_at: Option<i64>,
     pub notes: Vec<String>,
@@ -191,6 +196,10 @@ pub fn assess_store_health(
             });
     let status = classify_store_health(&raw, now_ms, STALE_STORE_AGE_DAYS);
     let has_fts5 = store.schema().has_table("nodes_fts");
+    // Advisory only: a probe failure must not fail the whole health report,
+    // and Optimize store re-validates before writing anything.
+    let missing_indexes =
+        crate::core::store_optimize::missing_indexes(store.path()).unwrap_or_default();
 
     let mut notes = Vec::new();
     if raw.node_count == 0 {
@@ -226,6 +235,12 @@ pub fn assess_store_health(
     if !has_fts5 {
         notes.push("FTS5 table `nodes_fts` absent; falling back to LIKE search.".to_string());
     }
+    if !missing_indexes.is_empty() {
+        notes.push(format!(
+            "{} read-path index(es) missing; lists scan the whole store until Optimize store adds them.",
+            missing_indexes.len()
+        ));
+    }
     if notes.is_empty() {
         notes.push("Schema, FTS5 index, and memory freshness look good.".to_string());
     }
@@ -247,6 +262,7 @@ pub fn assess_store_health(
         duplicate_count: raw.duplicate_count,
         has_fts5,
         missing_tables: overview.missing_tables.clone(),
+        missing_indexes,
         newest_updated_at: raw.newest_updated_at,
         oldest_created_at: raw.oldest_created_at,
         notes,
@@ -447,6 +463,18 @@ pub fn health_issues(
             panel: HealthPanelFilter::All,
         });
     }
+    if !report.missing_indexes.is_empty() {
+        out.push(HealthIssue {
+            id: "missing-indexes",
+            severity: IssueSeverity::Info,
+            count: report.missing_indexes.len(),
+            title: "Missing list-speed indexes".to_string(),
+            impact: "Lists and search scan the whole store without them, so large stores feel laggy. Optimize store (below) adds them without changing any memories.",
+            action_label: "",
+            action: HealthIssueAction::None,
+            panel: HealthPanelFilter::All,
+        });
+    }
     out.sort_by_key(|i| i.severity);
     out
 }
@@ -473,6 +501,7 @@ mod tests {
             duplicate_count: 3,
             has_fts5: true,
             missing_tables: Vec::new(),
+            missing_indexes: Vec::new(),
             newest_updated_at: None,
             oldest_created_at: None,
             notes: Vec::new(),
@@ -492,6 +521,18 @@ mod tests {
         assert_eq!(issues[0].title, "2 unresolved conflicts");
         assert_eq!(issues[0].action, HealthIssueAction::OpenToday);
         assert_eq!(issues[1].action, HealthIssueAction::OpenReview);
+        let unindexed = StoreHealthReport {
+            missing_indexes: vec!["idx_nodes_recency_sort".to_string()],
+            ..report.clone()
+        };
+        let unindexed_issues = health_issues(&unindexed, 0, now);
+        let idx_issue = unindexed_issues
+            .iter()
+            .find(|i| i.id == "missing-indexes")
+            .expect("missing-index issue surfaced");
+        assert_eq!(idx_issue.count, 1);
+        assert_eq!(idx_issue.severity, IssueSeverity::Info);
+
         let mixed = StoreHealthReport {
             quarantined_count: 2,
             ..report.clone()

@@ -9,14 +9,13 @@ use gpui::{
     Window, WindowBounds, WindowOptions, div, prelude::FluentBuilder, px, size,
 };
 
-use crate::core::settings::{AppSettings, ResolvedDbPath};
+use crate::core::settings::AppSettings;
 use crate::telemetry::{self, TelemetryHandle};
 use crate::ui::app::register_app_key_bindings;
 use crate::ui::views::ThemePalette;
 
 pub fn launch_crash_dialog(
     report_path: PathBuf,
-    resolved_db: ResolvedDbPath,
     settings: AppSettings,
     telemetry: Arc<TelemetryHandle>,
 ) {
@@ -41,16 +40,21 @@ pub fn launch_crash_dialog(
             ..Default::default()
         };
 
-        let _ = cx.open_window(window_opts, move |_window, cx| {
-            cx.new(|cx| CrashDialogView::new(report_path, resolved_db, settings, telemetry, cx))
+        let open = cx.open_window(window_opts, move |_window, cx| {
+            cx.new(|cx| CrashDialogView::new(report_path, settings, telemetry, cx))
         });
+        cx.spawn(async move |cx| {
+            if open.await.is_err() {
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
     });
 }
 
 struct CrashDialogView {
     report_path: PathBuf,
     report_preview: String,
-    resolved_db: ResolvedDbPath,
     settings: AppSettings,
     _telemetry: Arc<TelemetryHandle>,
     theme: ThemePalette,
@@ -60,7 +64,6 @@ struct CrashDialogView {
 impl CrashDialogView {
     fn new(
         report_path: PathBuf,
-        resolved_db: ResolvedDbPath,
         settings: AppSettings,
         telemetry: Arc<TelemetryHandle>,
         cx: &mut Context<Self>,
@@ -85,7 +88,6 @@ impl CrashDialogView {
         Self {
             report_path,
             report_preview: "Loading sanitized local crash report…".to_string(),
-            resolved_db,
             settings,
             _telemetry: telemetry,
             theme,
@@ -97,9 +99,6 @@ impl CrashDialogView {
 impl Render for CrashDialogView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
-        let report_path = self.report_path.clone();
-        let resolved_db = self.resolved_db.clone();
-        let settings = self.settings.clone();
 
         div()
             .w_full()
@@ -195,35 +194,11 @@ impl Render for CrashDialogView {
                             .text_xs()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme.accent_text)
-                            .on_click(cx.listener(move |_this, _, _, cx| {
-                                let rdb = resolved_db.clone();
-                                let st = settings.clone();
-                                let rpath = report_path.clone();
-                                cx.spawn(async move |weak, cx| {
-                                    let diag = cx
-                                        .background_executor()
-                                        .spawn(async move {
-                                            let log_directory = telemetry::log_dir();
-                                            let base = telemetry::build_diagnostics_text(
-                                                &rdb,
-                                                None,
-                                                &st,
-                                                &log_directory,
-                                                &[],
-                                            );
-                                            format!(
-                                                "{base}\nlast_crash_report: {}",
-                                                rpath.display()
-                                            )
-                                        })
-                                        .await;
-                                    let _ = weak.update(cx, |v, cx| {
-                                        cx.write_to_clipboard(ClipboardItem::new_string(diag));
-                                        v.copied = true;
-                                        cx.notify();
-                                    });
-                                })
-                                .detach();
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let diag = telemetry::build_support_report(&this.settings, false);
+                                cx.write_to_clipboard(ClipboardItem::new_string(diag));
+                                this.copied = true;
+                                cx.notify();
                             }))
                             .child("Copy diagnostics"),
                     )

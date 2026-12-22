@@ -24,15 +24,29 @@ pub mod momo;
 pub mod onboarding;
 pub mod palette;
 pub mod review;
+mod search_text;
 pub mod sidebar;
 
 fn hex(v: u32) -> Hsla {
     Hsla::from(rgb(v))
 }
 
+/// Group large store and result counts consistently across the workspace.
+pub fn grouped_count(n: usize) -> String {
+    let mut digits = n.to_string();
+    let mut end = digits.len();
+    while end > 3 {
+        end -= 3;
+        digits.insert(end, ',');
+    }
+    digits
+}
+
 /// Cohesive color tokens for Light and Dark modes.
 #[derive(Clone, Copy, Debug)]
 pub struct ThemePalette {
+    /// Scale for reading text and its line boxes.
+    pub text_scale: crate::core::model::TextScale,
     pub is_dark: bool,
     pub bg_sunken: Hsla,
     pub bg_app: Hsla,
@@ -95,6 +109,7 @@ impl ThemePalette {
             ThemeMode::Dark | ThemeMode::System => {
                 let accent = hex(0xC97B4A);
                 Self {
+                    text_scale: Default::default(),
                     is_dark: true,
                     bg_sunken: hex(0x0B0908),
                     bg_app: hex(0x12100E),
@@ -141,6 +156,7 @@ impl ThemePalette {
             ThemeMode::Light => {
                 let accent = hex(0xB4652A);
                 Self {
+                    text_scale: Default::default(),
                     is_dark: false,
                     bg_sunken: hex(0xEBE7DF),
                     bg_app: hex(0xF7F5F1),
@@ -196,7 +212,7 @@ impl ThemePalette {
             "fact" => hsla(203.0 / 360.0, 0.34, l, 1.0),
             "preference" => hsla(268.0 / 360.0, 0.18, l, 1.0),
             "decision" => hsla(23.0 / 360.0, 0.54, l, 1.0),
-            "procedural" | "lesson" => hsla(140.0 / 360.0, 0.20, l, 1.0),
+            "procedure" | "procedural" | "lesson" => hsla(140.0 / 360.0, 0.20, l, 1.0),
             "observation" | "episodic" => hsla(176.0 / 360.0, 0.25, l, 1.0),
             "entity" => hsla(29.0 / 360.0, 0.31, l, 1.0),
             "contradiction" => hsla(11.0 / 360.0, 0.41, l, 1.0),
@@ -312,6 +328,12 @@ pub fn resolved_mono_font_family() -> &'static str {
         .unwrap_or(DEFAULT_MONO_FONT_FAMILY)
 }
 
+pub(crate) const GLOBAL_CAPTURE_LABEL: &str = if cfg!(target_os = "macos") {
+    "Cmd+Option+Shift+M"
+} else {
+    "Ctrl+Alt+Shift+M"
+};
+
 /// Format a primary-modifier shortcut label for the current platform (`⌘K` on macOS, `Ctrl+K` elsewhere).
 pub fn primary_shortcut_label(key: &str) -> String {
     if cfg!(target_os = "macos") {
@@ -345,6 +367,10 @@ pub fn resolved_icon_font_family() -> Option<&'static str> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UiIcon {
+    Commands,
+    Document,
+    Favorite,
+    Steps,
     Close,
     Copy,
     Citation,
@@ -374,6 +400,10 @@ pub enum UiIcon {
 pub fn ui_icon_glyph(icon: UiIcon, segoe_available: bool) -> &'static str {
     if segoe_available {
         match icon {
+            UiIcon::Commands => "\u{E756}",
+            UiIcon::Document => "\u{E8A5}",
+            UiIcon::Favorite => "\u{E734}",
+            UiIcon::Steps => "\u{E8FD}",
             UiIcon::Close => "\u{E8BB}",
             UiIcon::Copy => "\u{E8C8}",
             UiIcon::Citation => "\u{E943}",
@@ -399,6 +429,10 @@ pub fn ui_icon_glyph(icon: UiIcon, segoe_available: bool) -> &'static str {
         }
     } else {
         match icon {
+            UiIcon::Commands => ">_",
+            UiIcon::Document => "\u{25a4}",
+            UiIcon::Favorite => "\u{2606}",
+            UiIcon::Steps => "\u{2261}",
             UiIcon::Close => "×",
             UiIcon::Copy => "⧉",
             UiIcon::Citation => "§",
@@ -2008,6 +2042,10 @@ mod tests {
         assert_ne!(dark.border, dark.border_subtle);
 
         for icon in [
+            UiIcon::Commands,
+            UiIcon::Document,
+            UiIcon::Favorite,
+            UiIcon::Steps,
             UiIcon::Close,
             UiIcon::Copy,
             UiIcon::Citation,

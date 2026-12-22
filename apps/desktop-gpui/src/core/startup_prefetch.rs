@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
 
-use crate::core::db::{DbError, LIST_PAGE_SIZE, ListPageResult, ReadOnlyStore};
+use crate::core::db::{DbError, ListPageResult, ReadOnlyStore};
 use crate::core::model::{DbOverview, QueryFilter};
 use crate::core::store_cache::SharedStore;
 
@@ -34,19 +34,7 @@ pub fn load_fast_snapshot(
     let (node_count, contradiction_ids) = store.load_list_fast_meta()?;
     let overview = DbOverview::fast(db_path.to_path_buf(), node_count, contradiction_ids);
     let list_start = Instant::now();
-    let page = store.query_nodes_page(
-        filter,
-        &overview.contradiction_node_ids,
-        None,
-        LIST_PAGE_SIZE,
-    )?;
-    let total_matching = if !page.has_more {
-        page.items.len()
-    } else if filter.is_empty() {
-        node_count
-    } else {
-        store.count_matching_nodes(filter)?.max(page.items.len())
-    };
+    let (page, total_matching) = store.first_list_page(filter, &overview)?;
     Ok(FastSnapshot {
         overview,
         page,

@@ -12,9 +12,13 @@ use crate::core::harness::{self, Detection};
 use crate::core::health::{StoreHealthReport, assess_store_health, now_unix_ms};
 use crate::core::model::{
     EdgeDirection, GraphMode, GraphSnapshot, MemoryDetail, MemoryListItem, QueryFilter, SortOrder,
-    format_relative_age, format_timestamp_ms,
+    format_relative_age, format_timestamp_ms, parse_citation_prefix,
+};
+use crate::core::recall_lab::{
+    RecallExportFormat, RecallQueryOptions, TimeDiffBadge, TimeTravelPreset,
 };
 use crate::core::settings::{AppSettings, ResolvedDbPath, resolve_db_path_with_settings};
+use crate::core::store_init::SampleStore;
 
 pub const CLI_VERSION: &str = env!("CARGO_PKG_VERSION");
 const DEFAULT_LIST_LIMIT: usize = 20;
@@ -23,6 +27,10 @@ const DEFAULT_LIST_LIMIT: usize = 20;
 pub enum Command {
     Version,
     Help,
+    Count {
+        query: String,
+        filter: QueryOptions,
+    },
     List {
         filter: QueryOptions,
     },
@@ -42,6 +50,8 @@ pub enum Command {
         mermaid: bool,
     },
     Health,
+    History(String),
+    Accuracy(Option<PathBuf>, u8),
     Harness,
     Doctor,
     /// `memos reminders [--due]`: scheduled event reminders, soonest first.
@@ -59,6 +69,9 @@ pub enum Command {
     },
     /// `memos recall-lab [query] [--as-of <now|24h|7d|30d|90d|ms>] [--budget <tokens>] [--namespace <ns>] [--linear] [--exclude <id>]`.
     RecallLab {
+        prompt: Option<RecallExportFormat>,
+        why: Option<String>,
+        min_coverage: u8,
         query: String,
         as_of: Option<String>,
         budget_tokens: usize,
@@ -71,6 +84,9 @@ pub enum Command {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QueryOptions {
     pub limit: usize,
+    pub strict: bool,
+    pub phrase: bool,
+    pub current: bool,
     pub namespace: Option<String>,
     pub tag: Option<String>,
     pub node_type: Option<String>,
@@ -84,6 +100,9 @@ impl Default for QueryOptions {
     fn default() -> Self {
         Self {
             limit: DEFAULT_LIST_LIMIT,
+            strict: false,
+            phrase: false,
+            current: false,
             namespace: None,
             tag: None,
             node_type: None,
@@ -96,9 +115,18 @@ impl Default for QueryOptions {
 }
 
 impl QueryOptions {
-    fn to_filter(&self, query: String) -> QueryFilter {
-        QueryFilter {
+    fn to_filter(&self, query: String, store: &ReadOnlyStore) -> Result<QueryFilter, String> {
+        if self.phrase && !store.schema().has_table("nodes_fts") {
+            return Err(
+                "--phrase requires a full-text index; this store only supports substring search"
+                    .into(),
+            );
+        }
+        Ok(QueryFilter {
             query,
+            require_all_terms: self.strict,
+            phrase: self.phrase,
+            current_at_ms: self.current.then(now_unix_ms),
             namespace: self.namespace.clone(),
             tag: self.tag.clone(),
             node_type: self.node_type.clone(),
@@ -107,13 +135,14 @@ impl QueryOptions {
             quarantined_only: self.quarantined_only,
             sort: self.sort,
             ..Default::default()
-        }
+        })
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParsedCli {
     pub db_path: Option<PathBuf>,
+    pub sample: bool,
     pub json: bool,
     pub command: Command,
 }
@@ -175,6 +204,8 @@ struct ListOutput {
     db_path: PathBuf,
     total_memories: usize,
     returned: usize,
+    has_more: bool,
+    match_mode: &'static str,
     limit: usize,
     sort: &'static str,
     items: Vec<ListItemJson>,
@@ -332,6 +363,8 @@ struct GraphEdgeJson {
 
 #[derive(Debug, Serialize)]
 struct GraphOutput {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    projection_note: Option<String>,
     db_path: PathBuf,
     mode: &'static str,
     total_matching_nodes: usize,
@@ -345,6 +378,7 @@ struct GraphOutput {
 impl GraphOutput {
     fn from_snapshot(db_path: PathBuf, snap: GraphSnapshot) -> Self {
         Self {
+            projection_note: snap.projection_note,
             db_path,
             mode: graph_mode_key(snap.mode),
             total_matching_nodes: snap.total_matching_nodes,
@@ -411,10 +445,12 @@ pub fn help_text() -> String {
         "memos {CLI_VERSION} — read-only CLI for the MemOS memory store\n\
          \n\
          USAGE:\n\
-         \x20 memos [--db <path>] [--json] <command> [options]\n\
+         \x20 memos [--db <path> | --sample] [--json] <command> [options]\n\
+         \x20 memos sdk <command> [args...]   Full SDK via Node, including writes (requires MEMOS_SDK_CLI)\n\
          \n\
          COMMANDS:\n\
          \x20 list                         List recent memories\n\
+         \x20 count [query]                Count all matches, with optional search filters\n\
          \x20 search <query>               Full-text / citation search ([mem:xxxx] or keywords)\n\
          \x20 show <id>                    Show full details for an ID, prefix, or [mem:xxxx]\n\
          \x20 graph [--mode <mode>]        Build a graph snapshot (namespace|tag|entity|temporal|contradictions)\n\
@@ -426,17 +462,28 @@ pub fn help_text() -> String {
          \x20 backup [--output <path>]     Snapshot the store (WAL included) + manifest for `memos restore`\n\
          \x20 export [--format json|markdown] [--output <path>]\n\
          \x20                              Export every memory in the shape `memos export` writes\n\
+         \x20 pack <query>                 Print prompt-ready context only (plain or --format markdown)\n\
+         \x20                              Accepts the same budget, namespace, time and exclusion options as recall-lab\n\
          \x20 recall-lab [query] [--as-of <now|24h|7d|30d|90d|ms>] [--budget <tokens>] [--linear]\n\
+         \x20                              [--namespace <ns>] [--exclude <id[,id...]>]\n\
+         \x20                              --why <full-id> explains a decision without returning bodies\n\
+         \x20 accuracy [cases.json]        Check labeled prompts (--sample uses demo cases)\n\
+         \x20 history <full-id>            Inspect a correction chain and its dates\n\
+         \x20 --min-coverage <0-100>       Require evidence in pack, recall-lab or accuracy\n\
          \x20                              Simulate hybrid recall, 4-signal attribution, U-shape order & time-travel diff\n\
          \x20 version                     Print CLI and SQLite versions\n\
          \n\
          GLOBAL FLAGS:\n\
          \x20 --db <path>                  Override database path (else MEMOS_DB, saved setting, ~/.memos/memos.db)\n\
+         \x20 --sample                     Use a disposable, offline store of 16 notes\n\
          \x20 --json                       Emit stable machine-readable JSON\n\
          \x20 -h, --help                   Show this help message\n\
          \x20 -V, --version                Show version information\n\
          \n\
-         LIST / SEARCH OPTIONS:\n\
+         LIST / SEARCH / COUNT OPTIONS:\n\
+         \x20 --strict                     Search/count: never fall back to partial FTS matches\n\
+         \x20 --phrase                     Search/count: adjacent words in order (requires FTS)\n\
+         \x20 --current                    Only active, unexpired, non-quarantined memories\n\
          \x20 --limit <n>                  Maximum rows (default {DEFAULT_LIST_LIMIT}, max {LIST_PAGE_SIZE})\n\
          \x20 --namespace <ns>             Filter by namespace\n\
          \x20 --tag <tag>                  Filter by tag\n\
@@ -555,7 +602,7 @@ fn next_flag_value<'a>(
 ) -> Result<&'a str, String> {
     iter.next()
         .map(String::as_str)
-        .filter(|v| !v.is_empty())
+        .filter(|v| !v.trim().is_empty() && !v.starts_with("--"))
         .ok_or_else(|| format!("{flag} requires a value"))
 }
 
@@ -570,6 +617,7 @@ where
         .collect();
 
     let mut db_path: Option<PathBuf> = None;
+    let mut sample = false;
     let mut json = false;
     let mut help = false;
     let mut version_flag = false;
@@ -581,6 +629,9 @@ where
         if arg == "--" {
             remaining.extend_from_slice(&raw[i + 1..]);
             break;
+        } else if arg == "--sample" {
+            sample = true;
+            i += 1;
         } else if arg == "--db" {
             let val = raw
                 .get(i + 1)
@@ -609,9 +660,13 @@ where
         }
     }
 
+    if sample && db_path.is_some() {
+        return Err("Choose either --sample or --db, not both".into());
+    }
     if help {
         return Ok(ParsedCli {
             db_path,
+            sample,
             json,
             command: Command::Help,
         });
@@ -620,6 +675,7 @@ where
     if version_flag && remaining.is_empty() {
         return Ok(ParsedCli {
             db_path,
+            sample,
             json,
             command: Command::Version,
         });
@@ -643,6 +699,27 @@ where
             }
             Command::Version
         }
+        "history" => {
+            if tail.len() != 1 || tail[0].trim().is_empty() || tail[0].starts_with("--") {
+                return Err("usage: history <full-id>".into());
+            }
+            Command::History(tail[0].clone())
+        }
+        "accuracy" => {
+            let mut args = tail.iter();
+            let mut path = None;
+            let mut threshold = 0;
+            while let Some(arg) = args.next() {
+                if arg == "--min-coverage" {
+                    threshold = parse_coverage(args.next())?;
+                } else if path.is_none() && !arg.starts_with('-') {
+                    path = Some(PathBuf::from(arg));
+                } else {
+                    return Err("usage: accuracy [cases.json] [--min-coverage 0-100]".into());
+                }
+            }
+            Command::Accuracy(path, threshold)
+        }
         "health" => {
             if !tail.is_empty() {
                 return Err(format!("unknown argument for `health`: {}", tail[0]));
@@ -664,6 +741,12 @@ where
         "show" => parse_show_args(tail)?,
         "list" => {
             let (opts, positionals) = parse_query_options(tail, LIST_PAGE_SIZE)?;
+            if opts.strict {
+                return Err("--strict requires a search or count query".into());
+            }
+            if opts.phrase {
+                return Err("--phrase requires a search or count query".into());
+            }
             if !positionals.is_empty() {
                 return Err(
                     "`list` does not take positional arguments; use `search <query>` to filter by text"
@@ -671,6 +754,22 @@ where
                 );
             }
             Command::List { filter: opts }
+        }
+        "count" => {
+            if tail
+                .iter()
+                .any(|s| matches!(s.as_str(), "-n" | "--limit") || s.starts_with("--limit="))
+            {
+                return Err(
+                    "`count` counts every match; use `list` or `search` for a limit".into(),
+                );
+            }
+            let (filter, terms) = parse_query_options(tail, LIST_PAGE_SIZE)?;
+            let query = terms.join(" ");
+            if (filter.strict || filter.phrase) && query.trim().is_empty() {
+                return Err("--strict and --phrase require a non-empty count query".into());
+            }
+            Command::Count { query, filter }
         }
         "search" => {
             let (opts, positionals) = parse_query_options(tail, LIST_PAGE_SIZE)?;
@@ -707,7 +806,7 @@ where
                 output,
             }
         }
-        "recall-lab" | "recall-xray" => parse_recall_lab_args(tail)?,
+        "recall-lab" | "recall-xray" | "pack" => parse_recall_lab_args(tail, subcmd == "pack")?,
         other => {
             return Err(format!(
                 "unknown command `{other}` (run `memos --help` for available commands)"
@@ -717,6 +816,7 @@ where
 
     Ok(ParsedCli {
         db_path,
+        sample,
         json,
         command,
     })
@@ -818,6 +918,9 @@ fn parse_query_options(
             "--contradictions" => {
                 opts.has_contradiction = true;
             }
+            "--strict" => opts.strict = true,
+            "--phrase" => opts.phrase = true,
+            "--current" => opts.current = true,
             "--quarantined" => {
                 opts.quarantined_only = true;
             }
@@ -826,6 +929,9 @@ fn parse_query_options(
             }
             _ => positionals.push(arg.clone()),
         }
+    }
+    if opts.current && opts.quarantined_only {
+        return Err("--current cannot be combined with --quarantined".into());
     }
     Ok((opts, positionals))
 }
@@ -932,7 +1038,12 @@ pub fn run_from_env() -> Result<(), String> {
     execute(parsed)
 }
 
-pub fn execute(parsed: ParsedCli) -> Result<(), String> {
+pub fn execute(mut parsed: ParsedCli) -> Result<(), String> {
+    let sample;
+    if parsed.sample && !matches!(parsed.command, Command::Help | Command::Version) {
+        sample = SampleStore::new().map_err(|e| e.ui_summary())?;
+        parsed.db_path = Some(sample.path().to_owned());
+    }
     match parsed.command {
         Command::Help => {
             println!("{}", help_text());
@@ -954,55 +1065,27 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
                 Ok(())
             }
         }
-        Command::List { filter } => {
+        Command::Count { query, filter } => {
             let resolved = resolve_cli_db(parsed.db_path.as_deref());
             let store = open_read_only_store(&resolved.path)?;
-            let (total, contradiction_ids) =
-                store.load_list_fast_meta().map_err(|e| e.to_string())?;
-            let items = store
-                .query_nodes(
-                    &filter.to_filter(String::new()),
-                    &contradiction_ids,
-                    filter.limit,
-                )
+            let count = store
+                .count_matching_nodes(&filter.to_filter(query, &store)?)
                 .map_err(|e| e.to_string())?;
             if parsed.json {
-                let out = ListOutput {
-                    db_path: resolved.path,
-                    total_memories: total,
-                    returned: items.len(),
-                    limit: filter.limit,
-                    sort: sort_order_key(filter.sort),
-                    items: items.iter().map(ListItemJson::from_item).collect(),
-                };
-                print_json(&out)
+                print_json(&serde_json::json!({ "count": count }))
             } else {
-                render_list_text(&resolved.path, total, &items);
+                println!("{count} memories stored.");
                 Ok(())
             }
         }
+        Command::List { filter } => run_list(
+            parsed.db_path.as_deref(),
+            parsed.json,
+            String::new(),
+            filter,
+        ),
         Command::Search { query, filter } => {
-            let resolved = resolve_cli_db(parsed.db_path.as_deref());
-            let store = open_read_only_store(&resolved.path)?;
-            let (total, contradiction_ids) =
-                store.load_list_fast_meta().map_err(|e| e.to_string())?;
-            let items = store
-                .query_nodes(&filter.to_filter(query), &contradiction_ids, filter.limit)
-                .map_err(|e| e.to_string())?;
-            if parsed.json {
-                let out = ListOutput {
-                    db_path: resolved.path,
-                    total_memories: total,
-                    returned: items.len(),
-                    limit: filter.limit,
-                    sort: sort_order_key(filter.sort),
-                    items: items.iter().map(ListItemJson::from_item).collect(),
-                };
-                print_json(&out)
-            } else {
-                render_list_text(&resolved.path, total, &items);
-                Ok(())
-            }
+            run_list(parsed.db_path.as_deref(), parsed.json, query, filter)
         }
         Command::Show { id } => {
             let resolved = resolve_cli_db(parsed.db_path.as_deref());
@@ -1061,6 +1144,60 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
                 render_graph_text(&resolved.path, &snap);
                 Ok(())
             }
+        }
+        Command::History(id) => {
+            let resolved = resolve_cli_db(parsed.db_path.as_deref());
+            let store = open_read_only_store(&resolved.path)?;
+            let at = now_unix_ms();
+            let timeline = store.timeline(&id, None, at).map_err(|e| e.to_string())?;
+            if parsed.json {
+                return print_json(&timeline);
+            }
+            if timeline.revisions.is_empty() {
+                println!("No visible history for this ID.");
+            }
+            for row in timeline.revisions {
+                println!("{} [{}]  {}", row.id, row.status(at), row.dates());
+            }
+            if timeline.truncated {
+                println!(
+                    "History stops at a hidden, missing or ambiguous link, or the depth limit."
+                );
+            }
+            Ok(())
+        }
+        Command::Accuracy(path, min_coverage) => {
+            let resolved = resolve_cli_db(parsed.db_path.as_deref());
+            let store = open_read_only_store(&resolved.path)?;
+            let result = store.accuracy(
+                path.as_deref(),
+                parsed.sample,
+                &RecallQueryOptions {
+                    min_coverage,
+                    ..Default::default()
+                },
+            )?;
+            if parsed.json {
+                return print_json(&result);
+            }
+            println!(
+                "{} / {} passed | expected {}/{} | unwanted {} | false answers {}",
+                result.passed,
+                result.cases.len(),
+                result.hits,
+                result.answerable,
+                result.forbidden_hits,
+                result.false_answers
+            );
+            for case in result.cases {
+                println!(
+                    "{}  {}: {}",
+                    if case.passed { "PASS" } else { "FAIL" },
+                    case.query,
+                    case.summary()
+                );
+            }
+            Ok(())
         }
         Command::Health => {
             let resolved = resolve_cli_db(parsed.db_path.as_deref());
@@ -1161,8 +1298,8 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
             let resolved = resolve_cli_db(parsed.db_path.as_deref());
             let target = output.unwrap_or_else(|| match format {
                 // Same defaults as the Node CLI's `memos export`.
-                ExportFormat::Json => PathBuf::from("./memos-export/memories.json"),
                 ExportFormat::Markdown => PathBuf::from("./memos-export"),
+                file => PathBuf::from("./memos-export").join(file.suggested_name()),
             });
             if format == ExportFormat::Json
                 && let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty())
@@ -1187,6 +1324,9 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
             }
         }
         Command::RecallLab {
+            prompt,
+            why,
+            min_coverage,
             query,
             as_of,
             budget_tokens,
@@ -1194,8 +1334,6 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
             u_shape,
             excluded_ids,
         } => {
-            use crate::core::recall_lab::{RecallQueryOptions, TimeDiffBadge, TimeTravelPreset};
-
             let resolved = resolve_cli_db(parsed.db_path.as_deref());
             let store = open_read_only_store(&resolved.path)?;
             let now_ms = std::time::SystemTime::now()
@@ -1206,18 +1344,50 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
                 Some(raw) => TimeTravelPreset::parse_as_of_arg(raw, now_ms)?,
                 None => None,
             };
-            let sim = store
-                .simulate_recall(&RecallQueryOptions {
-                    query,
-                    namespace,
-                    as_of_ms,
-                    budget_tokens,
-                    u_shape_ordered: u_shape,
-                    include_quarantined: false,
-                    excluded_ids,
-                })
-                .map_err(|e| e.to_string())?;
-            if parsed.json {
+            let opts = RecallQueryOptions {
+                query,
+                min_coverage,
+                namespace,
+                as_of_ms,
+                budget_tokens,
+                u_shape_ordered: u_shape,
+                include_quarantined: false,
+                excluded_ids,
+            };
+            let sim = store.simulate_recall(&opts).map_err(|e| e.to_string())?;
+            if let Some(id) = why {
+                let decision = store
+                    .explain_recall(&id, &opts, &sim)
+                    .map_err(|e| e.to_string())?;
+                if parsed.json {
+                    return print_json(&decision);
+                }
+                println!("{}: {}", decision.reason, decision.detail);
+                return Ok(());
+            }
+            if let Some(format) = prompt {
+                let text = sim.format_prompt(format);
+                if parsed.json {
+                    print_json(&serde_json::json!({
+                        "prompt": text,
+                        "min_coverage": sim.min_coverage,
+                        "withheld_count": sim.withheld_count,
+                        "abstained": sim.abstained,
+                        "included_count": sim.included_count,
+                        "estimated_tokens": sim.used_tokens,
+                        "budget_tokens": sim.budget_tokens,
+                    }))
+                } else {
+                    if sim.abstained && min_coverage > 0 {
+                        eprintln!(
+                            "Abstained: no eligible memory fit the budget at {min_coverage}% term coverage."
+                        );
+                    } else if !text.is_empty() {
+                        println!("{}", text.trim_end());
+                    }
+                    Ok(())
+                }
+            } else if parsed.json {
                 print_json(&sim)
             } else {
                 println!(
@@ -1283,7 +1453,62 @@ pub fn execute(parsed: ParsedCli) -> Result<(), String> {
     }
 }
 
-fn parse_recall_lab_args(tail: &[String]) -> Result<Command, String> {
+fn run_list(
+    db: Option<&Path>,
+    json: bool,
+    query: String,
+    filter: QueryOptions,
+) -> Result<(), String> {
+    let resolved = resolve_cli_db(db);
+    let store = open_read_only_store(&resolved.path)?;
+    let selection = filter.to_filter(query, &store)?;
+    let (total, page) = store
+        .standalone_list_page(&selection, filter.limit)
+        .map_err(|e| e.to_string())?;
+    if !json {
+        if page.fts_or_fallback && !page.items.is_empty() {
+            eprintln!(
+                "No full match. Showing any matching term; use --strict to require all terms."
+            );
+        }
+        render_list_text(&resolved.path, total, &page.items);
+        return Ok(());
+    }
+    let match_mode = if selection.query.is_empty() {
+        "list"
+    } else if selection.phrase {
+        "phrase"
+    } else if parse_citation_prefix(&selection.query).is_some() {
+        "citation"
+    } else if !store.schema().has_table("nodes_fts") {
+        "substring"
+    } else if page.fts_or_fallback {
+        "any"
+    } else {
+        "all"
+    };
+    print_json(&ListOutput {
+        db_path: resolved.path,
+        total_memories: total,
+        returned: page.items.len(),
+        has_more: page.has_more,
+        match_mode,
+        limit: filter.limit,
+        sort: sort_order_key(filter.sort),
+        items: page.items.iter().map(ListItemJson::from_item).collect(),
+    })
+}
+
+fn parse_coverage(arg: Option<&String>) -> Result<u8, String> {
+    arg.and_then(|s| s.parse::<u8>().ok())
+        .filter(|n| *n <= 100)
+        .ok_or_else(|| "--min-coverage requires an integer from 0 to 100".into())
+}
+
+fn parse_recall_lab_args(tail: &[String], pack: bool) -> Result<Command, String> {
+    let mut prompt = pack.then_some(RecallExportFormat::Plain);
+    let mut why = None;
+    let mut min_coverage = 0;
     let mut query_parts: Vec<String> = Vec::new();
     let mut as_of: Option<String> = None;
     let mut budget_tokens: usize = 2_000;
@@ -1294,7 +1519,31 @@ fn parse_recall_lab_args(tail: &[String]) -> Result<Command, String> {
     let mut i = 0usize;
     while i < tail.len() {
         let arg = &tail[i];
-        if arg == "--as-of" {
+        if arg == "--min-coverage" {
+            min_coverage = parse_coverage(tail.get(i + 1))?;
+            i += 2;
+        } else if !pack && arg == "--why" {
+            why = Some(
+                tail.get(i + 1)
+                    .filter(|id| !id.trim().is_empty() && !id.starts_with("--"))
+                    .ok_or("--why requires a full memory ID")?
+                    .to_owned(),
+            );
+            i += 2;
+        } else if pack && (arg == "--format" || arg.starts_with("--format=")) {
+            let value = if let Some(value) = arg.strip_prefix("--format=") {
+                value
+            } else {
+                i += 1;
+                tail.get(i).map(String::as_str).unwrap_or_default()
+            };
+            prompt = Some(match value {
+                "plain" => RecallExportFormat::Plain,
+                "markdown" => RecallExportFormat::Markdown,
+                _ => return Err("--format requires plain or markdown".into()),
+            });
+            i += 1;
+        } else if arg == "--as-of" {
             let val = tail.get(i + 1).ok_or_else(|| {
                 "--as-of requires a value (now, 24h, 7d, 30d, 90d, or epoch ms)".to_string()
             })?;
@@ -1320,14 +1569,36 @@ fn parse_recall_lab_args(tail: &[String]) -> Result<Command, String> {
                 .filter(|&v| v > 0)
                 .ok_or_else(|| format!("invalid --budget value: {val}"))?;
             i += 1;
-        } else if arg == "--namespace" || arg == "--ns" {
-            let val = tail
-                .get(i + 1)
-                .ok_or_else(|| format!("{arg} requires a namespace name"))?;
-            namespace = Some(val.clone());
-            i += 2;
-        } else if let Some(val) = arg.strip_prefix("--namespace=") {
-            namespace = Some(val.to_string());
+        } else if matches!(arg.as_str(), "--namespace" | "--ns" | "--exclude")
+            || arg.starts_with("--namespace=")
+            || arg.starts_with("--ns=")
+            || arg.starts_with("--exclude=")
+        {
+            let (key, value) = if let Some(pair) = arg.split_once('=') {
+                pair
+            } else {
+                i += 1;
+                (
+                    arg.as_str(),
+                    tail.get(i).map(String::as_str).unwrap_or_default(),
+                )
+            };
+            let value = value.trim();
+            if value.is_empty() || value.starts_with("--") {
+                return Err(format!("{key} requires a value"));
+            }
+            if key == "--exclude" {
+                for id in value.split(',').map(str::trim) {
+                    if id.is_empty() {
+                        return Err(
+                            "--exclude requires non-empty comma-separated memory IDs".into()
+                        );
+                    }
+                    excluded_ids.push(id.to_owned());
+                }
+            } else {
+                namespace = Some(value.to_owned());
+            }
             i += 1;
         } else if arg == "--u-shape" {
             u_shape = true;
@@ -1335,29 +1606,26 @@ fn parse_recall_lab_args(tail: &[String]) -> Result<Command, String> {
         } else if arg == "--linear" {
             u_shape = false;
             i += 1;
-        } else if arg == "--exclude" {
-            let val = tail.get(i + 1).ok_or_else(|| {
-                "--exclude requires one or more comma-separated memory IDs".to_string()
-            })?;
-            for part in val.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-                excluded_ids.push(part.to_string());
-            }
-            i += 2;
-        } else if let Some(val) = arg.strip_prefix("--exclude=") {
-            for part in val.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-                excluded_ids.push(part.to_string());
-            }
-            i += 1;
         } else if arg.starts_with('-') {
-            return Err(format!("unknown option for `recall-lab`: {arg}"));
+            return Err(format!(
+                "unknown option for `{}`: {arg}",
+                if pack { "pack" } else { "recall-lab" }
+            ));
         } else {
             query_parts.push(arg.clone());
             i += 1;
         }
     }
 
+    let query = query_parts.join(" ");
+    if pack && query.trim().is_empty() {
+        return Err("`pack` requires a non-empty query".into());
+    }
     Ok(Command::RecallLab {
-        query: query_parts.join(" "),
+        prompt,
+        why,
+        min_coverage,
+        query,
         as_of,
         budget_tokens,
         namespace,

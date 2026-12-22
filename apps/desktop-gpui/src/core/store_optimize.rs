@@ -102,6 +102,16 @@ const INDEXES: &[(&str, Option<&str>, &str)] = &[
         Some("valid_to"),
         "CREATE INDEX IF NOT EXISTS idx_nodes_valid_to ON nodes(valid_to)",
     ),
+    (
+        "idx_nodes_type",
+        Some("type"),
+        "CREATE INDEX IF NOT EXISTS idx_nodes_type ON nodes(type)",
+    ),
+    (
+        "idx_nodes_importance",
+        Some("importance"),
+        "CREATE INDEX IF NOT EXISTS idx_nodes_importance ON nodes(importance)",
+    ),
 ];
 
 /// Add the missing read-path indexes. Non-destructive and idempotent.
@@ -170,6 +180,62 @@ pub fn optimize_store(path: &Path) -> Result<OptimizeReport, OptimizeError> {
     Ok(report)
 }
 
+/// Names of INDEXES entries a store is missing (and could gain via
+/// optimize_store), in declaration order. Read-only: opens the store
+/// with SQLITE_OPEN_READ_ONLY and never writes. Lets the health surface
+/// warn about slow full-scan lists before the user runs Optimize.
+pub fn missing_indexes(path: &Path) -> Result<Vec<String>, OptimizeError> {
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(OptimizeError::NotAStore(path.to_path_buf()));
+    }
+
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let has_nodes = conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'nodes'",
+            [],
+            |_| Ok(()),
+        )
+        .is_ok();
+    if !has_nodes {
+        return Err(OptimizeError::NotAStore(path.to_path_buf()));
+    }
+
+    let mut cols: HashSet<String> = HashSet::new();
+    {
+        let mut stmt = conn.prepare("PRAGMA table_info(nodes)")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            if let Ok(name) = row.get::<_, String>(1) {
+                cols.insert(name);
+            }
+        }
+    }
+
+    let mut present: HashSet<String> = HashSet::new();
+    {
+        let mut stmt = conn.prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'nodes'",
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            if let Ok(name) = row.get::<_, String>(0) {
+                present.insert(name);
+            }
+        }
+    }
+
+    Ok(INDEXES
+        .iter()
+        .filter(|(name, required_col, _)| {
+            required_col.is_none_or(|col| cols.contains(col)) && !present.contains(*name)
+        })
+        .map(|(name, _, _)| (*name).to_string())
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,14 +253,31 @@ mod tests {
             let conn = Connection::open(&path).unwrap();
             conn.execute_batch(
                 "DROP INDEX IF EXISTS idx_nodes_recency_sort;
-                 DROP INDEX IF EXISTS idx_nodes_provenance;",
+                 DROP INDEX IF EXISTS idx_nodes_provenance;
+                 DROP INDEX IF EXISTS idx_nodes_type;
+                 DROP INDEX IF EXISTS idx_nodes_importance;",
             )
             .unwrap();
         }
 
+        assert!(
+            missing_indexes(&path)
+                .unwrap()
+                .iter()
+                .any(|n| n == "idx_nodes_recency_sort"),
+            "health probe must see the dropped recency index"
+        );
+
         let first = optimize_store(&path).expect("optimise");
         assert!(first.created.iter().any(|n| n == "idx_nodes_recency_sort"));
         assert!(first.created.iter().any(|n| n == "idx_nodes_provenance"));
+        assert!(first.created.iter().any(|n| n == "idx_nodes_type"));
+        assert!(first.created.iter().any(|n| n == "idx_nodes_importance"));
+        assert_eq!(
+            missing_indexes(&path).unwrap(),
+            Vec::<String>::new(),
+            "after optimising, no read-path index may be missing"
+        );
 
         let second = optimize_store(&path).expect("optimise again");
         assert!(second.created.is_empty(), "second run must be a no-op");

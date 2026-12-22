@@ -13,7 +13,7 @@ use gpui::{
 
 use crate::core::context_pack::PackSource;
 use crate::core::db::{
-    DEFAULT_GRAPH_NODE_CAP, DbError, LIST_NEXT_PAGE_SIZE, ListCursor, ReadOnlyStore,
+    DEFAULT_GRAPH_NODE_CAP, DbError, LIST_NEXT_PAGE_SIZE, ListCursor, ListPageResult, ReadOnlyStore,
 };
 use crate::core::easter_eggs::{
     CELEBRATE_100_DURATION, Celebrate100Outcome, Celebrate100Tracker, KonamiDetector, KonamiKey,
@@ -25,23 +25,24 @@ use crate::core::health::{
 };
 use crate::core::model::{
     BriefSnapshot, DbOverview, DreamDiffEntry, DreamDiffKind, GraphMode, MemoryListItem,
-    QueryFilter, RowDensity, SortOrder, ViewMode, WriterSchemaPreflight, describe_filter_target,
-    extract_search_scopes, format_timestamp_ms, remove_last_search_scope, remove_search_scope,
-    scopes_from_filter,
+    QueryFilter, RowDensity, SortOrder, TextScale, ViewMode, WriterSchemaPreflight,
+    describe_filter_target, extract_search_scopes, format_timestamp_ms, remove_last_search_scope,
+    remove_search_scope, scopes_from_filter,
 };
 use crate::core::settings::{
-    AppSettings, DEFAULT_WRITER_COMMAND, DbPathSource, ResolvedDbPath, ThemeMode,
-    WindowBoundsSetting,
+    AppSettings, DEFAULT_WRITER_COMMAND, DbPathSource, FirstSteps, ResolvedDbPath, SessionMode,
+    ThemeMode, WindowBoundsSetting,
 };
 use crate::core::startup_prefetch::{StartupPrefetch, load_fast_snapshot};
 use crate::core::store_cache::SharedStore;
 use crate::core::update_check::{self, UpdateInfo};
 use crate::core::write_bridge::{
-    BridgeError, IngestInput, IngestResult, LinkInput, PingResult, ReviewInput, StoreInput,
-    WriteBridge, detect_local_writer, parse_extensions_csv, recommended_writer_command,
+    IngestInput, IngestResult, LinkInput, PingResult, ReviewInput, StoreInput, WriteBridge,
+    detect_local_writer, parse_extensions_csv, recommended_writer_command,
 };
 use crate::telemetry::{self, StartupTimeline, TelemetryHandle};
 use crate::ui::motion::prefers_reduced_motion;
+use crate::ui::performance::{Operation, Performance};
 use crate::ui::views::brief::{BriefEvent, BriefSectionKind, BriefView};
 use crate::ui::views::detail::{DetailEvent, DetailView};
 use crate::ui::views::graph::{GraphEvent, GraphView};
@@ -58,17 +59,19 @@ use crate::ui::views::review::{
 use crate::ui::views::sidebar::{SidebarEvent, SidebarSurface, SidebarView};
 use crate::ui::views::{
     InputEvent, TextInput, ThemePalette, UiIcon, init_icon_font_from_window,
-    init_mono_font_from_window, keycap, register_input_key_bindings, render_ui_icon,
-    render_vertical_scroll_overlay, status_dot, tabular_nums, tooltip_view,
+    init_mono_font_from_window, keycap, primary_shortcut_label, register_input_key_bindings,
+    render_ui_icon, render_vertical_scroll_overlay, status_dot, tabular_nums, tooltip_view,
 };
 
 mod capture_ui;
 mod compare_ui;
 mod export_ui;
 mod forget_source_ui;
+mod global_capture;
 mod health_ui;
 mod link_ui;
 mod pack_ui;
+mod performance_ui;
 mod recall_lab_ui;
 mod search_ui;
 mod shortcuts;
@@ -95,10 +98,8 @@ actions!(
 
 #[derive(Clone, Debug)]
 struct InitialLoadResult {
-    overview: DbOverview,
-    items: Vec<MemoryListItem>,
-    next_cursor: Option<ListCursor>,
-    has_more: bool,
+    overview: Arc<DbOverview>,
+    page: ListPageResult,
     total_matching: usize,
     health: Option<StoreHealthReport>,
 }
@@ -106,35 +107,21 @@ struct InitialLoadResult {
 /// Phase two of startup: the full overview plus health. `full` is `None`
 /// when the fast phase already owns the list rows.
 struct PhaseTwo {
-    overview: DbOverview,
+    overview: Arc<DbOverview>,
     health: Option<StoreHealthReport>,
     full: Option<(InitialLoadResult, Instant)>,
 }
 
 fn load_initial_snapshot_with_overview(
     store: &ReadOnlyStore,
-    overview: DbOverview,
+    overview: Arc<DbOverview>,
     filter: &QueryFilter,
 ) -> Result<InitialLoadResult, DbError> {
-    let page = store.query_nodes_page(
-        filter,
-        &overview.contradiction_node_ids,
-        None,
-        crate::core::db::LIST_PAGE_SIZE,
-    )?;
-    let total_matching = if !page.has_more {
-        page.items.len()
-    } else if filter.is_empty() {
-        overview.node_count
-    } else {
-        store.count_matching_nodes(filter)?.max(page.items.len())
-    };
+    let (page, total_matching) = store.first_list_page(filter, &overview)?;
     let health = assess_store_health(store, &overview, now_unix_ms()).ok();
     Ok(InitialLoadResult {
         overview,
-        items: page.items,
-        next_cursor: page.next_cursor,
-        has_more: page.has_more,
+        page,
         total_matching,
         health,
     })
@@ -144,7 +131,7 @@ fn load_initial_snapshot_blocking(
     store: &ReadOnlyStore,
     filter: &QueryFilter,
 ) -> Result<InitialLoadResult, DbError> {
-    let overview = store.load_overview()?;
+    let overview = Arc::new(store.load_overview()?);
     load_initial_snapshot_with_overview(store, overview, filter)
 }
 
@@ -187,9 +174,6 @@ enum HoverOrigin {
 
 #[derive(Clone, Debug)]
 enum WriteRetryAction {
-    Store {
-        input: StoreInput,
-    },
     Edit {
         original_id: String,
         input: StoreInput,
@@ -283,38 +267,39 @@ pub fn register_app_key_bindings(cx: &mut App) {
                 MenuItem::action("Review", OpenReviewSurface),
                 MenuItem::separator(),
                 MenuItem::action("Focus Search", FocusSearch),
-                MenuItem::action("Recall X-Ray & Time-Travel", OpenRecallLab),
+                MenuItem::action("Recall Lab", OpenRecallLab),
                 MenuItem::action("Toggle Theme", ToggleTheme),
             ],
             disabled: false,
         },
     ]);
 
-    #[cfg(target_os = "macos")]
+    // GPUI keeps static binding strings; derive both platforms from one list.
+    macro_rules! primary_key {
+        ($key:literal, $action:expr) => {
+            KeyBinding::new(
+                if cfg!(target_os = "macos") {
+                    concat!("cmd-", $key)
+                } else {
+                    concat!("ctrl-", $key)
+                },
+                $action,
+                None,
+            )
+        };
+    }
     cx.bind_keys([
-        KeyBinding::new("cmd-k", OpenPalette, None),
-        KeyBinding::new("cmd-f", FocusSearch, None),
-        KeyBinding::new("cmd-1", SwitchToList, None),
-        KeyBinding::new("cmd-2", SwitchToGraph, None),
-        KeyBinding::new("cmd-3", OpenTodaySurface, None),
-        KeyBinding::new("cmd-4", OpenReviewSurface, None),
-        KeyBinding::new("cmd-n", QuickCapture, None),
-        KeyBinding::new("cmd-/", ToggleSearchSyntax, None),
-        KeyBinding::new("cmd-,", OpenSettings, None),
-        KeyBinding::new("cmd-q", QuitApp, None),
-    ]);
-
-    #[cfg(not(target_os = "macos"))]
-    cx.bind_keys([
-        KeyBinding::new("ctrl-k", OpenPalette, None),
-        KeyBinding::new("ctrl-f", FocusSearch, None),
-        KeyBinding::new("ctrl-1", SwitchToList, None),
-        KeyBinding::new("ctrl-2", SwitchToGraph, None),
-        KeyBinding::new("ctrl-3", OpenTodaySurface, None),
-        KeyBinding::new("ctrl-4", OpenReviewSurface, None),
-        KeyBinding::new("ctrl-n", QuickCapture, None),
-        KeyBinding::new("ctrl-/", ToggleSearchSyntax, None),
-        KeyBinding::new("ctrl-,", OpenSettings, None),
+        primary_key!("k", OpenPalette),
+        primary_key!("f", FocusSearch),
+        primary_key!("1", SwitchToList),
+        primary_key!("2", SwitchToGraph),
+        primary_key!("3", OpenTodaySurface),
+        primary_key!("4", OpenReviewSurface),
+        primary_key!("n", QuickCapture),
+        primary_key!("/", ToggleSearchSyntax),
+        primary_key!(",", OpenSettings),
+        #[cfg(not(target_os = "windows"))]
+        primary_key!("q", QuitApp),
     ]);
 }
 
@@ -384,12 +369,16 @@ pub fn launch_main_app(
         let open_res = cx.open_window(window_opts, move |window, cx| {
             cx.new(|cx| MemOSApp::new(db, st, tel, tl_win, options, window, cx))
         });
-        timeline.record_span("window_open", window_open_start, Instant::now());
-        if let Err(err) = open_res {
-            tracing::error!(error = %err, "failed to open main GPUI window");
-            let _ = timeline.write_report_if_configured();
-            cx.quit();
-        }
+        cx.spawn(async move |cx| {
+            let opened = open_res.await;
+            timeline.record_span("window_open", window_open_start, Instant::now());
+            if let Err(err) = opened {
+                tracing::error!(error = %err, "failed to open main GPUI window");
+                let _ = timeline.write_report_if_configured();
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
     });
 }
 
@@ -411,6 +400,7 @@ pub struct MemOSApp {
     store_create_in_flight: bool,
     store_optimize_in_flight: bool,
     export_in_flight: Option<export_ui::ExportJob>,
+    verified_backup: Option<PathBuf>,
     window_active: bool,
     shared_store: SharedStore,
     /// First-page load started by `main`; consumed by the first initial load.
@@ -420,7 +410,7 @@ pub struct MemOSApp {
     settings: AppSettings,
     telemetry: Arc<TelemetryHandle>,
     theme: ThemePalette,
-    overview: Option<DbOverview>,
+    overview: Option<Arc<DbOverview>>,
     health_report: Option<StoreHealthReport>,
     health_status: StoreHealthStatus,
     active_surface: WorkspaceSurface,
@@ -430,6 +420,9 @@ pub struct MemOSApp {
     active_saved_view_id: Option<String>,
     today_count: usize,
     pending_review_count: usize,
+    pending_captures: crate::core::capture::PendingCaptures,
+    global_capture: global_capture::Registration,
+    review_batch: Option<Task<()>>,
     /// Memories quarantined as possibly unsafe; Review lists them too.
     quarantined_count: usize,
     selected_id: Option<String>,
@@ -464,6 +457,8 @@ pub struct MemOSApp {
     show_settings_modal: bool,
     settings_scroll: ScrollHandle,
     show_health_modal: bool,
+    show_performance: bool,
+    performance: Performance,
     show_dream_diff_modal: bool,
     show_shortcuts_modal: bool,
     pack: pack_ui::PackState,
@@ -537,14 +532,13 @@ pub struct MemOSApp {
     _graph_task: Option<Task<()>>,
     _harness_task: Option<Task<()>>,
     _harness_detail_task: Option<Task<()>>,
-    _diag_task: Option<Task<()>>,
     _dream_diff_task: Option<Task<()>>,
     _bounds_save_task: Option<Task<()>>,
     _notice_task: Option<Task<()>>,
     _celebrate_task: Option<Task<()>>,
     _db_watch_task: Option<Task<()>>,
     update_check_busy: bool,
-    update_check_result: Option<Result<UpdateInfo, String>>,
+    update_check_result: Option<Result<Option<UpdateInfo>, String>>,
     _update_check_task: Option<Task<()>>,
     _peek_watch_task: Option<Task<()>>,
     _peek_anim_task: Option<Task<()>>,
@@ -565,7 +559,8 @@ impl MemOSApp {
     ) -> Self {
         init_icon_font_from_window(window);
         init_mono_font_from_window(window);
-        let theme = ThemePalette::resolve(settings.theme, window.appearance());
+        let mut theme = ThemePalette::resolve(settings.theme, window.appearance());
+        theme.text_scale = settings.text_scale;
         sync_win32_titlebar(window, theme);
         let effective_no_fun = prefers_reduced_motion(options.no_fun);
         // Teach GPUI's animation layer the same policy as the logo/Momo easter
@@ -629,6 +624,7 @@ impl MemOSApp {
         ));
         let sidebar = cx.new(|cx| {
             let mut v = SidebarView::new(settings.saved_views.clone(), theme);
+            v.first_steps = settings.first_steps;
             v.set_no_fun(effective_no_fun, cx);
             v.set_filter(initial_filter.clone(), cx);
             v.set_active_saved_view_id(initial_saved_view_id.clone(), cx);
@@ -641,6 +637,7 @@ impl MemOSApp {
             .or_else(|| Some("All memories".to_string()));
         let list_view = cx.new(|cx| {
             let mut v = MemoryListView::new(theme);
+            v.read_only_session = !settings.integrations_enabled();
             v.set_no_fun(effective_no_fun, cx);
             v.set_row_density(settings.row_density, cx);
             v.set_active_view_name(initial_view_title, cx);
@@ -652,6 +649,7 @@ impl MemOSApp {
         let detail_view = cx.new(|cx| {
             let mut v = DetailView::new(theme);
             v.set_write_mode(settings.write_mode, cx);
+            v.set_search_query(&initial_filter.query, cx);
             v
         });
         let graph_view = cx.new(|cx| {
@@ -757,7 +755,11 @@ impl MemOSApp {
             window,
             |this, _, event, window, cx| match event {
                 ReviewEvent::Refresh => this.refresh_review_view(cx),
-                ReviewEvent::OpenMemory(id) => this.select_memory(id.clone(), false, cx),
+                ReviewEvent::OpenMemory(id) => {
+                    if !this.pending_captures.items().any(|draft| draft.id == *id) {
+                        this.select_memory(id.clone(), false, cx);
+                    }
+                }
                 ReviewEvent::Run(kind, ids) => this.execute_review_batch(*kind, ids.clone(), cx),
                 ReviewEvent::OpenSettings => this.open_settings_modal(window, cx),
             },
@@ -798,6 +800,7 @@ impl MemOSApp {
             &list_view,
             window,
             |this, _, event, window, cx| match event {
+                ListEvent::TogglePin(id) => this.toggle_pin(id, cx),
                 ListEvent::Select(id) => {
                     this.record_recent_search();
                     this.select_memory(id.clone(), false, cx)
@@ -860,6 +863,7 @@ impl MemOSApp {
                 }
                 ListEvent::ClearFilters => this.clear_filters(cx),
                 ListEvent::RetryLoad => this.spawn_initial_load(cx),
+                ListEvent::FirstPage => this.apply_filter_update(cx),
                 ListEvent::LoadNextPage => this.spawn_next_page_load(cx),
                 ListEvent::CreateStore(path) => this.create_memory_store(path.clone(), cx),
                 ListEvent::CopyInitCommand => {
@@ -880,6 +884,8 @@ impl MemOSApp {
             window,
             |this, _, event, window, cx| match event {
                 DetailEvent::SelectMemory(id) => this.select_memory(id.clone(), true, cx),
+                DetailEvent::Similar => this.show_similar(cx),
+                DetailEvent::CopyMarkdown => this.copy_active_memory_markdown(cx),
                 DetailEvent::RevealInGraph(id) => this.reveal_in_graph(id.clone(), cx),
                 DetailEvent::PreviewContext => {
                     this.open_context_pack(Some(PackSource::Selected), window, cx)
@@ -1087,6 +1093,7 @@ impl MemOSApp {
             store_create_in_flight: false,
             store_optimize_in_flight: false,
             export_in_flight: None,
+            verified_backup: None,
             window_active: true,
             shared_store: startup_prefetch
                 .as_ref()
@@ -1107,6 +1114,9 @@ impl MemOSApp {
             active_saved_view_id: initial_saved_view_id,
             today_count: 0,
             pending_review_count: 0,
+            pending_captures: Default::default(),
+            global_capture: Default::default(),
+            review_batch: None,
             quarantined_count: 0,
             selected_id: None,
             detail_open: false,
@@ -1139,6 +1149,8 @@ impl MemOSApp {
             show_settings_modal: false,
             settings_scroll: ScrollHandle::new(),
             show_health_modal: false,
+            show_performance: false,
+            performance: Performance::default(),
             show_dream_diff_modal: false,
             show_shortcuts_modal: false,
             pack: pack_ui::PackState::default(),
@@ -1207,7 +1219,6 @@ impl MemOSApp {
             _graph_task: None,
             _harness_task: None,
             _harness_detail_task: None,
-            _diag_task: None,
             _dream_diff_task: None,
             _bounds_save_task: None,
             _notice_task: None,
@@ -1228,6 +1239,9 @@ impl MemOSApp {
             window.focus(&focus_handle, cx);
         }
         if !options.smoke_exit_after_first_frame {
+            if !show_onboarding && app.settings.global_capture {
+                app.set_global_capture(true, window, cx);
+            }
             app.start_db_watcher(cx);
             if !effective_no_fun {
                 app.start_peek_watcher(cx);
@@ -1244,6 +1258,10 @@ impl MemOSApp {
     /// This is the only write path in the desktop crate that is not gated on
     /// write mode: it touches a path that does not hold a store yet.
     fn create_memory_store(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if !self.settings.integrations_enabled() {
+            self.set_notice("This session is read-only", cx);
+            return;
+        }
         if self.store_create_in_flight {
             return;
         }
@@ -1276,6 +1294,10 @@ impl MemOSApp {
 
     /// Add missing read-path indexes. Explicit, non-destructive, idempotent.
     fn optimize_store(&mut self, cx: &mut Context<Self>) {
+        if !self.settings.integrations_enabled() {
+            self.set_notice("This session is read-only", cx);
+            return;
+        }
         if self.store_optimize_in_flight {
             return;
         }
@@ -1391,7 +1413,7 @@ impl MemOSApp {
 
                     let phase = shared.with_store(&db_path, |store| {
                         let overview_start = Instant::now();
-                        let overview = store.load_overview()?;
+                        let overview = Arc::new(store.load_overview()?);
                         if record_startup {
                             timeline.record_span("overview", overview_start, Instant::now());
                         }
@@ -1442,10 +1464,10 @@ impl MemOSApp {
                         app.sidebar
                             .update(cx, |s, cx| s.set_overview(Some(overview.clone()), cx));
 
-                        if let Some((loaded, list_start)) = phase.full {
+                        if let Some((mut loaded, list_start)) = phase.full {
                             let total = overview.node_count;
                             let total_matching = loaded.total_matching;
-                            app.list_cursor = loaded.next_cursor;
+                            app.list_cursor = loaded.page.next_cursor.take();
                             app.list_total_matching = total_matching;
                             app.loading_next_page = false;
                             app.page_generation.advance();
@@ -1453,11 +1475,10 @@ impl MemOSApp {
                             app.list_view.update(cx, |list, cx| {
                                 list.set_overview(Some(overview), cx);
                                 list.set_items(
-                                    loaded.items,
+                                    loaded.page,
                                     !app.filter.is_empty(),
                                     total_matching,
                                     total,
-                                    loaded.has_more,
                                     cx,
                                 );
                                 list.set_selected(None, false, cx);
@@ -1535,7 +1556,22 @@ impl MemOSApp {
         }
     }
 
+    fn finish_step(&mut self, step: FirstSteps, cx: &mut Context<Self>) {
+        if self.settings.first_steps != step || step == FirstSteps::Done {
+            return;
+        }
+        self.settings.first_steps = step.next();
+        self.settings.save_async();
+        self.sidebar.update(cx, |s, cx| {
+            s.first_steps = step.next();
+            cx.notify();
+        });
+    }
+
     fn spawn_harness_detection(&mut self, cx: &mut Context<Self>) {
+        if !self.settings.integrations_enabled() {
+            return;
+        }
         self._harness_task = Some(cx.spawn(async move |this, cx| {
             let detected = cx
                 .background_executor()
@@ -1550,6 +1586,9 @@ impl MemOSApp {
                     total_harnesses = total,
                     "read-only harness detection finished"
                 );
+                if detected.iter().any(|h| h.memos_configured) {
+                    app.finish_step(FirstSteps::Connect, cx);
+                }
                 app.harnesses = detected;
                 app.sidebar
                     .update(cx, |s, cx| s.set_harness_summary(installed, total, cx));
@@ -1591,6 +1630,9 @@ impl MemOSApp {
     }
 
     fn current_view_title(&self) -> String {
+        if !self.filter.query.trim().is_empty() {
+            return "Search results".to_string();
+        }
         if let Some(active_id) = self.active_saved_view_id.as_deref()
             && let Some(sv) = self.settings.saved_views.iter().find(|v| v.id == active_id)
         {
@@ -1598,6 +1640,8 @@ impl MemOSApp {
         }
         if self.filter.is_empty() {
             "All memories".to_string()
+        } else if let Some(ns) = &self.filter.namespace {
+            ns.clone()
         } else {
             describe_filter_target(&self.filter)
         }
@@ -1648,10 +1692,18 @@ impl MemOSApp {
         self.filter.query = effective_query.clone();
         telemetry::set_active_query(&effective_query);
         self.sync_filter_to_views(cx);
-        self.schedule_filtered_query(if parsed.applied_any { 0 } else { 120 }, cx);
+        let delay = if parsed.applied_any {
+            0
+        } else {
+            search_delay_ms(&effective_query, self.overview.as_deref(), self.view_mode)
+        };
+        self.schedule_filtered_query(delay, cx);
     }
 
     fn on_search_submit(&mut self, query: String, cx: &mut Context<Self>) {
+        if !query.trim().is_empty() {
+            self.finish_step(FirstSteps::Search, cx);
+        }
         let parsed = extract_search_scopes(&query, &mut self.filter, now_unix_ms(), true);
         let effective_query = if parsed.applied_any {
             self.search_input
@@ -1694,102 +1746,84 @@ impl MemOSApp {
         let shared = self.shared_store.clone();
         self.list_view.update(cx, |l, cx| l.set_loading(true, cx));
 
-        self._search_task =
-            Some(cx.spawn(async move |this, cx| {
-                if debounce_ms > 0 {
-                    cx.background_executor()
-                        .timer(Duration::from_millis(debounce_ms))
-                        .await;
+        self._search_task = Some(cx.spawn(async move |this, cx| {
+            if debounce_ms > 0 {
+                cx.background_executor()
+                    .timer(Duration::from_millis(debounce_ms))
+                    .await;
+            }
+
+            let started = Instant::now();
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    shared.with_store(&db_path, |store| {
+                        let overview = match overview_clone {
+                            Some(ov) => ov,
+                            None => Arc::new(store.load_overview()?),
+                        };
+                        let (page, total_matching) = store.first_list_page(&filter, &overview)?;
+                        Ok::<_, DbError>((overview.node_count, page, total_matching))
+                    })
+                })
+                .await;
+
+            let _ = this.update(cx, |app, cx| {
+                if !app.query_generation.is_current(request_gen) {
+                    return;
                 }
-
-                let started = Instant::now();
-                let result =
-                    cx.background_executor()
-                        .spawn(async move {
-                            shared.with_store(&db_path, |store| {
-                                let overview = match overview_clone {
-                                    Some(ov) => ov,
-                                    None => store.load_overview()?,
-                                };
-                                let page = store.query_nodes_page(
-                                    &filter,
-                                    &overview.contradiction_node_ids,
-                                    None,
-                                    crate::core::db::LIST_PAGE_SIZE,
-                                )?;
-                                let total_matching = if !page.has_more {
-                                    page.items.len()
-                                } else if filter.is_empty() {
-                                    overview.node_count
-                                } else {
-                                    store.count_matching_nodes(&filter)?.max(page.items.len())
-                                };
-                                Ok::<(DbOverview, crate::core::db::ListPageResult, usize), DbError>(
-                                    (overview, page, total_matching),
-                                )
-                            })
-                        })
-                        .await;
-
-                let _ = this.update(cx, |app, cx| {
-                    if !app.query_generation.is_current(request_gen) {
-                        return;
-                    }
-                    let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
-                    match result {
-                        Ok((ov, page, total_matching)) => {
-                            tracing::info!(
-                                results = page.items.len(),
-                                total_matching,
-                                has_more = page.has_more,
-                                elapsed_ms,
-                                has_query = !app.filter.query.trim().is_empty(),
-                                "filtered query complete"
-                            );
-                            let total = ov.node_count;
-                            let selected_still_present = app
-                                .selected_id
-                                .as_deref()
-                                .is_some_and(|sel| page.items.iter().any(|it| it.id == sel));
-                            app.list_cursor = page.next_cursor;
-                            app.list_total_matching = total_matching;
-                            app.loading_next_page = false;
-                            app.list_view.update(cx, |list, cx| {
-                                list.set_items(
-                                    page.items,
-                                    !app.filter.is_empty(),
-                                    total_matching,
-                                    total,
-                                    page.has_more,
-                                    cx,
-                                );
-                            });
-                            if !selected_still_present {
-                                app.selected_id = None;
-                                app.detail_open = false;
-                                app.list_view
-                                    .update(cx, |list, cx| list.set_selected(None, false, cx));
-                                app.graph_view
-                                    .update(cx, |graph, cx| graph.set_selected(None, false, cx));
-                                app.detail_view.update(cx, |d, cx| d.set_detail(None, cx));
-                            }
-                            if app.view_mode == ViewMode::Graph {
-                                app.spawn_graph_load(cx);
-                            }
-                        }
-                        Err(DbError::NotFound) => {
-                            let path_str = app.resolved_db.path.display().to_string();
+                let elapsed = started.elapsed();
+                app.record_read(Operation::Search, elapsed, &result, cx);
+                let elapsed_ms = elapsed.as_secs_f32() * 1000.0;
+                match result {
+                    Ok((total, mut page, total_matching)) => {
+                        tracing::info!(
+                            results = page.items.len(),
+                            total_matching,
+                            has_more = page.has_more,
+                            elapsed_ms,
+                            has_query = !app.filter.query.trim().is_empty(),
+                            "filtered query complete"
+                        );
+                        let selected_still_present = app
+                            .selected_id
+                            .as_deref()
+                            .is_some_and(|sel| page.items.iter().any(|it| it.id == sel));
+                        app.list_cursor = page.next_cursor.take();
+                        app.list_total_matching = total_matching;
+                        app.loading_next_page = false;
+                        app.list_view.update(cx, |list, cx| {
+                            list.set_items(page, !app.filter.is_empty(), total_matching, total, cx);
+                            list.scroll_to_top(cx);
+                        });
+                        if !selected_still_present {
+                            app.selected_id = None;
+                            app.detail_open = false;
                             app.list_view
-                                .update(cx, |list, cx| list.set_missing_db(Some(path_str), cx));
+                                .update(cx, |list, cx| list.set_selected(None, false, cx));
+                            app.graph_view
+                                .update(cx, |graph, cx| graph.set_selected(None, false, cx));
+                            app.detail_view.update(cx, |d, cx| d.set_detail(None, cx));
                         }
-                        Err(err) => {
-                            let msg = sanitize_db_error(&err, &app.resolved_db.path);
-                            app.list_view
-                                .update(cx, |list, cx| list.set_error(Some(msg), cx));
+                        app.detail_view
+                            .update(cx, |d, cx| d.set_search_query(&app.filter.query, cx));
+                        if app.view_mode == ViewMode::Graph {
+                            app.spawn_graph_load(cx);
                         }
                     }
-                });
-            }));
+                    Err(DbError::NotFound) => {
+                        let path_str = app.resolved_db.path.display().to_string();
+                        app.list_view
+                            .update(cx, |list, cx| list.set_missing_db(Some(path_str), cx));
+                    }
+                    Err(err) => {
+                        let msg = sanitize_db_error(&err, &app.resolved_db.path);
+                        app.list_view
+                            .update(cx, |list, cx| list.set_error(Some(msg), cx));
+                    }
+                }
+            });
+        }));
     }
 
     fn spawn_next_page_load(&mut self, cx: &mut Context<Self>) {
@@ -1807,21 +1841,21 @@ impl MemOSApp {
         let query_gen = self.query_generation.current();
         let db_path = self.resolved_db.path.clone();
         let filter = self.filter.clone();
-        let contradiction_ids = self
-            .overview
-            .as_ref()
-            .map(|o| o.contradiction_node_ids.clone())
-            .unwrap_or_default();
+        let overview = self.overview.clone();
         let shared = self.shared_store.clone();
 
         self._next_page_task = Some(cx.spawn(async move |this, cx| {
+            let started = Instant::now();
             let result = cx
                 .background_executor()
                 .spawn(async move {
                     shared.with_store(&db_path, |store| {
+                        let empty = Default::default();
                         store.query_nodes_page(
                             &filter,
-                            &contradiction_ids,
+                            overview
+                                .as_ref()
+                                .map_or(&empty, |ov| &ov.contradiction_node_ids),
                             Some(&cursor),
                             LIST_NEXT_PAGE_SIZE,
                         )
@@ -1836,6 +1870,7 @@ impl MemOSApp {
                     return;
                 }
                 app.loading_next_page = false;
+                app.record_read(Operation::Page, started.elapsed(), &result, cx);
                 match result {
                     Ok(page) => {
                         app.list_cursor = page.next_cursor;
@@ -1871,6 +1906,24 @@ impl MemOSApp {
     }
 
     fn select_memory(&mut self, id: String, scroll_list: bool, cx: &mut Context<Self>) {
+        self.inspect_memory(id, scroll_list, false, cx);
+    }
+
+    fn show_similar(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.selected_id.clone() {
+            self.inspect_memory(id, false, true, cx);
+        } else {
+            self.set_notice("Select a memory first", cx);
+        }
+    }
+
+    fn inspect_memory(
+        &mut self,
+        id: String,
+        scroll_list: bool,
+        similar: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.selected_id = Some(id.clone());
         self.detail_open = true;
         let write_mode = self.settings.write_mode;
@@ -1889,27 +1942,42 @@ impl MemOSApp {
         self.detail_view.update(cx, |d, cx| d.set_loading(true, cx));
 
         self._detail_task = Some(cx.spawn(async move |this, cx| {
+            let started = Instant::now();
             let detail_res = cx
                 .background_executor()
-                .spawn(
-                    async move { shared.with_store(&db_path, |store| store.load_node_detail(&id)) },
-                )
+                .spawn(async move {
+                    shared.with_store(&db_path, |store| {
+                        let detail = store.load_node_detail(&id)?;
+                        let peers =
+                            similar.then(|| match store.similar_memories(&id, now_unix_ms()) {
+                                Ok(Some(result)) => Ok(result),
+                                Ok(None) => Err("No usable stored embedding for this memory."),
+                                Err(_) => {
+                                    Err("Cannot read embeddings. Check store health and try again.")
+                                }
+                            });
+                        Ok((detail, peers))
+                    })
+                })
                 .await;
 
             let _ = this.update(cx, |app, cx| {
                 if !app.detail_generation.is_current(request_gen) {
                     return;
                 }
+                app.record_read(Operation::Inspect, started.elapsed(), &detail_res, cx);
                 match detail_res {
-                    Ok(Some(detail)) => {
+                    Ok((Some(detail), peers)) => {
                         telemetry::register_sensitive_text(&detail.content);
                         if !detail.summary.is_empty() {
                             telemetry::register_sensitive_text(&detail.summary);
                         }
-                        app.detail_view
-                            .update(cx, |d, cx| d.set_detail(Some(detail), cx));
+                        app.detail_view.update(cx, |d, cx| {
+                            d.set_detail(Some(detail), cx);
+                            d.similar = peers;
+                        });
                     }
-                    Ok(None) => {
+                    Ok((None, _)) => {
                         app.detail_view.update(cx, |d, cx| d.set_detail(None, cx));
                     }
                     Err(err) => {
@@ -1937,7 +2005,7 @@ impl MemOSApp {
                     shared.with_store(&db_path, |store| {
                         let overview = match overview_clone {
                             Some(ov) => ov,
-                            None => store.load_overview()?,
+                            None => Arc::new(store.load_overview()?),
                         };
                         let snapshot = store.load_graph_snapshot(
                             mode,
@@ -1984,13 +2052,14 @@ impl MemOSApp {
         });
 
         self._graph_task = Some(cx.spawn(async move |this, cx| {
+            let started = Instant::now();
             let res = cx
                 .background_executor()
                 .spawn(async move {
                     shared.with_store(&db_path, |store| {
                         let overview = match overview_clone {
                             Some(ov) => ov,
-                            None => store.load_overview()?,
+                            None => Arc::new(store.load_overview()?),
                         };
                         store.load_graph_snapshot(
                             mode,
@@ -2006,6 +2075,7 @@ impl MemOSApp {
                 if !app.graph_generation.is_current(request_gen) {
                     return;
                 }
+                app.record_read(Operation::Graph, started.elapsed(), &res, cx);
                 match res {
                     Ok(snapshot) => {
                         app.graph_view
@@ -2115,6 +2185,70 @@ impl MemOSApp {
         cx: &mut Context<Self>,
     ) {
         match event {
+            SidebarEvent::Project { pack } => {
+                let Some(namespace) = self
+                    .filter
+                    .namespace
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                else {
+                    self.set_notice("Filter by namespace or select a project first", cx);
+                    return;
+                };
+                let project = if pack {
+                    let Some(view) = self
+                        .settings
+                        .saved_views
+                        .iter()
+                        .find(|v| v.project_namespace() == Some(namespace))
+                    else {
+                        self.set_notice("Pin this namespace as a project first", cx);
+                        return;
+                    };
+                    view.clone()
+                } else {
+                    let view = self.settings.pin_project(namespace);
+                    self.sidebar.update(cx, |s, cx| {
+                        s.set_saved_views(self.settings.saved_views.clone(), cx)
+                    });
+                    view
+                };
+                self.on_sidebar_event(
+                    SidebarEvent::SelectSavedView {
+                        id: project.id,
+                        built_in: false,
+                        filter: Box::new(project.filter),
+                    },
+                    window,
+                    cx,
+                );
+                if pack {
+                    self.open_context_pack(Some(PackSource::CurrentView), window, cx);
+                } else {
+                    self.set_notice(format!("Pinned project: {}", project.name), cx);
+                }
+                return;
+            }
+            SidebarEvent::FirstStep(skip) => {
+                let step = self.settings.first_steps;
+                if skip {
+                    self.finish_step(step, cx);
+                } else {
+                    match step {
+                        FirstSteps::Connect => {
+                            self.spawn_harness_detection(cx);
+                            self.open_harnesses_modal(window, cx);
+                        }
+                        FirstSteps::Search => window.focus(&self.search_input.focus_handle(cx), cx),
+                        FirstSteps::Pack => self.open_context_pack(None, window, cx),
+                        FirstSteps::Done => self.set_notice(
+                            "Checklist complete. Press ? for shortcuts or / to search.",
+                            cx,
+                        ),
+                    }
+                }
+                return;
+            }
             SidebarEvent::SelectSavedView {
                 id,
                 built_in,
@@ -2147,6 +2281,15 @@ impl MemOSApp {
             }
             SidebarEvent::SelectReview => {
                 self.open_review_view(cx);
+                return;
+            }
+            SidebarEvent::ToggleNamespace(namespace) => {
+                self.active_surface = WorkspaceSurface::Memories;
+                self.sidebar.update(cx, |s, cx| {
+                    s.set_active_surface(SidebarSurface::Memories, cx)
+                });
+                toggle_opt_string(&mut self.filter.namespace, namespace);
+                self.mark_custom_filter_changed(cx);
                 return;
             }
             SidebarEvent::ToggleTag(tag) => {
@@ -2207,6 +2350,8 @@ impl MemOSApp {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
+        let mut theme = theme;
+        theme.text_scale = self.settings.text_scale;
         self.theme = theme;
         sync_win32_titlebar(window, theme);
         self.last_synced_titlebar_dark = Some(theme.is_dark);
@@ -2265,9 +2410,14 @@ impl MemOSApp {
         cx: &mut Context<Self>,
     ) {
         self.settings = next_settings;
+        self.sidebar.update(cx, |s, cx| {
+            s.first_steps = self.settings.first_steps;
+            cx.notify();
+        });
         self.telemetry.sync_sentry_from_settings(&self.settings);
         self.show_consent_modal = false;
         if selected_db != self.resolved_db.path {
+            self.performance = Performance::default();
             self.resolved_db = ResolvedDbPath {
                 path: selected_db,
                 source: DbPathSource::SavedPreference,
@@ -2289,6 +2439,10 @@ impl MemOSApp {
     }
 
     fn set_crash_consent(&mut self, opt_in: bool, cx: &mut Context<Self>) {
+        if !self.settings.integrations_enabled() {
+            self.set_notice("Crash uploads are off in this session", cx);
+            return;
+        }
         self.settings.crash_reporting_consent = Some(opt_in);
         self.show_consent_modal = false;
         self.telemetry.sync_sentry_from_settings(&self.settings);
@@ -2335,10 +2489,11 @@ impl MemOSApp {
         self.pending_connect_id = None;
         self.show_settings_modal = false;
         self.show_health_modal = false;
+        self.show_performance = false;
         self.show_dream_diff_modal = false;
         self.show_shortcuts_modal = false;
-        self.pack.open = false;
-        self.recall_lab.open = false;
+        self.pack.close();
+        self.recall_lab.close();
         self.compare.open = false;
         self.capture.open = false;
         self.link.open = false;
@@ -2353,6 +2508,10 @@ impl MemOSApp {
     }
 
     fn open_harnesses_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.settings.integrations_enabled() {
+            self.set_notice("Tool setup requires a normal native session", cx);
+            return;
+        }
         self.dismiss_popovers(PopoverOwner::None, cx);
         self.close_all_modals();
         self.show_harnesses_modal = true;
@@ -2577,6 +2736,7 @@ impl MemOSApp {
             || self.show_harnesses_modal
             || self.show_settings_modal
             || self.show_health_modal
+            || self.show_performance
             || self.show_dream_diff_modal
             || self.show_shortcuts_modal
             || self.pack.open
@@ -2719,11 +2879,11 @@ impl MemOSApp {
                                 (
                                     count_new_memory_ids(
                                         existing,
-                                        &loaded.items,
+                                        &loaded.page.items,
                                         old_total,
                                         loaded.overview.node_count,
                                     ),
-                                    find_newest_added_id(existing, &loaded.items),
+                                    find_newest_added_id(existing, &loaded.page.items),
                                 )
                             };
                             app.last_db_stamp = stamp;
@@ -2751,7 +2911,7 @@ impl MemOSApp {
     fn apply_fast_snapshot(
         &mut self,
         overview: DbOverview,
-        page: crate::core::db::ListPageResult,
+        mut page: ListPageResult,
         total_matching: usize,
         cx: &mut Context<Self>,
     ) {
@@ -2760,7 +2920,8 @@ impl MemOSApp {
         }
         let total = overview.node_count;
         let filtered = !self.filter.is_empty();
-        self.list_cursor = page.next_cursor;
+        let overview = Arc::new(overview);
+        self.list_cursor = page.next_cursor.take();
         self.list_total_matching = total_matching;
         self.loading_next_page = false;
         self.overview = Some(overview.clone());
@@ -2768,21 +2929,14 @@ impl MemOSApp {
             .update(cx, |s, cx| s.set_overview(Some(overview.clone()), cx));
         self.list_view.update(cx, |list, cx| {
             list.set_overview(Some(overview), cx);
-            list.set_items(
-                page.items,
-                filtered,
-                total_matching,
-                total,
-                page.has_more,
-                cx,
-            );
+            list.set_items(page, filtered, total_matching, total, cx);
         });
         cx.notify();
     }
 
     fn apply_loaded_snapshot(
         &mut self,
-        loaded: InitialLoadResult,
+        mut loaded: InitialLoadResult,
         stamp: Option<(u64, Option<SystemTime>)>,
         jump_to_id: Option<String>,
         cx: &mut Context<Self>,
@@ -2791,8 +2945,7 @@ impl MemOSApp {
         self.pending_live_reload = None;
         let total = loaded.overview.node_count;
         let total_matching = loaded.total_matching;
-        let has_more = loaded.has_more;
-        self.list_cursor = loaded.next_cursor;
+        self.list_cursor = loaded.page.next_cursor.take();
         self.list_total_matching = total_matching;
         self.loading_next_page = false;
         self.page_generation.advance();
@@ -2808,11 +2961,10 @@ impl MemOSApp {
             list.set_pending_new_count(None, cx);
             list.set_overview(Some(ov_list), cx);
             list.set_items(
-                loaded.items,
+                loaded.page,
                 !self.filter.is_empty(),
                 total_matching,
                 total,
-                has_more,
                 cx,
             );
             if jump_to_id.is_some() {
@@ -2822,6 +2974,13 @@ impl MemOSApp {
 
         if let Some(target_id) = jump_to_id {
             self.select_memory(target_id, true, cx);
+        } else if self.detail_open
+            && let Some(id) = self.selected_id.clone()
+        {
+            // Apply the same live update to the open inspector without
+            // jumping the list or losing the reader's scroll position.
+            let similar = self.detail_view.read(cx).similar.is_some();
+            self.inspect_memory(id, false, similar, cx);
         }
         // A reload must not close the detail pane just because the selected
         // memory fell outside the first page: that would throw away the
@@ -2884,6 +3043,16 @@ impl MemOSApp {
         }
     }
 
+    fn toggle_text_scale(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.settings.text_scale = match self.settings.text_scale {
+            TextScale::Standard => TextScale::Large,
+            TextScale::Large => TextScale::Standard,
+        };
+        self.settings.save_async();
+        self.apply_theme_palette(self.theme, window, cx);
+        cx.notify();
+    }
+
     fn set_row_density(&mut self, density: RowDensity, cx: &mut Context<Self>) {
         if self.settings.row_density == density {
             return;
@@ -2898,6 +3067,13 @@ impl MemOSApp {
     }
 
     fn set_write_mode(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if enabled && !self.settings.integrations_enabled() {
+            self.set_notice(
+                "Read-only session. Use a native personal store to edit.",
+                cx,
+            );
+            return;
+        }
         if enabled && !self.writer_preflight.compatible {
             self.settings.write_mode = false;
             self.bounds_dirty = false;
@@ -2964,6 +3140,10 @@ impl MemOSApp {
     }
 
     fn run_writer_ping(&mut self, cx: &mut Context<Self>) {
+        if !self.settings.integrations_enabled() {
+            self.set_notice("The writer is off in this session", cx);
+            return;
+        }
         self.flush_dirty_settings();
         let cmd = self.settings.effective_writer_command();
         self.write_bridge.configure(&cmd, &self.resolved_db.path);
@@ -3170,12 +3350,11 @@ impl MemOSApp {
         self.composer_validation_error = None;
         window.focus(&self.focus_handle, cx);
 
-        let action = if let Some(original_id) = editing_id {
-            WriteRetryAction::Edit { original_id, input }
+        if let Some(original_id) = editing_id {
+            self.execute_write_action(WriteRetryAction::Edit { original_id, input }, cx);
         } else {
-            WriteRetryAction::Store { input }
-        };
-        self.execute_write_action(action, cx);
+            self.queue_capture(input, cx);
+        }
     }
 
     fn open_forget_confirm(&mut self, cx: &mut Context<Self>) {
@@ -3306,14 +3485,6 @@ impl MemOSApp {
                 .background_executor()
                 .spawn(async move {
                     match action {
-                        WriteRetryAction::Store { input } => match bridge.store(input) {
-                            Ok(stored) => Ok::<_, (BridgeError, Option<WriteRetryAction>)>((
-                                Some(stored.id),
-                                None,
-                                "Memory saved".to_string(),
-                            )),
-                            Err(err) => Err((err, None)),
-                        },
                         WriteRetryAction::Edit { original_id, input } => {
                             match bridge.store(input) {
                                 Ok(stored) => {
@@ -3457,11 +3628,7 @@ impl MemOSApp {
 
     fn spawn_brief_and_review_badges(&mut self, cx: &mut Context<Self>) {
         let db_path = self.resolved_db.path.clone();
-        let contradiction_ids = self
-            .overview
-            .as_ref()
-            .map(|o| o.contradiction_node_ids.clone())
-            .unwrap_or_default();
+        let overview = self.overview.clone();
         let shared = self.shared_store.clone();
         if self.active_surface == WorkspaceSurface::Today {
             self.brief_view.update(cx, |b, cx| b.set_loading(true, cx));
@@ -3473,7 +3640,11 @@ impl MemOSApp {
                 .spawn(async move {
                     shared.with_store(&db_path, |store| {
                         let now_ms = now_unix_ms();
-                        let snapshot = store.load_brief(now_ms, &contradiction_ids, 5)?;
+                        let empty = Default::default();
+                        let ids = overview
+                            .as_ref()
+                            .map_or(&empty, |ov| &ov.contradiction_node_ids);
+                        let snapshot = store.load_brief(now_ms, ids, 5)?;
                         let pending_review = store.count_pending_review().unwrap_or(0);
                         Ok::<(BriefSnapshot, usize), DbError>((snapshot, pending_review))
                     })
@@ -3484,9 +3655,9 @@ impl MemOSApp {
                 Ok((snapshot, pending_review)) => {
                     let today_count = snapshot.total_count();
                     app.today_count = today_count;
-                    app.pending_review_count = pending_review;
+                    app.pending_review_count = pending_review + app.pending_captures.items().len();
                     app.quarantined_count = snapshot.quarantined_count;
-                    let review_badge = pending_review + snapshot.quarantined_count;
+                    let review_badge = app.pending_review_count + snapshot.quarantined_count;
                     app.sidebar.update(cx, |s, cx| {
                         s.set_special_counts(today_count, review_badge, cx);
                     });
@@ -3552,7 +3723,10 @@ impl MemOSApp {
         // Never start the MCP writer just to list review candidates. The
         // writer's read pass can re-sync node_tags and mutate a store that the
         // UI is presenting as read-only.
-        if self.settings.write_mode && self.writer_preflight.compatible {
+        if self.settings.write_mode
+            && self.writer_preflight.compatible
+            && self.pending_captures.items().len() == 0
+        {
             self.spawn_review_list_load(cx);
         } else {
             self.spawn_read_only_review_load(cx);
@@ -3609,7 +3783,8 @@ impl MemOSApp {
                 .await;
 
             let _ = this.update(cx, |app, cx| match res {
-                Ok(items) => {
+                Ok(mut items) => {
+                    items.splice(0..0, app.pending_captures.items().cloned());
                     let count = items.len();
                     app.pending_review_count = count;
                     let badge = count + app.quarantined_count;
@@ -3619,6 +3794,13 @@ impl MemOSApp {
                 }
                 Err(err) => {
                     tracing::warn!(error = %err, "failed to list pending review from sqlite");
+                    if app.pending_captures.items().len() > 0 {
+                        app.review_view.update(cx, |r, cx| {
+                            r.set_items(app.pending_captures.items().cloned().collect(), cx)
+                        });
+                        app.set_notice("Showing local drafts only. Could not read the store.", cx);
+                        return;
+                    }
                     app.review_view.update(cx, |r, cx| {
                         r.set_load_error(Some(ReviewLoadError::Other(err.to_string())), cx)
                     });
@@ -3701,11 +3883,21 @@ impl MemOSApp {
         });
         cx.notify();
 
-        self._review_task = Some(cx.spawn(async move |this, cx| {
+        let mut drafts = ids
+            .iter()
+            .filter_map(|id| {
+                self.pending_captures
+                    .decision(id, kind == BatchKind::Approve)
+                    .map(|decision| (id.clone(), decision))
+            })
+            .collect::<std::collections::HashMap<_, _>>();
+        self.review_batch = Some(cx.spawn(async move |this, cx| {
             let mut failed: Vec<String> = Vec::new();
             let mut first_error: Option<String> = None;
             let mut removed: Vec<String> = Vec::new();
             for (done, id) in ids.into_iter().enumerate() {
+                let decision = drafts.remove(&id);
+                let local = decision.is_some();
                 let _ = this.update(cx, |app, cx| {
                     app.review_view.update(cx, |r, cx| {
                         r.set_progress(Some(BatchProgress { kind, done, total }), cx)
@@ -3716,6 +3908,9 @@ impl MemOSApp {
                 let res = cx
                     .background_executor()
                     .spawn(async move {
+                        if let Some(decision) = decision {
+                            return decision.apply(|input| bridge.store(input).map(|_| ()));
+                        }
                         match kind {
                             BatchKind::Approve | BatchKind::Reject => bridge
                                 .review(ReviewInput {
@@ -3736,6 +3931,9 @@ impl MemOSApp {
                     .await;
                 match res {
                     Ok(()) => {
+                        if local {
+                            let _ = this.update(cx, |app, _| app.pending_captures.remove(&id));
+                        }
                         if kind.is_destructive() {
                             removed.push(id);
                         }
@@ -3790,6 +3988,10 @@ impl MemOSApp {
     }
 
     fn toggle_check_for_updates(&mut self, cx: &mut Context<Self>) {
+        if !self.settings.integrations_enabled() {
+            self.set_notice("Automatic checks are off in this session", cx);
+            return;
+        }
         self.settings.check_for_updates = !self.settings.check_for_updates;
         let enabled = self.settings.check_for_updates;
         self.settings.save_async();
@@ -3808,6 +4010,10 @@ impl MemOSApp {
     }
 
     fn spawn_update_check(&mut self, silent_when_current: bool, cx: &mut Context<Self>) {
+        if !self.settings.integrations_enabled() {
+            self.set_notice("Check the source you installed from for updates", cx);
+            return;
+        }
         if self.update_check_busy {
             return;
         }
@@ -3822,7 +4028,7 @@ impl MemOSApp {
                 .await;
             let _ = this.update(cx, |app, cx| {
                 app.update_check_busy = false;
-                if let Ok(info) = &res {
+                if let Ok(Some(info)) = &res {
                     if info.is_newer {
                         app.set_notice(
                             format!(
@@ -3837,8 +4043,14 @@ impl MemOSApp {
                             cx,
                         );
                     }
-                } else if !silent_when_current && let Err(err) = &res {
-                    app.set_notice(err.clone(), cx);
+                } else if !silent_when_current {
+                    app.set_notice(
+                        res.as_ref()
+                            .err()
+                            .cloned()
+                            .unwrap_or_else(|| "No published desktop release found".to_string()),
+                        cx,
+                    );
                 }
                 app.update_check_result = Some(res);
                 cx.notify();
@@ -4612,7 +4824,7 @@ impl MemOSApp {
         } else if is_edit {
             "Save new version"
         } else {
-            "Save memory"
+            "Send to Review"
         };
 
         let mut type_choices = vec!["fact", "preference", "decision", "procedure", "note"];
@@ -5298,6 +5510,23 @@ impl MemOSApp {
         let mods = event.keystroke.modifiers;
         let key_lower = event.keystroke.key.to_ascii_lowercase();
 
+        if self.recall_lab.open
+            && (if cfg!(target_os = "macos") {
+                mods.platform
+            } else {
+                mods.control
+            })
+            && !mods.alt
+            && !mods.shift
+            && !event.is_held
+        {
+            match key_lower.as_str() {
+                "b" => return self.toggle_prompt_baseline(cx),
+                "d" => return self.toggle_prompt_changes(cx),
+                _ => {}
+            }
+        }
+
         if key_lower == "escape" && !mods.control && !mods.alt && !mods.platform {
             if self.forget_confirm_target.is_some() {
                 self.forget_confirm_target = None;
@@ -5366,6 +5595,10 @@ impl MemOSApp {
                 self.show_dream_diff_modal = false;
                 window.focus(&self.focus_handle, cx);
                 cx.notify();
+                return;
+            }
+            if self.show_performance {
+                self.close_performance(window, cx);
                 return;
             }
             if self.show_health_modal {
@@ -5550,31 +5783,12 @@ impl MemOSApp {
     }
 
     fn copy_diagnostics(&mut self, cx: &mut Context<Self>) {
-        let resolved_db = self.resolved_db.clone();
-        let overview = self.overview.clone();
-        let settings = self.settings.clone();
-        let log_directory = telemetry::log_dir();
-        let harnesses = self.harnesses.clone();
-
-        self._diag_task = Some(cx.spawn(async move |this, cx| {
-            let text = cx
-                .background_executor()
-                .spawn(async move {
-                    telemetry::build_diagnostics_text(
-                        &resolved_db,
-                        overview.as_ref(),
-                        &settings,
-                        &log_directory,
-                        &harnesses,
-                    )
-                })
-                .await;
-
-            let _ = this.update(cx, |app, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
-                app.set_notice("Diagnostics copied to clipboard (no memory text)", cx);
-            });
-        }));
+        let text = telemetry::build_support_report(&self.settings, self.overview.is_some());
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        self.set_notice(
+            "Support report copied without paths, IDs or memory text",
+            cx,
+        );
     }
 
     fn set_notice(&mut self, msg: impl Into<String>, cx: &mut Context<Self>) {
@@ -5594,13 +5808,20 @@ impl MemOSApp {
     fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.dismiss_popovers(PopoverOwner::None, cx);
         self.palette_return_focus = window.focused(cx);
-        let items = self.list_view.read(cx).items().to_vec();
-        let saved_views = self.settings.saved_views.clone();
+        // Bound the snapshot before cloning, including after a long scroll.
+        let items = self
+            .list_view
+            .read(cx)
+            .items()
+            .iter()
+            .take(2_000)
+            .cloned()
+            .collect();
         let write_mode = self.settings.write_mode;
         let has_selection = self.selected_id.is_some();
         self.palette.update(cx, |p, cx| {
             p.set_write_context(write_mode, has_selection, cx);
-            p.open(&items, &saved_views, window, cx);
+            p.open(items, &self.settings.saved_views, window, cx);
         });
     }
 
@@ -5652,6 +5873,18 @@ impl MemOSApp {
             }
             PaletteAction::ForgetSelectedMemory => self.open_forget_confirm(cx),
             PaletteAction::ToggleTheme => self.toggle_theme(window, cx),
+            PaletteAction::ToggleTextScale => self.toggle_text_scale(window, cx),
+            PaletteAction::ToggleGlobalCapture => {
+                self.set_global_capture(!self.settings.global_capture, window, cx)
+            }
+            PaletteAction::Project { pack } => {
+                self.on_sidebar_event(SidebarEvent::Project { pack }, window, cx);
+                return;
+            }
+            PaletteAction::FirstStep(skip) => {
+                self.on_sidebar_event(SidebarEvent::FirstStep(skip), window, cx);
+                return;
+            }
             PaletteAction::ToggleRowDensity => {
                 let next = match self.settings.row_density {
                     RowDensity::Comfortable => RowDensity::Compact,
@@ -5702,6 +5935,7 @@ impl MemOSApp {
             PaletteAction::DeleteSavedView(id) => self.delete_saved_view(&id, cx),
             PaletteAction::OpenShortcuts => self.open_shortcuts_modal(window, cx),
             PaletteAction::CopyActiveMarkdown => self.copy_active_memory_markdown(cx),
+            PaletteAction::Similar => self.show_similar(cx),
             PaletteAction::OpenHarnesses => self.open_harnesses_modal(window, cx),
             PaletteAction::OpenSettings => self.open_settings_modal(window, cx),
             PaletteAction::OpenRecallLab => {
@@ -5716,6 +5950,7 @@ impl MemOSApp {
             }
             PaletteAction::OpenLogs => self.open_logs_folder(cx),
             PaletteAction::CopyDiagnostics => self.copy_diagnostics(cx),
+            PaletteAction::OpenPerformance => self.open_performance(window, cx),
             PaletteAction::ClearFilters => self.clear_filters(cx),
         }
         window.focus(&self.focus_handle, cx);
@@ -7086,6 +7321,21 @@ impl MemOSApp {
                                             )),
                                     ),
                             )
+                            .when(self.settings.integrations_enabled(), |el| el.child(
+                                kit::button("settings-global-capture",
+                                    format!("Global capture: {} ({})",
+                                        if self.settings.global_capture { "On" } else { "Off" },
+                                        crate::ui::views::GLOBAL_CAPTURE_LABEL),
+                                    kit::ButtonKind::Secondary, &theme)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.set_global_capture(!this.settings.global_capture, window, cx);
+                                }))
+                            ))
+                            .child(kit::button("settings-text-scale", match self.settings.text_scale {
+                                TextScale::Standard => "Text scale: Standard (100%)",
+                                TextScale::Large => "Text scale: Large (120%)",
+                            }, kit::ButtonKind::Secondary, &theme)
+                            .on_click(cx.listener(|this, _, window, cx| this.toggle_text_scale(window, cx))))
                             .child(
                                 div()
                                     .border_t_1()
@@ -7534,7 +7784,7 @@ impl MemOSApp {
                                                     }),
                                             )
                                             .when_some(update_res, |row, res| match res {
-                                                Ok(info) if info.is_newer => {
+                                                Ok(Some(info)) if info.is_newer => {
                                                     let url = info.release_url.clone();
                                                     row.child(
                                                         div()
@@ -7563,7 +7813,13 @@ impl MemOSApp {
                                                             ))),
                                                     )
                                                 }
-                                                Ok(info) => row.child(
+                                                Ok(None) => row.child(
+                                                    div()
+                                                        .text_size(px(12.))
+                                                        .text_color(theme.text_muted)
+                                                        .child("No published desktop release found"),
+                                                ),
+                                                Ok(Some(info)) => row.child(
                                                     div()
                                                         .text_size(px(12.))
                                                         .text_color(theme.success)
@@ -7889,7 +8145,7 @@ impl MemOSApp {
                             div()
                                 .text_size(px(12.))
                                 .text_color(theme.text_muted)
-                                .child("Ctrl+K"),
+                                .child(primary_shortcut_label("K")),
                         )
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.show_overflow_menu = false;
@@ -8580,7 +8836,13 @@ impl Render for MemOSApp {
                 .child(onboarding.clone())
                 .into_any_element()
         } else {
-            let (mode_label, mode_dot) = if self.settings.write_mode {
+            let (mode_label, mode_dot) = if self.settings.session == SessionMode::Sample {
+                ("Sample / Read-only", theme.accent)
+            } else if self.settings.session == SessionMode::Backup {
+                ("Backup / Read-only", theme.accent)
+            } else if self.settings.session == SessionMode::Recovery {
+                ("Safe mode / Read-only", theme.warning)
+            } else if self.settings.write_mode {
                 if self.write_in_flight {
                     ("Saving…", theme.accent)
                 } else {
@@ -8589,10 +8851,17 @@ impl Render for MemOSApp {
             } else {
                 ("View only", theme.text_muted)
             };
-            let footer_left: SharedString = if let Some(ov) = &self.overview {
-                format_memory_count(ov.node_count).into()
-            } else {
-                "No database".into()
+            let footer_left: SharedString = match &self.overview {
+                None if !self.initial_load_done => "Opening store…".into(),
+                None => "Store unavailable".into(),
+                Some(ov) if self.is_celebrating_100() || is_compact => {
+                    format_memory_count(ov.node_count).into()
+                }
+                Some(ov) => match ov.has_fts5() {
+                    Some(true) => "Full-text search".into(),
+                    Some(false) => "Substring search".into(),
+                    None => "Reading store…".into(),
+                },
             };
             let footer_count_color = if self.is_celebrating_100() {
                 theme.accent
@@ -8677,13 +8946,44 @@ impl Render for MemOSApp {
                         .justify_between()
                         .gap(px(12.))
                         .child(
-                            // Aligns search with the content column instead of
-                            // repeating the app name the title bar already shows.
-                            div().flex_shrink_0().w(px(if self.compact_layout {
-                                40.
-                            } else {
-                                204.
-                            })),
+                            // Keep search aligned to the content column at both widths.
+                            div()
+                                .w(px(if self.compact_layout { 40. } else { 204. }))
+                                .flex_shrink_0()
+                                .child(
+                                    div()
+                                        .id("header-commands")
+                                        .focusable()
+                                        .role(Role::Button)
+                                        .aria_label("Open command palette")
+                                        .tooltip(tooltip_view("Find commands and memories", theme))
+                                        .cursor_pointer()
+                                        .w(px(if self.compact_layout { 32. } else { 184. }))
+                                        .h(px(32.))
+                                        .rounded(px(6.))
+                                        .border_1()
+                                        .border_color(theme.border)
+                                        .hover(move |s| {
+                                            s.bg(theme.bg_hover).border_color(theme.border_strong)
+                                        })
+                                        .focus_visible(move |s| s.border_color(theme.accent))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .gap(px(8.))
+                                        .text_size(px(13.))
+                                        .text_color(theme.text_primary)
+                                        .child(render_ui_icon(UiIcon::Commands, 16., theme.accent))
+                                        .when(!self.compact_layout, |el| {
+                                            el.child("Commands").child(keycap(
+                                                crate::ui::views::primary_shortcut_label("K"),
+                                                &theme,
+                                            ))
+                                        })
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.open_palette(window, cx);
+                                        })),
+                                ),
                         )
                         .child(
                             div().flex_1().min_w(px(120.)).flex().child(
@@ -8871,6 +9171,39 @@ impl Render for MemOSApp {
                                                     this.open_quick_capture(window, cx);
                                                 })),
                                             )
+                                    },
+                                )
+                                .when(
+                                    viewport_w
+                                        >= px(if self.settings.write_mode {
+                                            1160.
+                                        } else {
+                                            860.
+                                        }),
+                                    |cluster| {
+                                        cluster.child(
+                                            kit::button(
+                                                "header-context-pack",
+                                                if pin_count == 0 {
+                                                    "Context pack".to_string()
+                                                } else {
+                                                    format!("Context pack ({pin_count})")
+                                                },
+                                                kit::ButtonKind::Secondary,
+                                                &theme,
+                                            )
+                                            .h(px(32.))
+                                            .child(keycap("C", &theme))
+                                            .tooltip(tooltip_view(
+                                                "Review memories before copying them to an agent",
+                                                theme,
+                                            ))
+                                            .on_click(
+                                                cx.listener(|this, _, window, cx| {
+                                                    this.open_context_pack(None, window, cx);
+                                                }),
+                                            ),
+                                        )
                                     },
                                 )
                                 .child(
@@ -9063,6 +9396,9 @@ impl Render for MemOSApp {
                 .when_some(self.write_bridge_error.clone(), |col, banner| {
                     col.child(self.render_write_error_banner(banner, cx))
                 })
+                .when(self.show_sample_guide() && !show_detail, |col| {
+                    col.child(self.render_sample_guide(cx))
+                })
                 .child(
                     div()
                         .relative()
@@ -9212,6 +9548,31 @@ impl Render for MemOSApp {
                                             .child(SharedString::from(msg)),
                                     )
                                 })
+                                .child(self.performance_button(cx))
+                                .when(
+                                    matches!(
+                                        self.settings.session,
+                                        SessionMode::Sample | SessionMode::Backup
+                                    ),
+                                    |el| {
+                                        let label = if self.settings.session == SessionMode::Sample
+                                        {
+                                            "Exit sample"
+                                        } else {
+                                            "Close backup"
+                                        };
+                                        el.child(
+                                            kit::button(
+                                                "exit-inspection",
+                                                label,
+                                                kit::ButtonKind::Subtle,
+                                                &theme,
+                                            )
+                                            .h(px(22.))
+                                            .on_click(|_, window, _| window.remove_window()),
+                                        )
+                                    },
+                                )
                                 .when(pin_count > 0, |el| {
                                     el.child(
                                         kit::button(
@@ -9267,6 +9628,9 @@ impl Render for MemOSApp {
                 })
                 .when(self.show_health_modal, |el| {
                     el.child(self.render_health_center(cx))
+                })
+                .when(self.show_performance, |el| {
+                    el.child(self.render_performance(cx))
                 })
                 .when(self.show_dream_diff_modal, |el| {
                     el.child(self.render_dream_diff_modal(cx))
@@ -9375,11 +9739,27 @@ fn db_file_stamp(db_path: &std::path::Path) -> Option<(u64, Option<SystemTime>)>
     crate::core::store_cache::file_stamp(db_path)
 }
 
+/// Coalesce heavy scans and graph updates, but let indexed list searches
+/// react promptly. Clearing a search never needs to wait for more text.
+fn search_delay_ms(query: &str, overview: Option<&DbOverview>, view: ViewMode) -> u64 {
+    let text = query.trim();
+    if text.is_empty() {
+        0
+    } else if view == ViewMode::List
+        && text.chars().nth(1).is_some()
+        && overview.is_some_and(|ov| ov.node_count <= 2_000 || ov.has_fts5() == Some(true))
+    {
+        55
+    } else {
+        120
+    }
+}
+
 fn format_memory_count(n: usize) -> String {
     if n == 1 {
         "1 memory".to_string()
     } else {
-        format!("{n} memories")
+        format!("{} memories", crate::ui::views::grouped_count(n))
     }
 }
 
@@ -9718,6 +10098,26 @@ pub fn parse_ingest_chunk_chars(raw: &str) -> Result<Option<usize>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typing_delay_keeps_expensive_searches_coalesced() {
+        let mut ov = DbOverview::fast(PathBuf::new(), 50_000, Default::default());
+        assert_eq!(search_delay_ms("", None, ViewMode::Graph), 0);
+        assert_eq!(search_delay_ms("test", Some(&ov), ViewMode::List), 120);
+        ov.tables.push(crate::core::model::TableSummary {
+            name: "nodes_fts".into(),
+            present: true,
+            row_count: 0,
+            columns: Default::default(),
+        });
+        assert_eq!(search_delay_ms("test", Some(&ov), ViewMode::List), 55);
+        assert_eq!(search_delay_ms("旅", Some(&ov), ViewMode::List), 120);
+        assert_eq!(search_delay_ms("test", Some(&ov), ViewMode::Graph), 120);
+        ov.tables[0].present = false;
+        assert_eq!(search_delay_ms("test", Some(&ov), ViewMode::List), 120);
+        ov.node_count = 16;
+        assert_eq!(search_delay_ms("test", Some(&ov), ViewMode::List), 55);
+    }
 
     fn dummy_item(id: &str, updated_at: i64) -> MemoryListItem {
         let short: String = id.chars().take(6).collect();

@@ -1,4 +1,4 @@
-//! Quick capture: one field, saved through the MCP writer. Directives such as
+//! Quick capture: one field, staged for Review. Directives such as
 //! `#tag`, `ns:` and `type:` fill the structured fields; the full composer is
 //! one click away for everything else.
 
@@ -9,12 +9,13 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
 };
 
-use super::{MemOSApp, WriteRetryAction};
+use super::MemOSApp;
 use crate::core::capture::{CaptureDraft, parse_capture};
 use crate::core::write_bridge::StoreInput;
 use crate::ui::views::kit::{
     self, ButtonKind, ModalShell, NoticeKind, button, button_disabled, notice,
 };
+use crate::ui::views::review::ReviewTab;
 use crate::ui::views::{InputEvent, TextInput, ThemePalette, keycap};
 
 pub(super) struct CaptureState {
@@ -60,6 +61,19 @@ impl CaptureState {
 }
 
 impl MemOSApp {
+    pub(super) fn queue_capture(&mut self, input: StoreInput, cx: &mut Context<Self>) {
+        let id = self.pending_captures.stage(input);
+        self.review_view.update(cx, |r, cx| {
+            r.set_tab(ReviewTab::Pending, cx);
+            r.set_selected(Some(id), cx);
+        });
+        self.open_review_view(cx);
+        self.set_notice(
+            "Draft in Review. Approve to save before closing the app.",
+            cx,
+        );
+    }
+
     pub(super) fn open_quick_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.capture.open {
             window.focus(&self.capture.input.focus_handle(cx), cx);
@@ -153,7 +167,7 @@ impl MemOSApp {
         };
         self.capture.open = false;
         window.focus(&self.focus_handle, cx);
-        self.execute_write_action(WriteRetryAction::Store { input }, cx);
+        self.queue_capture(input, cx);
     }
 
     /// Move the draft into the full composer for fields quick capture hides.
@@ -270,7 +284,7 @@ impl MemOSApp {
         };
 
         let mut shell = ModalShell::new("quick-capture-dialog", "Capture memory")
-            .subtitle("Saved through the MemOS writer, with provenance and history intact")
+            .subtitle("Review first. Only approved drafts are saved to your store.")
             .width(560.)
             .child(div().w_full().child(self.capture.input.clone()))
             .child(
@@ -297,7 +311,7 @@ impl MemOSApp {
                 .items_center()
                 .gap(px(6.))
                 .child(keycap(submit_hint, &theme))
-                .child("to save"),
+                .child("to review"),
         );
         let more_entity = entity.clone();
         shell = shell.action(
@@ -321,11 +335,15 @@ impl MemOSApp {
         } else {
             let save_entity = entity.clone();
             shell = shell.action(
-                button("capture-save", "Save", ButtonKind::Primary, &theme).on_click(
-                    move |_, window, cx| {
-                        save_entity.update(cx, |app, cx| app.submit_quick_capture(window, cx));
-                    },
-                ),
+                button(
+                    "capture-save",
+                    "Send to Review",
+                    ButtonKind::Primary,
+                    &theme,
+                )
+                .on_click(move |_, window, cx| {
+                    save_entity.update(cx, |app, cx| app.submit_quick_capture(window, cx));
+                }),
             );
         }
         shell.render(

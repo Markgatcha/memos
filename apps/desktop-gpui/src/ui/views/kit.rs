@@ -18,6 +18,14 @@ use crate::ui::views::{ThemePalette, UiIcon, render_ui_icon, tabular_nums};
 
 /// Type scale (px). Base UI text is 13; metadata 12; small labels 11.
 pub mod text {
+    use super::ThemePalette;
+
+    impl ThemePalette {
+        pub(crate) fn reading(self, base: f32) -> gpui::Pixels {
+            gpui::px((base * self.text_scale.factor()).round())
+        }
+    }
+
     pub const XS: f32 = 11.0;
     pub const SM: f32 = 12.0;
     pub const BASE: f32 = 13.0;

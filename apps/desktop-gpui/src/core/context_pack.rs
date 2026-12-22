@@ -5,6 +5,8 @@
 //! leaves whole memories out (keeping the original order) and reports how many
 //! were left out, so what is copied is always faithful to the store.
 
+use std::collections::HashSet;
+
 use serde_json::{Value, json};
 
 use crate::core::model::{ContextPreviewItem, format_timestamp_ms, make_single_line_preview};
@@ -137,7 +139,7 @@ impl ContextPack {
     }
 
     /// Memories matched by the source but not in the pack, for any reason
-    /// (budget, or beyond the fetch limit).
+    /// (manual exclusions, budget, or beyond the fetch limit).
     pub fn not_included(&self) -> usize {
         self.total_matching.saturating_sub(self.included_ids.len())
     }
@@ -305,54 +307,94 @@ pub fn build_context_pack(
     format: PackFormat,
     budget: PackBudget,
 ) -> ContextPack {
-    let segments: Vec<String> = items.iter().map(|it| segment(format, it)).collect();
-    let seg_chars: Vec<usize> = segments.iter().map(|s| s.chars().count()).collect();
-    let max_chars = budget.max_tokens().map(|t| t.saturating_mul(4));
+    PackDraft::new(items, format).build(total_matching, title, budget, &HashSet::new())
+}
 
-    let mut chosen: Vec<usize> = Vec::with_capacity(items.len());
-    let mut first_exceeds_budget = false;
-    match max_chars {
-        None => chosen.extend(0..items.len()),
-        Some(limit) => {
-            let mut body_chars = 0usize;
-            for (ix, &len) in seg_chars.iter().enumerate() {
-                let candidate = assembled_len(format, title, chosen.len() + 1, body_chars + len);
-                if candidate <= limit {
-                    chosen.push(ix);
-                    body_chars += len;
+/// Format once per source/format, not on every budget change or row click.
+pub struct PackDraft {
+    format: PackFormat,
+    entries: Vec<PackEntry>,
+}
+
+struct PackEntry {
+    id: String,
+    text: String,
+    chars: usize,
+}
+
+impl PackDraft {
+    pub fn new(items: &[ContextPreviewItem], format: PackFormat) -> Self {
+        let entries = items
+            .iter()
+            .map(|item| {
+                let text = segment(format, item);
+                PackEntry {
+                    id: item.id.clone(),
+                    chars: text.chars().count(),
+                    text,
                 }
-            }
-            if chosen.is_empty() && !segments.is_empty() {
-                chosen.push(0);
-                first_exceeds_budget = true;
-            }
-        }
+            })
+            .collect();
+        Self { format, entries }
     }
 
-    let refs: Vec<&str> = chosen.iter().map(|&i| segments[i].as_str()).collect();
-    let payload = if refs.is_empty() {
-        String::new()
-    } else {
-        assemble(format, title, &refs)
-    };
-    let char_count = payload.chars().count();
-    debug_assert_eq!(
-        char_count,
-        assembled_len(
-            format,
-            title,
-            chosen.len(),
-            chosen.iter().map(|&i| seg_chars[i]).sum()
-        )
-    );
-    ContextPack {
-        included_ids: chosen.iter().map(|&i| items[i].id.clone()).collect(),
-        omitted_for_budget: items.len() - chosen.len(),
-        total_matching: total_matching.max(items.len()),
-        estimated_tokens: estimate_tokens(char_count),
-        char_count,
-        first_exceeds_budget,
-        payload,
+    /// Per-memory estimates omit the shared header and separators.
+    pub fn entry_tokens(&self) -> impl Iterator<Item = usize> + '_ {
+        self.entries
+            .iter()
+            .map(|entry| estimate_tokens(entry.chars))
+    }
+
+    pub fn build(
+        &self,
+        total_matching: usize,
+        title: &str,
+        budget: PackBudget,
+        excluded: &HashSet<String>,
+    ) -> ContextPack {
+        let limit = budget.max_tokens().map(|tokens| tokens * 4);
+        let mut chosen = Vec::new();
+        let mut first_eligible = None;
+        let mut eligible = 0;
+        let mut body_chars = 0;
+        for entry in &self.entries {
+            if excluded.contains(&entry.id) {
+                continue;
+            }
+            first_eligible.get_or_insert(entry);
+            eligible += 1;
+            let next = body_chars + entry.chars;
+            if limit
+                .is_none_or(|max| assembled_len(self.format, title, chosen.len() + 1, next) <= max)
+            {
+                chosen.push(entry);
+                body_chars = next;
+            }
+        }
+        let first_exceeds_budget = chosen.is_empty() && first_eligible.is_some();
+        if chosen.is_empty()
+            && let Some(entry) = first_eligible
+        {
+            chosen.push(entry);
+            body_chars = entry.chars;
+        }
+        let refs: Vec<_> = chosen.iter().map(|entry| entry.text.as_str()).collect();
+        let payload = if refs.is_empty() {
+            String::new()
+        } else {
+            assemble(self.format, title, &refs)
+        };
+        let char_count = assembled_len(self.format, title, chosen.len(), body_chars);
+        debug_assert_eq!(char_count, payload.chars().count());
+        ContextPack {
+            included_ids: chosen.iter().map(|entry| entry.id.clone()).collect(),
+            omitted_for_budget: eligible - chosen.len(),
+            total_matching: total_matching.max(self.entries.len()),
+            estimated_tokens: estimate_tokens(char_count),
+            char_count,
+            first_exceeds_budget,
+            payload,
+        }
     }
 }
 
@@ -385,6 +427,53 @@ mod tests {
             tags: vec!["oauth".to_string()],
             updated_at: 1_793_577_600_000,
         }
+    }
+
+    #[test]
+    fn review_excludes_only_the_chosen_full_id_and_refits_the_budget() {
+        let items = [
+            item("atlas-old", &"a".repeat(2400)),
+            item("atlas-new", &"b".repeat(2200)),
+            item("docs", "Check the lockfile"),
+        ];
+        let draft = PackDraft::new(&items, PackFormat::Json);
+        let original = draft.build(12, "Atlas", PackBudget::Tokens1k, &Default::default());
+        assert_eq!(original.included_ids, ["atlas-old", "docs"]);
+        assert_eq!(original.omitted_for_budget, 1);
+
+        let excluded = ["atlas-old".to_string()].into();
+        let pack = draft.build(12, "Atlas", PackBudget::Tokens1k, &excluded);
+        assert_eq!(pack.included_ids, ["atlas-new", "docs"]);
+        assert_eq!(pack.omitted_for_budget, 0);
+        assert_eq!(pack.total_matching, 12);
+        let json: Value = serde_json::from_str(&pack.payload).unwrap();
+        assert_eq!(json["count"], 2);
+        assert_eq!(json["memories"][0]["id"], "atlas-new");
+        assert!(!pack.payload.contains("atlas-old"));
+        let plain = PackDraft::new(&items, PackFormat::Plain).build(
+            12,
+            "Atlas",
+            PackBudget::Unlimited,
+            &excluded,
+        );
+        assert_eq!(plain.included_ids, pack.included_ids);
+        assert!(!plain.payload.contains("aaaaa"));
+    }
+
+    #[test]
+    fn oversized_fallback_never_reintroduces_an_excluded_instruction() {
+        let items = [item("old", "npm"), item("new", &"b".repeat(5000))];
+        let draft = PackDraft::new(&items, PackFormat::Plain);
+        let mut excluded = HashSet::from(["old".to_string()]);
+        let oversized = draft.build(2, "Atlas", PackBudget::Tokens1k, &excluded);
+        assert!(oversized.first_exceeds_budget);
+        assert_eq!(oversized.included_ids, ["new"]);
+        excluded.insert("new".into());
+        let empty = draft.build(2, "Atlas", PackBudget::Tokens1k, &excluded);
+        assert!(empty.payload.is_empty());
+        assert_eq!(empty.estimated_tokens, 0);
+        assert_eq!(empty.omitted_for_budget, 0);
+        assert!(!empty.first_exceeds_budget);
     }
 
     #[test]

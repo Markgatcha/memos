@@ -13,6 +13,7 @@ use super::MemOSApp;
 use crate::core::compare::{Side, compare_rows, comparison_hint, more_trusted_side, newer_side};
 use crate::core::db::DbError;
 use crate::core::model::{MemoryDetail, format_time_relative_and_absolute};
+use crate::core::settings::SessionMode;
 use crate::ui::request::RequestToken;
 use crate::ui::views::brief::format_contradiction_status_label;
 use crate::ui::views::kit::{
@@ -251,7 +252,11 @@ impl MemOSApp {
                                 )
                         })),
                 );
-                if !self.settings.write_mode {
+                if self.settings.session == SessionMode::Sample {
+                    shell = shell.footer_note(div().child(
+                        "Sample notes are read-only. Try muting the old note in Recall Lab.",
+                    ));
+                } else if !self.settings.write_mode {
                     shell = shell
                         .footer_note(div().child(
                             "View only. Turn on editing in Settings to forget either side.",
@@ -358,7 +363,12 @@ impl MemOSApp {
                             .text_color(theme.text_secondary)
                             .child(SharedString::from(format!(
                                 "{} · {}",
-                                d.node_type, d.citation_token
+                                d.node_type,
+                                if self.settings.session == SessionMode::Sample {
+                                    &d.source
+                                } else {
+                                    &d.citation_token
+                                }
                             ))),
                     )
                     .when(newer == Some(side), |row| {

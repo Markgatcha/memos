@@ -17,8 +17,9 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use rusqlite::types::Value as SqlValue;
 use serde::{Deserialize, Serialize};
 
-use crate::core::db::{DbError, ReadOnlyStore, build_fts_terms};
+use crate::core::db::{DbError, ReadOnlyStore, build_fts_terms, search_tokens};
 use crate::core::model::{format_timestamp_ms, make_single_line_preview, normalize_timestamp_ms};
+use crate::core::recall_audit::meets_coverage;
 
 fn short_id(id: &str) -> String {
     id.chars().take(8).collect()
@@ -26,7 +27,7 @@ fn short_id(id: &str) -> String {
 
 /// Maximum candidate rows scored per simulation so large stores stay sub-10 ms.
 pub const RECALL_LAB_CANDIDATE_CAP: usize = 120;
-/// Maximum hits displayed in the UI list.
+/// Limit diagnostic rows, but never hide a slot that will enter the prompt.
 pub const RECALL_LAB_DISPLAY_LIMIT: usize = 40;
 
 /// Half-life (in days) for Ebbinghaus recency decay in the retrieval model.
@@ -187,6 +188,8 @@ pub struct GainedMemorySummary {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RecallHit {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corrected_from: Option<String>,
     pub short_id: String,
     pub preview: String,
     pub content: String,
@@ -245,6 +248,16 @@ pub struct RecallSimulation {
     /// Lower = sharper, higher-confidence recall; higher = flatter/noisier.
     pub cognitive_entropy: f32,
     pub hits: Vec<RecallHit>,
+    #[serde(skip)]
+    pub(super) cut_ids: HashSet<String>,
+    #[serde(skip)]
+    pub(super) withheld: HashSet<String>,
+    #[serde(default)]
+    pub min_coverage: u8,
+    #[serde(default)]
+    pub withheld_count: usize,
+    #[serde(default)]
+    pub abstained: bool,
     pub diff_gained_since: usize,
     pub diff_lost_since: usize,
     pub diff_shifted: usize,
@@ -257,6 +270,80 @@ pub struct RecallSimulation {
     pub redundant_count: usize,
     /// Estimated prompt tokens consumed by near-duplicate included memories.
     pub redundant_wasted_tokens: usize,
+}
+
+/// Session-only prompt order. Keep short previews, never a second copy of the bodies.
+pub struct PromptBaseline {
+    entries: Vec<(String, String)>,
+    tokens: usize,
+}
+
+/// One-based positions, in the same order as the exported prompt.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SlotChange {
+    Added(usize),
+    Removed(usize),
+    Moved { from: usize, to: usize },
+}
+
+/// A memory that entered, left or changed position in the simulated prompt.
+pub struct PromptChange {
+    pub slot: SlotChange,
+    pub preview: String,
+}
+
+/// Differences in prompt membership, ordering and estimated token use.
+#[derive(Default)]
+pub struct PromptDelta {
+    pub added: usize,
+    pub removed: usize,
+    pub moved: usize,
+    pub token_delta: i64,
+    pub changes: Vec<PromptChange>,
+}
+
+impl PromptBaseline {
+    /// Compare by full memory ID, in current slot order followed by departed slots.
+    pub fn compare(&self, current: &RecallSimulation) -> PromptDelta {
+        let mut old: HashMap<_, _> = self
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(index, (id, _))| (id.as_str(), index + 1))
+            .collect();
+        let mut delta = PromptDelta {
+            token_delta: current.used_tokens as i64 - self.tokens as i64,
+            ..Default::default()
+        };
+        for (index, hit) in current.prompt_hits().into_iter().enumerate() {
+            let to = index + 1;
+            let slot = match old.remove(hit.id.as_str()) {
+                Some(from) if from == to => continue,
+                Some(from) => {
+                    delta.moved += 1;
+                    SlotChange::Moved { from, to }
+                }
+                None => {
+                    delta.added += 1;
+                    SlotChange::Added(to)
+                }
+            };
+            delta.changes.push(PromptChange {
+                slot,
+                preview: hit.preview.clone(),
+            });
+        }
+        for (id, preview) in &self.entries {
+            if let Some(&slot) = old.get(id.as_str()) {
+                delta.removed += 1;
+                delta.changes.push(PromptChange {
+                    slot: SlotChange::Removed(slot),
+                    preview: preview.clone(),
+                });
+            }
+        }
+        delta
+    }
 }
 
 impl RecallSimulation {
@@ -282,12 +369,28 @@ impl RecallSimulation {
             .collect()
     }
 
-    /// Format the budget-included memories into a ready-to-paste prompt block.
-    pub fn format_prompt(&self, format: RecallExportFormat) -> String {
+    fn prompt_hits(&self) -> Vec<&RecallHit> {
         let mut included: Vec<&RecallHit> =
             self.hits.iter().filter(|h| h.included_in_budget).collect();
         included.sort_by_key(|h| h.prompt_slot.unwrap_or(usize::MAX));
+        included
+    }
 
+    /// Capture exactly the memories that would be copied, in prompt order.
+    pub fn prompt_baseline(&self) -> PromptBaseline {
+        PromptBaseline {
+            entries: self
+                .prompt_hits()
+                .into_iter()
+                .map(|hit| (hit.id.clone(), hit.preview.clone()))
+                .collect(),
+            tokens: self.used_tokens,
+        }
+    }
+
+    /// Format the budget-included memories into a ready-to-paste prompt block.
+    pub fn format_prompt(&self, format: RecallExportFormat) -> String {
+        let included = self.prompt_hits();
         if included.is_empty() {
             return String::new();
         }
@@ -340,6 +443,8 @@ impl RecallSimulation {
 #[derive(Clone, Debug)]
 pub struct RecallQueryOptions {
     pub query: String,
+    /// Minimum percentage of distinct query terms with direct evidence.
+    pub min_coverage: u8,
     pub namespace: Option<String>,
     pub as_of_ms: Option<i64>,
     pub budget_tokens: usize,
@@ -353,6 +458,7 @@ impl Default for RecallQueryOptions {
     fn default() -> Self {
         Self {
             query: String::new(),
+            min_coverage: 0,
             namespace: None,
             as_of_ms: None,
             budget_tokens: RecallBudget::Tokens2k.max_tokens(),
@@ -366,6 +472,7 @@ impl Default for RecallQueryOptions {
 /// Raw row loaded from SQLite before scoring.
 struct RawRecallRow {
     id: String,
+    corrected_from: Option<String>,
     content: String,
     node_type: String,
     namespace: String,
@@ -503,10 +610,11 @@ fn lexical_signal(content: &str, terms: &[String], fts_rank: Option<f64>) -> f32
     if terms.is_empty() {
         return 0.0;
     }
-    let lower = content.to_ascii_lowercase();
+    let lower = content.to_lowercase();
+    let words: Vec<_> = lower.split(|c: char| !c.is_alphanumeric()).collect();
     let matched = terms
         .iter()
-        .filter(|t| lower.contains(&t.to_ascii_lowercase()))
+        .filter(|t| words.iter().any(|word| word.starts_with(t.as_str())))
         .count();
     let coverage = matched as f32 / terms.len() as f32;
 
@@ -544,41 +652,27 @@ fn is_valid_at(row: &RawRecallRow, point_ms: i64) -> bool {
     true
 }
 
-/// Extract lowercase alphanumeric terms for lexical coverage and LIKE fallback.
-fn extract_query_terms(query: &str) -> Vec<String> {
-    const STOPWORDS: &[&str] = &[
-        "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "is", "it", "of",
-        "on", "or", "the", "to", "with",
-    ];
-    let tokens: Vec<String> = query
-        .to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|t| !t.is_empty())
-        .map(ToOwned::to_owned)
-        .collect();
-    let non_stop: Vec<String> = tokens
-        .iter()
-        .filter(|t| t.len() > 1 && !STOPWORDS.contains(&t.as_str()))
-        .cloned()
-        .collect();
-    if !non_stop.is_empty() {
-        non_stop
-    } else {
-        tokens
-    }
-}
-
 impl ReadOnlyStore {
     /// Run a local Recall X-Ray & Bitemporal Time-Travel simulation against this store.
     pub fn simulate_recall(&self, opts: &RecallQueryOptions) -> Result<RecallSimulation, DbError> {
         let t0 = Instant::now();
         let now_ms = now_epoch_ms();
         let eval_ms = opts.as_of_ms.unwrap_or(now_ms);
-        let terms = extract_query_terms(&opts.query);
+        let terms = search_tokens(&opts.query);
         let fts_terms = build_fts_terms(&opts.query);
         let has_query = !terms.is_empty();
 
-        let raw_rows = self.fetch_recall_candidates(opts, &terms, &fts_terms)?;
+        let mut raw_rows = self.fetch_recall_candidates(opts, &terms, &fts_terms, eval_ms)?;
+        let mut withheld = HashSet::new();
+        raw_rows.retain(|row| {
+            let keep = opts.min_coverage == 0
+                || row.corrected_from.is_some()
+                || meets_coverage(&row.content, &terms, opts.min_coverage);
+            if !keep {
+                withheld.insert(row.id.clone());
+            }
+            keep
+        });
 
         let excluded_set: HashSet<&str> = opts.excluded_ids.iter().map(String::as_str).collect();
         let baseline_included: HashSet<String> = if excluded_set.is_empty() {
@@ -650,8 +744,14 @@ impl ReadOnlyStore {
         let mut gained_since = Vec::new();
 
         if opts.as_of_ms.is_some() {
+            let mut now_rows = self.fetch_recall_candidates(opts, &terms, &fts_terms, now_ms)?;
+            now_rows.retain(|row| {
+                opts.min_coverage == 0
+                    || row.corrected_from.is_some()
+                    || meets_coverage(&row.content, &terms, opts.min_coverage)
+            });
             let now_hits = score_and_pack(
-                &raw_rows,
+                &now_rows,
                 &terms,
                 has_query,
                 now_ms,
@@ -713,7 +813,13 @@ impl ReadOnlyStore {
             .map(|h| h.tokens)
             .sum();
 
-        as_of_hits.truncate(RECALL_LAB_DISPLAY_LIMIT);
+        let cut_ids = as_of_hits
+            .iter()
+            .filter(|hit| !hit.included_in_budget)
+            .map(|hit| hit.id.clone())
+            .collect();
+        as_of_hits
+            .retain(|hit| hit.included_in_budget || hit.relevance_rank <= RECALL_LAB_DISPLAY_LIMIT);
 
         Ok(RecallSimulation {
             query: opts.query.clone(),
@@ -729,6 +835,11 @@ impl ReadOnlyStore {
             elapsed_us: t0.elapsed().as_micros() as u64,
             cognitive_entropy,
             hits: as_of_hits,
+            cut_ids,
+            min_coverage: opts.min_coverage,
+            withheld_count: withheld.len(),
+            withheld,
+            abstained: included_count == 0,
             diff_gained_since,
             diff_lost_since,
             diff_shifted,
@@ -745,9 +856,37 @@ impl ReadOnlyStore {
         opts: &RecallQueryOptions,
         terms: &[String],
         fts_terms: &[String],
+        point_ms: i64,
+    ) -> Result<Vec<RawRecallRow>, DbError> {
+        let mut rows = self.query_recall_rows(opts, terms, fts_terms, point_ms, None)?;
+        let mut targets = self.correction_targets(opts, terms, fts_terms, point_ms)?;
+        if !targets.is_empty() {
+            for row in &mut rows {
+                row.corrected_from = targets.remove(&row.id);
+            }
+            if !targets.is_empty() {
+                let ids = serde_json::json!(targets.keys().collect::<Vec<_>>()).to_string();
+                let mut current =
+                    self.query_recall_rows(opts, terms, fts_terms, point_ms, Some(ids))?;
+                for row in &mut current {
+                    row.corrected_from = targets.remove(&row.id);
+                }
+                rows.extend(current);
+            }
+        }
+        Ok(rows)
+    }
+
+    fn query_recall_rows(
+        &self,
+        opts: &RecallQueryOptions,
+        terms: &[String],
+        fts_terms: &[String],
+        point_ms: i64,
+        target_ids: Option<String>,
     ) -> Result<Vec<RawRecallRow>, DbError> {
         let schema = self.schema();
-        if !schema.has_table("nodes") {
+        if !schema.has_table("nodes") || (!opts.query.trim().is_empty() && terms.is_empty()) {
             return Ok(Vec::new());
         }
 
@@ -772,19 +911,45 @@ impl ReadOnlyStore {
         let vt_col = col("valid_to", "NULL");
         let quar_col = col("quarantined", "0");
 
-        let has_contradictions = schema.has_table("contradictions");
-        let contra_expr = if has_contradictions {
-            "EXISTS (SELECT 1 FROM contradictions c WHERE (c.node_a = n.id OR c.node_b = n.id) AND COALESCE(c.resolved, 0) = 0)"
+        let contra_expr = if schema.has_col("contradictions", "node_a")
+            && schema.has_col("contradictions", "node_b")
+        {
+            let active = if schema.has_col("contradictions", "status") {
+                "COALESCE(status, 'unresolved') = 'unresolved'"
+            } else if schema.has_col("contradictions", "resolved") {
+                "COALESCE(resolved, 0) = 0"
+            } else {
+                "1"
+            };
+            // Only the first endpoint leads an index. Build membership once
+            // instead of scanning the second endpoint for every candidate.
+            format!(
+                "n.id IN (SELECT node_a FROM contradictions WHERE {active} \
+                 UNION ALL SELECT node_b FROM contradictions WHERE {active})"
+            )
         } else {
-            "0"
+            "0".to_string()
         };
 
-        let use_fts = !fts_terms.is_empty() && schema.has_table("nodes_fts");
+        let use_fts =
+            target_ids.is_none() && !fts_terms.is_empty() && schema.has_table("nodes_fts");
         let mut params: Vec<SqlValue> = Vec::new();
         let mut where_parts: Vec<String> = Vec::new();
 
+        schema.add_recall_window(
+            "n",
+            point_ms,
+            opts.include_quarantined,
+            &mut where_parts,
+            &mut params,
+        );
+
         if let Some(ns) = opts.namespace.as_deref().filter(|s| !s.trim().is_empty()) {
-            where_parts.push("n.namespace = ?".to_string());
+            where_parts.push(if schema.has_col("nodes", "namespace") {
+                "n.namespace = ?".to_string()
+            } else {
+                "'default' = ?".to_string()
+            });
             params.push(SqlValue::Text(ns.trim().to_string()));
         }
 
@@ -804,12 +969,15 @@ impl ReadOnlyStore {
                  FROM nodes_fts f \
                  JOIN nodes n ON n.rowid = f.rowid \
                  WHERE nodes_fts MATCH ?{extra_where} \
-                 ORDER BY bm25(nodes_fts) ASC \
+                 ORDER BY bm25(nodes_fts) ASC, n.id ASC \
                  LIMIT {}",
                 RECALL_LAB_CANDIDATE_CAP
             )
         } else {
-            if !terms.is_empty() {
+            if let Some(ids) = target_ids {
+                where_parts.push("n.id IN (SELECT value FROM json_each(?))".into());
+                params.push(SqlValue::Text(ids));
+            } else if !terms.is_empty() {
                 let mut like_clauses = Vec::new();
                 for t in terms {
                     like_clauses.push("LOWER(n.content) LIKE ?".to_string());
@@ -828,7 +996,7 @@ impl ReadOnlyStore {
                  {last_acc_col}, {vf_col}, {vt_col}, {contra_expr}, {quar_col}, \
                  NULL \
                  FROM nodes n{where_sql} \
-                 ORDER BY COALESCE(n.updated_at, n.created_at) DESC \
+                 ORDER BY COALESCE(updated_at, created_at) DESC, n.id ASC \
                  LIMIT {}",
                 RECALL_LAB_CANDIDATE_CAP
             )
@@ -847,6 +1015,7 @@ impl ReadOnlyStore {
                 let vt_raw: Option<i64> = row.get(12)?;
                 Ok(RawRecallRow {
                     id: row.get::<_, String>(0)?,
+                    corrected_from: None,
                     content: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
                     node_type: row
                         .get::<_, Option<String>>(2)?
@@ -907,7 +1076,11 @@ fn score_and_pack(
             is_valid_at(row, point_ms)
         })
         .map(|row| {
-            let lex = lexical_signal(&row.content, terms, row.fts_rank);
+            let lex = if row.corrected_from.is_some() {
+                1.0
+            } else {
+                lexical_signal(&row.content, terms, row.fts_rank)
+            };
             let ref_ts = row.last_accessed_at.max(row.updated_at).max(row.created_at);
             let age_ms = point_ms.saturating_sub(ref_ts).max(0);
             let signals = score_candidate(
@@ -921,6 +1094,7 @@ fn score_and_pack(
             );
             let tokens = estimate_memory_tokens(&row.content);
             RecallHit {
+                corrected_from: row.corrected_from.clone(),
                 short_id: short_id(&row.id),
                 preview: make_single_line_preview(&row.content, 160),
                 id: row.id.clone(),
@@ -1084,6 +1258,124 @@ fn detect_in_context_redundancy(hits: &mut [RecallHit]) -> (usize, usize) {
 mod tests {
     use super::*;
     use rusqlite::Connection;
+
+    #[test]
+    fn recall_filters_before_the_cap_and_exports_every_included_slot() {
+        let path = std::env::temp_dir().join(format!("eligible-{}.db", uuid::Uuid::new_v4()));
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch(
+            "CREATE TABLE nodes(id TEXT PRIMARY KEY,content TEXT,updated_at INTEGER,
+                                quarantined INTEGER,expires_at INTEGER,valid_to INTEGER);
+             WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i < 150)
+             INSERT INTO nodes SELECT 'held-'||i,'canary held',1000+i,1,NULL,NULL FROM seq;
+             INSERT INTO nodes VALUES ('expired','canary expired',502,0,2,NULL),
+                 ('superseded','canary historical',501,0,NULL,2000);
+             WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i < 50)
+             INSERT INTO nodes SELECT 'ok-'||i,'canary live '||i,i,0,NULL,NULL FROM seq;",
+        )
+        .unwrap();
+        drop(db);
+        let sim = ReadOnlyStore::open(&path)
+            .unwrap()
+            .simulate_recall(&RecallQueryOptions {
+                query: "canary".into(),
+                budget_tokens: 8000,
+                ..Default::default()
+            })
+            .unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(sim.included_count, 50);
+        assert_eq!(
+            sim.format_prompt(RecallExportFormat::Plain)
+                .matches("canary live")
+                .count(),
+            50
+        );
+    }
+
+    #[test]
+    fn sample_recall_finds_both_sides_of_the_install_decision() {
+        let sample = crate::core::store_init::SampleStore::new().unwrap();
+        let store = ReadOnlyStore::open(sample.path()).unwrap();
+        let all = store
+            .simulate_recall(&RecallQueryOptions::default())
+            .unwrap();
+        assert_eq!(all.hits.iter().filter(|h| h.has_contradiction).count(), 2);
+
+        let sim = store
+            .simulate_recall(&RecallQueryOptions {
+                query: "install dependencies".into(),
+                namespace: Some("Atlas".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(sim.included_count, 2);
+        for id in ["atlas-npm", "atlas-pnpm"] {
+            assert!(sim.hits.iter().any(|h| h.id == id && h.has_contradiction));
+        }
+    }
+
+    #[test]
+    fn prompt_comparison_tracks_slots_and_whole_memories_not_candidate_rank() {
+        let sample = crate::core::store_init::SampleStore::new().unwrap();
+        let store = ReadOnlyStore::open(sample.path()).unwrap();
+        let run = |order, budget| {
+            store
+                .simulate_recall(&RecallQueryOptions {
+                    u_shape_ordered: order,
+                    budget_tokens: budget,
+                    ..Default::default()
+                })
+                .unwrap()
+        };
+        let original = run(false, 2048);
+        let baseline = original.prompt_baseline();
+        let reordered = baseline.compare(&run(true, 2048));
+        assert_eq!(
+            (reordered.added, reordered.removed, reordered.token_delta),
+            (0, 0, 0)
+        );
+        assert!(reordered.moved > 0);
+        assert!(baseline.compare(&original).changes.is_empty());
+
+        let empty = run(false, 1);
+        assert_eq!(empty.included_count, 0);
+        let removed = baseline.compare(&empty);
+        assert_eq!(removed.removed, 16);
+        assert_eq!(removed.token_delta, -(original.used_tokens as i64));
+        assert_eq!(removed.changes[0].slot, SlotChange::Removed(1));
+    }
+
+    #[test]
+    fn recall_handles_legacy_stores_and_ignores_closed_conflicts() {
+        for (column, open, closed) in [
+            ("status TEXT", "'unresolved'", "'resolved'"),
+            ("resolved INTEGER", "0", "1"),
+        ] {
+            let path = std::env::temp_dir().join(format!("recall-{}.db", uuid::Uuid::new_v4()));
+            Connection::open(&path)
+                .unwrap()
+                .execute_batch(&format!(
+                    "CREATE TABLE nodes (id TEXT PRIMARY KEY, content TEXT);
+                     INSERT INTO nodes VALUES ('a','first'), ('b','second'), ('c','third');
+                     CREATE TABLE contradictions (node_a TEXT, node_b TEXT, {column});
+                     INSERT INTO contradictions VALUES ('a','b',{open}), ('b','c',{closed});"
+                ))
+                .unwrap();
+            let sim = ReadOnlyStore::open(&path)
+                .unwrap()
+                .simulate_recall(&RecallQueryOptions {
+                    namespace: Some("default".into()),
+                    ..Default::default()
+                })
+                .unwrap();
+            std::fs::remove_file(path).unwrap();
+            assert_eq!(sim.hits.len(), 3);
+            for hit in sim.hits {
+                assert_eq!(hit.has_contradiction, hit.id != "c");
+            }
+        }
+    }
 
     #[test]
     fn u_shape_places_highest_signals_at_edges() {
@@ -1305,6 +1597,11 @@ mod tests {
         let mem3 = what_if.hits.iter().find(|h| h.id == "mem-3").unwrap();
         assert!(mem3.included_in_budget);
         assert!(mem3.promoted_by_what_if);
+
+        let diff = baseline.prompt_baseline().compare(&what_if);
+        assert_eq!((diff.added, diff.removed, diff.moved), (1, 1, 0));
+        assert_eq!(diff.changes[0].preview, text_c);
+        assert_eq!(diff.changes[1].preview, text_b);
 
         drop(store);
         let _ = std::fs::remove_dir_all(&dir);

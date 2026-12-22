@@ -55,6 +55,17 @@ pub struct SavedView {
 }
 
 impl SavedView {
+    /// A namespace-only custom view is a project, including views saved before Projects.
+    pub fn project_namespace(&self) -> Option<&str> {
+        let ns = self.filter.namespace.as_deref()?;
+        if self.built_in || ns.trim().is_empty() {
+            return None;
+        }
+        let mut rest = self.filter.clone();
+        rest.namespace = None;
+        rest.is_empty().then_some(ns)
+    }
+
     pub fn defaults() -> Vec<Self> {
         vec![
             SavedView {
@@ -186,10 +197,47 @@ fn default_writer_command_string() -> String {
 /// How many recent search expressions are kept.
 pub const RECENT_SEARCH_LIMIT: usize = 8;
 
+/// Process-local only. A preferences file can never opt a session into a special mode.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SessionMode {
+    #[default]
+    Personal,
+    Recovery,
+    Sample,
+    Backup,
+}
+
+pub fn in_flatpak() -> bool {
+    env::var_os("FLATPAK_ID").is_some()
+}
+
+/// Next optional sidebar task. Existing installations start with no checklist.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FirstSteps {
+    Connect,
+    Search,
+    Pack,
+    #[default]
+    Done,
+}
+
+#[cfg(any(feature = "gui", test))]
+impl FirstSteps {
+    pub(crate) fn next(self) -> Self {
+        match self {
+            Self::Connect => Self::Search,
+            Self::Search => Self::Pack,
+            Self::Pack | Self::Done => Self::Done,
+        }
+    }
+}
+
 /// Persistent application settings (never stores memory content).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
+    #[serde(skip)]
+    pub session: SessionMode,
     /// Random installation UUID (never linked to user or host identity).
     pub install_id: String,
     /// `None` = prompt on first run; `Some(false)` = off; `Some(true)` = opted in.
@@ -197,6 +245,12 @@ pub struct AppSettings {
     pub theme: ThemeMode,
     pub default_view: ViewMode,
     pub onboarding_completed: bool,
+    /// Progress through the optional first-run tasks.
+    pub first_steps: FirstSteps,
+    /// Size of reading text, independent of row density.
+    pub text_scale: crate::core::model::TextScale,
+    /// Request an OS shortcut only while the personal app is running.
+    pub global_capture: bool,
     pub celebrated_100: bool,
     pub preferred_db_path: Option<PathBuf>,
     pub saved_views: Vec<SavedView>,
@@ -220,11 +274,15 @@ pub struct AppSettings {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
+            session: SessionMode::Personal,
             install_id: Uuid::new_v4().to_string(),
             crash_reporting_consent: None,
             theme: ThemeMode::System,
             default_view: ViewMode::List,
             onboarding_completed: false,
+            first_steps: FirstSteps::Done,
+            text_scale: Default::default(),
+            global_capture: false,
             celebrated_100: false,
             preferred_db_path: None,
             saved_views: SavedView::defaults(),
@@ -242,6 +300,37 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
+    /// Pin the complete namespace, never the transient query or tag filters.
+    pub fn pin_project(&mut self, namespace: &str) -> SavedView {
+        if let Some(view) = self
+            .saved_views
+            .iter()
+            .find(|v| v.project_namespace() == Some(namespace))
+        {
+            return view.clone();
+        }
+        self.add_custom_saved_view(
+            namespace,
+            QueryFilter {
+                namespace: Some(namespace.to_owned()),
+                ..Default::default()
+            },
+        )
+    }
+
+    pub fn isolated(session: SessionMode) -> Self {
+        Self {
+            session,
+            crash_reporting_consent: Some(false),
+            onboarding_completed: matches!(session, SessionMode::Sample | SessionMode::Backup),
+            ..Self::default()
+        }
+    }
+
+    pub fn integrations_enabled(&self) -> bool {
+        self.session == SessionMode::Personal && !in_flatpak()
+    }
+
     /// Non-empty writer command with default fallback.
     pub fn effective_writer_command(&self) -> String {
         let trimmed = self.writer_command.trim();
@@ -452,10 +541,16 @@ impl AppSettings {
     }
 
     pub fn load_from(path: &Path) -> Self {
-        let Ok(raw) = fs::read_to_string(path) else {
-            return Self::default();
+        let raw = match fs::read_to_string(path) {
+            Ok(raw) => raw,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Self::default(),
+            Err(_) => return Self::isolated(SessionMode::Recovery),
         };
-        let mut parsed: AppSettings = serde_json::from_str(&raw).unwrap_or_default();
+        // A normal session saves on exit. Never replace unreadable preferences
+        // with defaults just because the user opened and closed the app.
+        let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&raw) else {
+            return Self::isolated(SessionMode::Recovery);
+        };
         if parsed.install_id.trim().is_empty() {
             parsed.install_id = Uuid::new_v4().to_string();
         }
@@ -466,6 +561,9 @@ impl AppSettings {
     }
 
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
+        if self.session != SessionMode::Personal {
+            return Ok(());
+        }
         if let Some(parent) = path.parent()
             && !parent.as_os_str().is_empty()
         {
@@ -491,6 +589,9 @@ impl AppSettings {
 
     /// Persist settings without blocking the calling thread.
     pub fn save_async(&self) {
+        if self.session != SessionMode::Personal {
+            return;
+        }
         let cloned = self.clone();
         let path = Self::config_path();
         std::thread::Builder::new()
@@ -602,6 +703,40 @@ fn expand_tilde(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn projects_reuse_only_namespace_presets_not_saved_searches() {
+        let mut s = AppSettings::default();
+        let search = s.add_custom_saved_view(
+            "Filtered",
+            QueryFilter {
+                namespace: Some("team".into()),
+                query: "private".into(),
+                ..Default::default()
+            },
+        );
+        assert!(search.project_namespace().is_none());
+        let project = s.pin_project("team");
+        assert_eq!(project.project_namespace(), Some("team"));
+        assert_eq!(s.pin_project("team").id, project.id);
+        assert_eq!(project.filter.query, "");
+    }
+
+    #[test]
+    fn checklist_is_opt_in_for_upgrades_and_resumes_after_restart() {
+        let mut settings: AppSettings =
+            serde_json::from_str(r#"{"onboarding_completed":true}"#).unwrap();
+        assert_eq!(settings.first_steps, FirstSteps::Done);
+        assert!(!settings.global_capture);
+        assert_eq!(settings.text_scale, crate::core::model::TextScale::Standard);
+        settings.first_steps = FirstSteps::Connect;
+        settings.first_steps = settings.first_steps.next();
+        let saved = serde_json::to_string(&settings).unwrap();
+        let restored: AppSettings = serde_json::from_str(&saved).unwrap();
+        assert_eq!(restored.first_steps, FirstSteps::Search);
+        assert_eq!(restored.first_steps.next(), FirstSteps::Pack);
+        assert_eq!(FirstSteps::Pack.next(), FirstSteps::Done);
+    }
 
     #[test]
     fn custom_views_can_be_renamed_and_refiltered_but_built_ins_cannot() {

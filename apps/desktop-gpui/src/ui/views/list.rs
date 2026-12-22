@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -10,14 +10,18 @@ use gpui::{
     prelude::FluentBuilder, px, uniform_list,
 };
 
+use crate::core::db::ListPageResult;
 use crate::core::health::StoreHealthStatus;
 use crate::core::model::{
     DbOverview, MemoryListItem, QueryFilter, RowDensity, SortOrder, format_relative_age,
 };
 use crate::ui::motion::{DURATION_FAST_MS, DURATION_NORMAL_MS, ease_out_cubic, lerp_hsla};
+use crate::ui::views::kit::icon_button;
 use crate::ui::views::momo::render_momo_button;
+use crate::ui::views::search_text::{SearchText, highlight_terms};
 use crate::ui::views::{
-    ThemePalette, UiIcon, render_ui_icon, render_vertical_scroll_overlay, status_dot, tabular_nums,
+    ThemePalette, UiIcon, grouped_count, render_ui_icon, render_vertical_scroll_overlay,
+    status_dot, tabular_nums, tooltip_view,
 };
 
 pub const ROW_HEIGHT_PX: f32 = 64.0;
@@ -25,6 +29,7 @@ pub const ROW_HEIGHT_PX: f32 = 64.0;
 #[derive(Clone, Debug)]
 pub enum ListEvent {
     Select(String),
+    TogglePin(String),
     Highlight(String),
     Hover(Option<String>),
     PopoverOpened,
@@ -36,6 +41,7 @@ pub enum ListEvent {
     SetSort(SortOrder),
     ClearFilters,
     RetryLoad,
+    FirstPage,
     LoadNextPage,
     CreateStore(PathBuf),
     CopyInitCommand,
@@ -51,11 +57,34 @@ enum HeaderPopover {
     Sort,
 }
 
+struct RowText {
+    preview: SearchText,
+    meta: SharedString,
+}
+
+fn memory_icon(kind: &str) -> UiIcon {
+    match kind {
+        "preference" => UiIcon::Favorite,
+        "decision" => UiIcon::Check,
+        "procedural" | "procedure" | "lesson" => UiIcon::Steps,
+        "observation" | "episodic" => UiIcon::EyeContext,
+        "entity" => UiIcon::RevealInGraph,
+        "note" => UiIcon::Edit,
+        _ => UiIcon::Document,
+    }
+}
+
 pub struct MemoryListView {
+    pub(crate) read_only_session: bool,
     items: Vec<MemoryListItem>,
+    row_text: HashMap<usize, RowText>,
+    terms: Vec<String>,
+    matched_any: bool,
     /// Ids of every loaded item, kept in sync so appending a page never
     /// rebuilds a set over the whole list.
     item_ids: HashSet<String>,
+    /// Number of rows evicted from the head of the current result set.
+    first_index: usize,
     total_matching: usize,
     total_store_nodes: usize,
     filtered: bool,
@@ -64,7 +93,7 @@ pub struct MemoryListView {
     filter: QueryFilter,
     active_view_name: Option<String>,
     row_density: RowDensity,
-    overview: Option<DbOverview>,
+    overview: Option<Arc<DbOverview>>,
     selected_id: Option<String>,
     missing_db_path: Option<String>,
     error_banner: Option<String>,
@@ -184,9 +213,14 @@ impl MemoryListView {
     pub fn new(theme: ThemePalette) -> Self {
         Self {
             items: Vec::new(),
+            row_text: HashMap::new(),
+            terms: Vec::new(),
+            matched_any: false,
             item_ids: HashSet::new(),
+            first_index: 0,
             total_matching: 0,
             total_store_nodes: 0,
+            read_only_session: false,
             filtered: false,
             has_more: false,
             loading_more: false,
@@ -301,7 +335,7 @@ impl MemoryListView {
         cx.notify();
     }
 
-    pub fn set_overview(&mut self, overview: Option<DbOverview>, cx: &mut Context<Self>) {
+    pub fn set_overview(&mut self, overview: Option<Arc<DbOverview>>, cx: &mut Context<Self>) {
         self.overview = overview;
         cx.notify();
     }
@@ -328,19 +362,22 @@ impl MemoryListView {
 
     pub fn set_items(
         &mut self,
-        items: Vec<MemoryListItem>,
+        page: ListPageResult,
         filtered: bool,
         total_matching: usize,
         total_store_nodes: usize,
-        has_more: bool,
         cx: &mut Context<Self>,
     ) {
-        self.items = items;
+        self.items = page.items;
+        self.first_index = 0;
+        self.terms = highlight_terms(&self.filter.query);
+        self.matched_any = page.fts_or_fallback;
+        self.row_text.clear();
         self.item_ids = self.items.iter().map(|i| i.id.clone()).collect();
         self.filtered = filtered;
         self.total_store_nodes = total_store_nodes;
         self.total_matching = total_matching.max(self.items.len());
-        self.has_more = has_more;
+        self.has_more = page.has_more;
         self.loading_more = false;
         self.missing_db_path = None;
         self.error_banner = None;
@@ -356,11 +393,33 @@ impl MemoryListView {
         total_matching: usize,
         cx: &mut Context<Self>,
     ) {
-        let _added = append_deduped_items(&mut self.items, &mut self.item_ids, next_items);
+        self.append_window(next_items);
         self.has_more = has_more;
         self.loading_more = false;
-        self.total_matching = total_matching.max(self.items.len());
+        self.total_matching = total_matching.max(self.first_index + self.items.len());
         cx.notify();
+    }
+
+    fn append_window(&mut self, next_items: Vec<MemoryListItem>) {
+        let before = self.items.len();
+        let added = append_deduped_items(&mut self.items, &mut self.item_ids, next_items);
+        let removed = before + added - self.items.len();
+        if removed == 0 {
+            return;
+        }
+        // Keeping the old pixel offset after a head eviction leaves the
+        // viewport at the tail, immediately requesting yet another page.
+        self.first_index += removed;
+        self.row_text.clear();
+        self.hovered_row = self.hovered_row.and_then(|ix| ix.checked_sub(removed));
+        let mut scroll = self.scroll_handle.0.borrow_mut();
+        let row_h = self.theme.reading(self.row_density.row_height_px());
+        let mut offset = scroll.base_handle.offset();
+        offset.y = (offset.y + row_h * removed as f32).min(px(0.));
+        scroll.base_handle.set_offset(offset);
+        if let Some(target) = &mut scroll.deferred_scroll_to_item {
+            target.item_index = target.item_index.saturating_sub(removed);
+        }
     }
 
     pub fn cancel_loading_more(&mut self, cx: &mut Context<Self>) {
@@ -373,6 +432,7 @@ impl MemoryListView {
     fn maybe_request_next_page(&mut self, visible_end: usize, cx: &mut Context<Self>) {
         if self.has_more
             && !self.loading_more
+            && !self.is_loading
             && !self.items.is_empty()
             && visible_end.saturating_add(10) >= self.items.len()
         {
@@ -402,7 +462,10 @@ impl MemoryListView {
 
     pub fn set_missing_db(&mut self, path: Option<String>, cx: &mut Context<Self>) {
         self.missing_db_path = path;
+        self.first_index = 0;
         self.items.clear();
+        self.item_ids.clear();
+        self.row_text.clear();
         self.is_loading = false;
         cx.notify();
     }
@@ -505,23 +568,42 @@ impl MemoryListView {
         self.maybe_request_next_page(range.end, cx);
         let theme = self.theme;
         let now = Self::now_ms();
-        let selected_id = self.selected_id.clone();
+        let selected_id = self.selected_id.as_deref();
+        // Cache only a small scrolling window, never a second copy of the
+        // whole list. Theme, age, pin and hover state remain live.
+        if self.row_text.len() > 128 {
+            self.row_text.retain(|ix, _| range.contains(ix));
+        }
 
         let compact = self.row_density == RowDensity::Compact;
-        let row_h = self.row_density.row_height_px();
+        let row_h = theme.reading(self.row_density.row_height_px());
         let right_inset = self.overlay_right_inset;
 
         range
             .filter_map(|ix| self.items.get(ix).map(|item| (ix, item)))
             .map(|(ix, item)| {
-                let is_selected = selected_id.as_deref() == Some(item.id.as_str());
-                let id_for_click = item.id.clone();
-                let preview: SharedString = item.preview.to_string().into();
+                let is_selected = selected_id == Some(item.id.as_str());
+                let select_on_press =
+                    move |this: &mut Self,
+                          _: &gpui::MouseDownEvent,
+                          _: &mut Window,
+                          cx: &mut Context<Self>| {
+                        this.open_popover = HeaderPopover::None;
+                        if let Some(item) = this.items.get(ix) {
+                            cx.emit(ListEvent::Select(item.id.clone()));
+                        }
+                    };
+                let text = self.row_text.entry(ix).or_insert_with(|| RowText {
+                    preview: SearchText::new(&item.preview, &self.terms),
+                    meta: row_meta_line(item).into(),
+                });
+                let preview = &text.preview.text;
                 let age: SharedString = format_relative_age(item.updated_at, now).into();
-                let meta_line: SharedString = row_meta_line(item).into();
-                let type_label: SharedString = item.node_type.to_string().into();
+                let meta_line = text.meta.clone();
+                let type_label: SharedString = (&item.node_type).into();
                 let type_color = theme.type_color(&item.node_type);
-                let marker = row_marker(item, self.pinned_ids.contains(&item.id), now);
+                let pinned = self.pinned_ids.contains(&item.id);
+                let marker = row_marker(item, pinned, now);
                 let marker_color = marker.map_or(theme.text_muted, |m| m.color(&theme));
                 let aria: SharedString = match marker {
                     Some(m) => format!("{preview}. {}, {type_label}, {age} ago", m.label()),
@@ -549,17 +631,10 @@ impl MemoryListView {
                     .flex()
                     .items_center()
                     .gap(px(5.))
-                    .text_size(px(12.))
-                    .line_height(px(16.))
+                    .text_size(theme.reading(12.))
+                    .line_height(theme.reading(16.))
                     .text_color(theme.text_muted)
-                    .child(
-                        div()
-                            .w(px(6.))
-                            .h(px(6.))
-                            .rounded_full()
-                            .flex_shrink_0()
-                            .bg(type_color),
-                    )
+                    .when(compact, |el| el.child(status_dot(type_color)))
                     .child(
                         div()
                             .flex_shrink_0()
@@ -579,7 +654,7 @@ impl MemoryListView {
                     });
 
                 let right_col = div()
-                    .w(px(84.))
+                    .min_w(px(36.))
                     .flex_shrink_0()
                     .flex()
                     .flex_col()
@@ -588,8 +663,8 @@ impl MemoryListView {
                     .gap(px(if compact { 1. } else { 4. }))
                     .child(
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(16.))
+                            .text_size(theme.reading(12.))
+                            .line_height(theme.reading(16.))
                             .font_features(tabular_nums())
                             .text_color(theme.text_muted)
                             .child(age),
@@ -605,7 +680,7 @@ impl MemoryListView {
                     .role(Role::ListItem)
                     .aria_label(aria)
                     .aria_selected(is_selected)
-                    .h(px(row_h))
+                    .h(row_h)
                     .w_full()
                     .min_w(px(0.))
                     .overflow_hidden()
@@ -643,9 +718,17 @@ impl MemoryListView {
                     .flex()
                     .items_stretch()
                     .gap(px(10.))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.open_popover = HeaderPopover::None;
-                        cx.emit(ListEvent::Select(id_for_click.clone()));
+                    // As in the sidebar, select on press. Moving focus out of
+                    // search can rebuild the row before the release arrives.
+                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(select_on_press))
+                    .on_mouse_down(gpui::MouseButton::Right, cx.listener(select_on_press))
+                    .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
+                        if !matches!(event, gpui::ClickEvent::Mouse(_))
+                            && let Some(item) = this.items.get(ix)
+                        {
+                            this.open_popover = HeaderPopover::None;
+                            cx.emit(ListEvent::Select(item.id.clone()));
+                        }
                     }))
                     .child(
                         div()
@@ -654,6 +737,27 @@ impl MemoryListView {
                             .flex_shrink_0()
                             .bg(bar_color),
                     )
+                    .when(!compact, |row| {
+                        row.child(
+                            div().flex_shrink_0().flex().items_center().child(
+                                div()
+                                    .size(px(32.))
+                                    .rounded(px(8.))
+                                    .bg(gpui::Hsla {
+                                        a: 0.13,
+                                        ..type_color
+                                    })
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(render_ui_icon(
+                                        memory_icon(&item.node_type),
+                                        16.,
+                                        type_color,
+                                    )),
+                            ),
+                        )
+                    })
                     .child(
                         div()
                             .flex_1()
@@ -670,19 +774,53 @@ impl MemoryListView {
                                     .overflow_hidden()
                                     .whitespace_nowrap()
                                     .text_ellipsis()
-                                    .text_size(px(14.))
-                                    .line_height(px(if compact { 18. } else { 20. }))
+                                    .text_size(theme.reading(14.))
+                                    .line_height(theme.reading(if compact { 18. } else { 20. }))
                                     .font_weight(if is_selected {
                                         FontWeight::MEDIUM
                                     } else {
                                         FontWeight::NORMAL
                                     })
                                     .text_color(theme.text_primary)
-                                    .child(preview),
+                                    .child(text.preview.render(theme)),
                             )
                             .child(meta),
                     )
-                    .child(right_col);
+                    .child(right_col)
+                    .child({
+                        let action = if pinned {
+                            "Unpin from context pack"
+                        } else {
+                            "Pin to context pack"
+                        };
+                        let icon = if pinned { UiIcon::Check } else { UiIcon::Plus };
+                        let id = item.id.clone();
+                        div().flex().items_center().flex_shrink_0().child(
+                            icon_button(
+                                ("list-pack-pin", ix),
+                                icon,
+                                format!("{action}: {preview}"),
+                                &theme,
+                            )
+                            .when(pinned, |btn| {
+                                btn.bg(theme.accent_soft).border_color(theme.accent)
+                            })
+                            .when(!pinned && !is_hovered, |btn| {
+                                btn.border_color(theme.border_subtle)
+                            })
+                            .tooltip(tooltip_view(action, theme))
+                            // Pinning must not also open the inspector on press.
+                            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                                cx.stop_propagation()
+                            })
+                            .on_click(cx.listener(
+                                move |_, _, _, cx| {
+                                    cx.stop_propagation();
+                                    cx.emit(ListEvent::TogglePin(id.clone()));
+                                },
+                            )),
+                        )
+                    });
 
                 if is_hovered && !is_selected {
                     row.with_animation(
@@ -1120,13 +1258,48 @@ impl Render for MemoryListView {
             self.filtered,
             self.has_more,
         );
-        let mut summary_parts = vec![count_text];
-        if self.total_store_nodes > 0
+        let mut summary_line = if self.first_index > 0 {
+            format!(
+                "{}–{} of {} {}",
+                grouped_count(self.first_index + 1),
+                grouped_count(self.first_index + total),
+                grouped_count(self.total_matching),
+                if self.filtered { "matches" } else { "memories" }
+            )
+        } else {
+            count_text
+        };
+        if self.is_loading {
+            summary_line = if self.filter.query.trim().is_empty() {
+                "Loading memories...".into()
+            } else {
+                "Searching...".into()
+            };
+        } else if !self.filter.query.trim().is_empty() {
+            let mode = if crate::core::model::parse_citation_prefix(&self.filter.query).is_some() {
+                "Citation prefix"
+            } else if self.matched_any {
+                "Matching any term"
+            } else if self.overview.as_ref().and_then(|ov| ov.has_fts5()) == Some(false) {
+                "Substring search"
+            } else if self.terms.is_empty() {
+                "No words to search"
+            } else if self.terms.len() > 1 {
+                "Matching all terms"
+            } else {
+                "Full-text search"
+            };
+            summary_line.push_str("  ·  ");
+            summary_line.push_str(mode);
+        } else if !self.filtered
+            && self.total_store_nodes > 0
             && let Some(ts) = self.overview.as_ref().and_then(|o| o.newest_updated_at)
         {
-            summary_parts.push(format!("updated {}", format_relative_age(ts, now)));
+            summary_line.push_str(&format!(
+                "  \u{b7}  Updated {} ago",
+                format_relative_age(ts, now)
+            ));
         }
-        let summary_line = summary_parts.join(" · ");
 
         let filter_count = self.active_popover_filter_count();
         let filter_label = if filter_count > 0 {
@@ -1345,8 +1518,28 @@ impl Render for MemoryListView {
                     .line_height(px(16.))
                     .font_features(tabular_nums())
                     .text_color(theme.text_muted)
-                    .truncate()
-                    .child(summary_line),
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .min_w(px(0.))
+                    .child(div().min_w(px(0.)).truncate().child(summary_line))
+                    .when(self.first_index > 0 && !self.is_loading, |row| {
+                        row.child(
+                            div()
+                                .id("back-to-first-page")
+                                .focusable()
+                                .role(Role::Button)
+                                .aria_label("Return to first page")
+                                .cursor_pointer()
+                                .flex_shrink_0()
+                                .text_color(theme.text_secondary)
+                                .underline()
+                                .hover(move |s| s.text_color(theme.accent))
+                                .focus_visible(move |s| s.border_1().border_color(theme.accent))
+                                .child("Back to first")
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(ListEvent::FirstPage))),
+                        )
+                    }),
             );
 
         let body: AnyElement = if let Some(missing_path) = &self.missing_db_path {
@@ -1574,25 +1767,33 @@ impl Render for MemoryListView {
                                 .line_height(px(21.))
                                 .text_color(theme.text_muted)
                                 .text_center()
-                                .child("Try clearing your search or filter selections."),
+                                .child(if self.filter.query.trim().is_empty() {
+                                    "Remove a filter to see more memories."
+                                } else {
+                                    "Try a shorter search or remove a filter."
+                                }),
                         )
                         .child(
                             div()
                                 .id("clear-empty-filters")
                                 .focusable()
+                                .role(Role::Button)
+                                .aria_label("Clear search and filters")
                                 .cursor_pointer()
                                 .h(px(34.))
                                 .px(px(14.))
                                 .rounded(px(6.))
-                                .bg(theme.bg_elevated)
+                                .bg(theme.accent)
                                 .border_1()
-                                .border_color(theme.border_subtle)
-                                .hover(move |s| s.bg(theme.bg_selected))
+                                .border_color(theme.accent)
+                                .hover(move |s| s.opacity(0.85))
+                                .focus_visible(move |s| s.border_color(theme.text_primary))
                                 .text_size(px(13.))
-                                .text_color(theme.text_primary)
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme.primary_btn_fg)
                                 .flex()
                                 .items_center()
-                                .child("Reset filters")
+                                .child("Clear search and filters")
                                 .on_click(cx.listener(|_, _, _, cx| {
                                     cx.emit(ListEvent::ClearFilters);
                                 })),
@@ -1642,9 +1843,24 @@ impl Render for MemoryListView {
                                 .line_height(px(21.))
                                 .text_color(theme.text_muted)
                                 .text_center()
-                                .child("Connect an AI tool so it can start remembering, or add the first memory yourself."),
+                                .child(if self.read_only_session {
+                                    "This store is empty. Open it in a normal native session to add memories."
+                                } else {
+                                    "Connect an AI tool so it can start remembering, or add the first memory yourself."
+                                }),
                         )
-                        .child(
+                        .when(self.read_only_session, |col| {
+                            col.child(
+                                crate::ui::views::kit::button(
+                                    "empty-check-health",
+                                    "Check store health",
+                                    crate::ui::views::kit::ButtonKind::Secondary,
+                                    &theme,
+                                )
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(ListEvent::OpenHealth))),
+                            )
+                        })
+                        .when(!self.read_only_session, |col| col.child(
                             div()
                                 .flex()
                                 .items_center()
@@ -1688,7 +1904,7 @@ impl Render for MemoryListView {
                                             cx.emit(ListEvent::CopyStoreCommand);
                                         })),
                                 ),
-                        ),
+                        )),
                 )
                 .into_any_element()
         } else {
@@ -1919,20 +2135,30 @@ pub fn format_list_count_text(
     filtered: bool,
     has_more: bool,
 ) -> String {
-    if has_more || shown < total_matching {
-        format!("showing {shown} of {total_matching} memories")
-    } else if filtered {
-        format!("{shown} of {total_store_nodes} memories")
-    } else if total_store_nodes == 1 {
-        "1 memory".to_string()
+    let total = if filtered || has_more {
+        total_matching
     } else {
-        format!("{total_store_nodes} memories")
+        total_store_nodes
+    };
+    let noun = match (filtered, total) {
+        (true, 1) => "match",
+        (true, _) => "matches",
+        (false, 1) => "memory",
+        (false, _) => "memories",
+    };
+    if has_more || shown < total {
+        format!(
+            "{} of {} {noun}",
+            grouped_count(shown),
+            grouped_count(total)
+        )
+    } else {
+        format!("{} {noun}", grouped_count(total))
     }
 }
 
-/// Upper bound on rows retained in the list. Six pages of 750 rows is far
-/// more than a session scrolls through, and it keeps memory bounded on stores
-/// with tens of thousands of memories.
+/// Upper bound on rows retained in the list. The viewport follows the same
+/// memories as old pages are evicted. "Back to first" resets the window.
 pub const LIST_MAX_ITEMS: usize = 5_000;
 
 pub fn append_deduped_items(
@@ -2061,17 +2287,51 @@ mod tests {
 
         assert_eq!(
             format_list_count_text(500, 1200, 2000, false, true),
-            "showing 500 of 1200 memories"
+            "500 of 1,200 memories"
         );
         assert_eq!(
             format_list_count_text(500, 750, 2000, true, true),
-            "showing 500 of 750 memories"
+            "500 of 750 matches"
         );
         assert_eq!(
             format_list_count_text(42, 42, 2000, true, false),
-            "42 of 2000 memories"
+            "42 matches"
         );
         assert_eq!(format_list_count_text(1, 1, 1, false, false), "1 memory");
+        assert_eq!(format_list_count_text(1, 1, 2000, true, false), "1 match");
+        assert_eq!(grouped_count(1_234_567), "1,234,567");
+    }
+
+    #[test]
+    fn evicting_a_page_preserves_the_visible_row_and_pending_keyboard_target() {
+        for density in [RowDensity::Comfortable, RowDensity::Compact] {
+            let mut view = MemoryListView::new(ThemePalette::for_mode(
+                crate::core::settings::ThemeMode::Light,
+            ));
+            view.row_density = density;
+            view.theme.text_scale = crate::core::model::TextScale::Large;
+            view.append_window(
+                (0..LIST_MAX_ITEMS)
+                    .map(|i| sample_item(&i.to_string()))
+                    .collect(),
+            );
+            let h = view.theme.reading(density.row_height_px());
+            let offset = -(h * 4980.) - px(3.);
+            view.scroll_handle
+                .0
+                .borrow()
+                .base_handle
+                .set_offset(point(px(0.), offset));
+            view.scroll_handle
+                .scroll_to_item(4999, gpui::ScrollStrategy::Center);
+            view.hovered_row = Some(4980);
+            view.append_window((4999..5250).map(|i| sample_item(&i.to_string())).collect());
+            let state = view.scroll_handle.0.borrow();
+            assert_eq!(view.first_index, 250);
+            assert_eq!(state.base_handle.offset().y, offset + h * 250.);
+            assert_eq!(state.deferred_scroll_to_item.unwrap().item_index, 4749);
+            assert_eq!(view.items[view.hovered_row.unwrap()].id, "4980");
+        }
     }
 
     #[test]

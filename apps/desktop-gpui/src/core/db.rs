@@ -134,6 +134,36 @@ impl SchemaInfo {
             .is_some_and(|cols| cols.contains(col))
     }
 
+    /// Apply the same eligibility window before LIMIT in current searches
+    /// and Recall Lab. Legacy stores may mix seconds and milliseconds.
+    pub(crate) fn add_recall_window(
+        &self,
+        alias: &str,
+        point_ms: i64,
+        include_quarantined: bool,
+        conditions: &mut Vec<String>,
+        params: &mut Vec<SqlValue>,
+    ) {
+        if !include_quarantined && self.has_col("nodes", "quarantined") {
+            conditions.push(format!("COALESCE({alias}.quarantined, 0) = 0"));
+        }
+        for (column, op) in [
+            ("created_at", "<="),
+            ("valid_from", "<="),
+            ("valid_to", ">"),
+            ("expires_at", ">"),
+        ] {
+            if self.has_col("nodes", column) {
+                conditions.push(format!(
+                    "({alias}.{column} IS NULL OR {alias}.{column} <= 0 OR \
+                     CASE WHEN {alias}.{column} < 10000000000 THEN {alias}.{column} * 1000 \
+                     ELSE {alias}.{column} END {op} ?)"
+                ));
+                params.push(SqlValue::Integer(point_ms));
+            }
+        }
+    }
+
     fn node_col_expr(&self, alias: &str, col: &str, fallback_sql: &str) -> String {
         if self.has_col("nodes", col) {
             format!("{alias}.{col}")
@@ -221,6 +251,16 @@ pub struct ListPageResult {
     pub items: Vec<MemoryListItem>,
     pub next_cursor: Option<ListCursor>,
     pub has_more: bool,
+    /// True when FTS found no matches for all terms and broadened to any term.
+    pub fts_or_fallback: bool,
+}
+
+/// Shared by list pages, counts and the lightweight graph scan.
+struct NodeSelection {
+    from_where: String,
+    params: Vec<SqlValue>,
+    can_broaden: bool,
+    fts_only: bool,
 }
 
 /// Opens with `SQLITE_OPEN_READ_ONLY`, `PRAGMA query_only = ON`, and `PRAGMA busy_timeout = 5000`.
@@ -228,6 +268,7 @@ pub struct ReadOnlyStore {
     path: PathBuf,
     conn: Connection,
     schema: SchemaInfo,
+    indexed_recency: bool,
 }
 
 impl ReadOnlyStore {
@@ -268,7 +309,20 @@ impl ReadOnlyStore {
             "opened read-only SQLite store"
         );
 
-        Ok(Self { path, conn, schema })
+        let indexed_recency = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index'
+                 AND tbl_name='nodes' AND name='idx_nodes_recency_sort')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap_or(false);
+        Ok(Self {
+            path,
+            conn,
+            schema,
+            indexed_recency,
+        })
     }
 
     /// Current SQLite schema version cookie (`PRAGMA schema_version`).
@@ -363,7 +417,7 @@ impl ReadOnlyStore {
         let types = self.count_facet("type", "fact")?;
         let provenances = self.count_facet("provenance", "user")?;
         let tags = self.load_tag_counts()?;
-        let contradiction_node_ids = self.load_contradiction_node_ids()?;
+        let contradiction_node_ids = self.load_contradiction_node_ids(None)?;
         let newest_updated_at = self.load_newest_updated_at();
         let writer_preflight = self.schema.check_writer_preflight();
 
@@ -418,8 +472,26 @@ impl ReadOnlyStore {
     /// Fast metadata lookup for `list` / `search` without scanning all 10 schema tables.
     pub fn load_list_fast_meta(&self) -> Result<(usize, HashSet<String>), DbError> {
         let total = self.count_table("nodes")?;
-        let contradiction_ids = self.load_contradiction_node_ids()?;
+        let contradiction_ids = self.load_contradiction_node_ids(None)?;
         Ok((total, contradiction_ids))
+    }
+
+    /// CLI reads one page, unlike the desktop which reuses its store-wide overview.
+    pub fn standalone_list_page(
+        &self,
+        filter: &QueryFilter,
+        limit: usize,
+    ) -> Result<(usize, ListPageResult), DbError> {
+        let mut page = self.query_nodes_page(filter, &HashSet::new(), None, limit)?;
+        let total = self.count_table("nodes")?;
+        if !page.items.is_empty() {
+            let ids: Vec<_> = page.items.iter().map(|item| item.id.as_str()).collect();
+            let flagged = self.load_contradiction_node_ids(Some(&ids))?;
+            for item in &mut page.items {
+                item.has_contradiction = flagged.contains(&item.id);
+            }
+        }
+        Ok((total, page))
     }
 
     /// Resolve a full ID, `[mem:<short>]`, `mem:<short>`, or short hex prefix to a canonical node ID.
@@ -508,18 +580,25 @@ impl ReadOnlyStore {
         } else {
             "0"
         };
+        // Older stores can have either time column, both, or neither. Only
+        // bind parameters that occur in the generated SELECT, in SQL order.
+        let mut bounds = Vec::with_capacity(2);
         let exp_expr = if self.schema.has_col("nodes", "expires_at") {
-            "SUM(CASE WHEN expires_at IS NOT NULL AND expires_at > 0 AND (CASE WHEN expires_at < 10000000000 THEN expires_at * 1000 ELSE expires_at END) < ?1 THEN 1 ELSE 0 END)"
+            bounds.push(now_ms);
+            "SUM(CASE WHEN expires_at IS NOT NULL AND expires_at > 0 AND (CASE WHEN expires_at < 10000000000 THEN expires_at * 1000 ELSE expires_at END) < ? THEN 1 ELSE 0 END)"
         } else {
             "0"
         };
         let stale_expr = if self.schema.has_col("nodes", "updated_at") {
-            "SUM(CASE WHEN updated_at > 0 AND (CASE WHEN updated_at < 10000000000 THEN updated_at * 1000 ELSE updated_at END) < ?2 THEN 1 ELSE 0 END)"
+            bounds.push(stale_cutoff_ms);
+            "SUM(CASE WHEN updated_at > 0 AND (CASE WHEN updated_at < 10000000000 THEN updated_at * 1000 ELSE updated_at END) < ? THEN 1 ELSE 0 END)"
         } else {
             "0"
         };
         let drifted = if self.schema.has_col("nodes", "provenance") {
-            "(lower(COALESCE(provenance, '')) LIKE '%drift%' OR lower(COALESCE(provenance, '')) LIKE '%stale%')"
+            // Bundled SQLite LIKE already folds ASCII. CASE below evaluates
+            // the overlap predicate only for quarantined rows.
+            "(COALESCE(provenance, '') LIKE '%drift%' OR COALESCE(provenance, '') LIKE '%stale%')"
         } else {
             "0"
         };
@@ -532,7 +611,7 @@ impl ReadOnlyStore {
 
         let sql = format!(
             "SELECT {max_updated_expr}, {min_created_expr}, SUM({quarantined}), {exp_expr},
-                    {stale_expr}, SUM({drifted}), {low_trust_expr}, SUM(({quarantined}) AND {drifted})
+                    {stale_expr}, SUM({drifted}), {low_trust_expr}, SUM(CASE WHEN {quarantined} THEN {drifted} ELSE 0 END)
              FROM nodes"
         );
         let (
@@ -546,7 +625,7 @@ impl ReadOnlyStore {
             quarantined_and_drifted_count,
         ) = self
             .conn
-            .query_row(&sql, rusqlite::params![now_ms, stale_cutoff_ms], |row| {
+            .query_row(&sql, rusqlite::params_from_iter(bounds), |row| {
                 Ok((
                     row.get::<_, Option<i64>>(0).ok().flatten(),
                     row.get::<_, Option<i64>>(1).ok().flatten(),
@@ -563,7 +642,8 @@ impl ReadOnlyStore {
         let duplicate_count = if node_count > 1 {
             if let Some(dup_expr) = self.duplicate_key_expr("") {
                 let dup_sql = format!(
-                    "SELECT COALESCE(SUM(c - 1), 0) FROM (SELECT COUNT(*) AS c FROM nodes WHERE {dup_expr} IS NOT NULL GROUP BY {dup_expr} HAVING c > 1)"
+                    "SELECT COALESCE(SUM(CASE WHEN k IS NOT NULL THEN c - 1 END), 0)
+                     FROM (SELECT {dup_expr} AS k, COUNT(*) AS c FROM nodes GROUP BY 1 HAVING COUNT(*) > 1)"
                 );
                 self.conn
                     .query_row(&dup_sql, [], |row| row.get::<_, i64>(0))
@@ -597,7 +677,7 @@ impl ReadOnlyStore {
         let has_summary = self.schema.has_col("nodes", "summary");
         match (has_content, has_summary) {
             (true, true) => Some(format!(
-                "NULLIF(TRIM(COALESCE(NULLIF(TRIM({prefix}content), ''), COALESCE({prefix}summary, ''))), '')"
+                "COALESCE(NULLIF(TRIM({prefix}content), ''), NULLIF(TRIM({prefix}summary), ''))"
             )),
             (true, false) => Some(format!("NULLIF(TRIM(COALESCE({prefix}content, '')), '')")),
             (false, true) => Some(format!("NULLIF(TRIM(COALESCE({prefix}summary, '')), '')")),
@@ -712,18 +792,36 @@ impl ReadOnlyStore {
         Ok(out)
     }
 
-    fn load_contradiction_node_ids(&self) -> Result<HashSet<String>, DbError> {
+    fn load_contradiction_node_ids(
+        &self,
+        ids: Option<&[&str]>,
+    ) -> Result<HashSet<String>, DbError> {
         let mut set = HashSet::new();
+        // SQLite can probe the two endpoint indexes for a short page instead
+        // of decoding the entire graph. Bind one list, not two copies per ID.
+        let scope = ids.map(|values| serde_json::json!(values).to_string());
+        let endpoints = |left: &str, right: &str| {
+            if ids.is_some() {
+                format!(
+                    " AND ({left} IN (SELECT value FROM json_each(?1)) OR {right} IN (SELECT value FROM json_each(?1)))"
+                )
+            } else {
+                String::new()
+            }
+        };
         if self.schema.has_table("contradictions")
             && self.schema.has_col("contradictions", "node_a")
             && self.schema.has_col("contradictions", "node_b")
         {
             let mut stmt = self
                 .conn
-                .prepare("SELECT node_a, node_b FROM contradictions")
+                .prepare(&format!(
+                    "SELECT node_a, node_b FROM contradictions WHERE 1{}",
+                    endpoints("node_a", "node_b")
+                ))
                 .map_err(|e| DbError::from_sqlite(&e, false))?;
             let mut rows = stmt
-                .query([])
+                .query(rusqlite::params_from_iter(scope.iter()))
                 .map_err(|e| DbError::from_sqlite(&e, false))?;
             while let Some(row) = rows.next().map_err(|e| DbError::from_sqlite(&e, false))? {
                 if let Ok(a) = row.get::<_, String>(0) {
@@ -741,10 +839,13 @@ impl ReadOnlyStore {
         {
             let mut stmt = self
                 .conn
-                .prepare("SELECT source_id, target_id FROM edges WHERE relation = 'contradicts'")
+                .prepare(&format!(
+                    "SELECT source_id, target_id FROM edges WHERE relation = 'contradicts'{}",
+                    endpoints("source_id", "target_id")
+                ))
                 .map_err(|e| DbError::from_sqlite(&e, false))?;
             let mut rows = stmt
-                .query([])
+                .query(rusqlite::params_from_iter(scope.iter()))
                 .map_err(|e| DbError::from_sqlite(&e, false))?;
             while let Some(row) = rows.next().map_err(|e| DbError::from_sqlite(&e, false))? {
                 if let Ok(a) = row.get::<_, String>(0) {
@@ -770,6 +871,29 @@ impl ReadOnlyStore {
             .items)
     }
 
+    /// Count only when the first page fills up. Its FTS mode is already known,
+    /// so a broadened search need not repeat the failed AND query.
+    pub fn first_list_page(
+        &self,
+        filter: &QueryFilter,
+        overview: &DbOverview,
+    ) -> Result<(ListPageResult, usize), DbError> {
+        let page = self.query_nodes_page(
+            filter,
+            &overview.contradiction_node_ids,
+            None,
+            LIST_PAGE_SIZE,
+        )?;
+        let total = if !page.has_more {
+            page.items.len()
+        } else if filter.is_empty() {
+            overview.node_count
+        } else {
+            self.count_selection(self.node_selection(filter, None, page.fts_or_fallback))?
+        };
+        Ok((page, total))
+    }
+
     /// Keyset-paginated query returning up to `limit` items after `cursor`, sorted strictly by
     /// `(filter.sort DESC, id DESC)` (including search mode, for deterministic page boundaries).
     pub fn query_nodes_page(
@@ -785,37 +909,83 @@ impl ReadOnlyStore {
                 items: Vec::new(),
                 next_cursor: None,
                 has_more: false,
+                fts_or_fallback: false,
             });
         }
-        let trimmed_query = filter.query.trim();
-
-        let page = if !trimmed_query.is_empty() {
-            if let Some(hex_prefix) = parse_citation_prefix(trimmed_query) {
-                self.query_nodes_by_citation_prefix(
-                    &hex_prefix,
-                    filter,
-                    contradiction_ids,
-                    cursor,
-                    limit,
-                )?
-            } else if self.schema.has_table("nodes_fts") {
-                self.query_nodes_fts(trimmed_query, filter, contradiction_ids, cursor, limit)?
-            } else {
-                self.query_nodes_like(trimmed_query, filter, contradiction_ids, cursor, limit)?
-            }
-        } else {
-            self.query_nodes_structured(filter, contradiction_ids, cursor, limit)?
+        let select = self.list_select_clause("n");
+        let order = self.order_by_clause("n", filter.sort, false);
+        let fetch = |mut selection: NodeSelection, use_or| {
+            let sql =
+                if self.indexed_recency && filter.sort == SortOrder::Recency && filter.is_empty() {
+                    // Plain browsing can stream the index in display order. The
+                    // ranked join below would look up and sort these rows again.
+                    format!(
+                        "SELECT {select} {} ORDER BY {order} LIMIT ?",
+                        selection.from_where
+                    )
+                } else if selection.fts_only
+                    && self.indexed_recency
+                    && filter.sort == SortOrder::Recency
+                    && let [expression] = selection.params.as_slice()
+                    && self.has_full_page_of_hits(expression)
+                {
+                    // For broad searches walk the recency index in order and stop at
+                    // LIMIT. Unary + prevents SQLite from choosing a rowid lookup
+                    // per hit followed by a full sort. The IN set holds only rowids.
+                    format!(
+                        "SELECT {select} FROM nodes n WHERE +n.rowid IN \
+                     (SELECT rowid FROM nodes_fts WHERE nodes_fts MATCH ?) \
+                     ORDER BY {order} LIMIT ?"
+                    )
+                } else {
+                    // Sparse hits, other sorts and scoped searches only need the
+                    // full projection after ranking the matching rowids.
+                    format!(
+                        "WITH ranked AS (SELECT n.rowid AS rid {} ORDER BY {order} LIMIT ?) \
+                     SELECT {select} FROM ranked r \
+                     INNER JOIN nodes n ON n.rowid = r.rid ORDER BY {order}",
+                        selection.from_where
+                    )
+                };
+            selection
+                .params
+                .push(SqlValue::Integer(limit.saturating_add(1) as i64));
+            self.execute_list_page_query(
+                &sql,
+                selection.params,
+                filter.tag.as_deref(),
+                contradiction_ids,
+                limit,
+                use_or,
+            )
         };
+        // Never switch from AND to OR partway through pagination.
+        let use_or = cursor.is_some_and(|c| c.fts_or_fallback);
+        let selection = self.node_selection(filter, cursor, use_or);
+        let can_broaden = selection.can_broaden;
+        let mut page = fetch(selection, use_or)?;
+        if can_broaden && page.items.is_empty() {
+            page = fetch(self.node_selection(filter, None, true), true)?;
+        }
 
         crate::core_debug!(
             elapsed_ms = _t0.elapsed().as_millis() as u64,
             result_count = page.items.len(),
             has_more = page.has_more,
             has_cursor = cursor.is_some(),
-            has_query = !trimmed_query.is_empty(),
+            has_query = !filter.query.trim().is_empty(),
             "queried memory list page"
         );
         Ok(page)
+    }
+
+    fn has_full_page_of_hits(&self, expression: &SqlValue) -> bool {
+        // Stay on the rowid lookup path for rare hits and empty AND queries.
+        // This probe reads the FTS index only, without visiting memory bodies.
+        self.conn
+            .prepare_cached("SELECT 1 FROM nodes_fts WHERE nodes_fts MATCH ? LIMIT 1 OFFSET ?")
+            .and_then(|mut stmt| stmt.exists(rusqlite::params![expression, LIST_PAGE_SIZE as i64]))
+            .unwrap_or(false)
     }
 
     fn preview_expr(&self, alias: &str) -> String {
@@ -897,11 +1067,21 @@ impl ReadOnlyStore {
         conds: &mut Vec<String>,
         params: &mut Vec<SqlValue>,
     ) {
-        if let Some(ns) = filter.namespace.as_deref().filter(|s| !s.is_empty())
-            && self.schema.has_col("nodes", "namespace")
-        {
-            conds.push(format!("{alias}.namespace = ?"));
-            params.push(SqlValue::Text(ns.to_string()));
+        // A missing column represents the same default shown in list rows.
+        // Dropping the predicate here would broaden a scoped legacy read.
+        for (column, value, default) in [
+            ("namespace", filter.namespace.as_deref(), "default"),
+            ("type", filter.node_type.as_deref(), "fact"),
+            ("provenance", filter.provenance.as_deref(), "user"),
+        ] {
+            if let Some(value) = value.filter(|v| !v.is_empty()) {
+                if self.schema.has_col("nodes", column) {
+                    conds.push(format!("{alias}.{column} = ?"));
+                    params.push(SqlValue::Text(value.to_owned()));
+                } else if value != default {
+                    conds.push("0 = 1".into());
+                }
+            }
         }
 
         if let Some(tag) = filter.tag.as_deref().filter(|s| !s.is_empty()) {
@@ -922,21 +1102,9 @@ impl ReadOnlyStore {
                     "EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid({alias}.tags) THEN {alias}.tags ELSE '[]' END) je WHERE je.value = ?)"
                 ));
                 params.push(SqlValue::Text(tag.to_string()));
+            } else {
+                conds.push("0 = 1".into());
             }
-        }
-
-        if let Some(nt) = filter.node_type.as_deref().filter(|s| !s.is_empty())
-            && self.schema.has_col("nodes", "type")
-        {
-            conds.push(format!("{alias}.type = ?"));
-            params.push(SqlValue::Text(nt.to_string()));
-        }
-
-        if let Some(prov) = filter.provenance.as_deref().filter(|s| !s.is_empty())
-            && self.schema.has_col("nodes", "provenance")
-        {
-            conds.push(format!("{alias}.provenance = ?"));
-            params.push(SqlValue::Text(prov.to_string()));
         }
 
         if filter.has_contradiction && self.schema.has_col("nodes", "id") {
@@ -980,6 +1148,11 @@ impl ReadOnlyStore {
             params.push(SqlValue::Integer(after_ms));
         }
 
+        if let Some(at) = filter.current_at_ms {
+            self.schema
+                .add_recall_window(alias, at, false, conds, params);
+        }
+
         if filter.quarantined_only {
             if self.schema.has_col("nodes", "quarantined") {
                 conds.push(format!("{alias}.quarantined != 0"));
@@ -1021,7 +1194,7 @@ impl ReadOnlyStore {
             }
             if self.schema.has_col("nodes", "provenance") {
                 stale_parts.push(format!(
-                    "(lower(COALESCE({alias}.provenance, '')) LIKE '%drift%' OR lower(COALESCE({alias}.provenance, '')) LIKE '%stale%')"
+                    "(COALESCE({alias}.provenance, '') LIKE '%drift%' OR COALESCE({alias}.provenance, '') LIKE '%stale%')"
                 ));
             }
             if stale_parts.is_empty() {
@@ -1164,242 +1337,114 @@ impl ReadOnlyStore {
             return;
         };
         let id_col = self.id_sort_col(alias);
-        match sort {
-            SortOrder::Recency => {
+        let (col, value) = match sort {
+            SortOrder::Recency
                 if !self.schema.has_col("nodes", "updated_at")
-                    && !self.schema.has_col("nodes", "created_at")
-                {
-                    conds.push(format!("{id_col} < ?"));
-                    params.push(SqlValue::Text(c.id.clone()));
-                    return;
-                }
-                let col = self.updated_sort_col(alias);
-                conds.push(format!("({col} < ? OR ({col} = ? AND {id_col} < ?))"));
-                params.push(SqlValue::Integer(c.updated_at));
-                params.push(SqlValue::Integer(c.updated_at));
+                    && !self.schema.has_col("nodes", "created_at") =>
+            {
+                conds.push(format!("{id_col} < ?"));
                 params.push(SqlValue::Text(c.id.clone()));
+                return;
             }
-            SortOrder::Importance => {
-                let col = self.importance_sort_col(alias);
-                conds.push(format!("({col} < ? OR ({col} = ? AND {id_col} < ?))"));
-                params.push(SqlValue::Real(c.importance));
-                params.push(SqlValue::Real(c.importance));
-                params.push(SqlValue::Text(c.id.clone()));
-            }
-            SortOrder::Trust => {
-                let col = self.trust_sort_col(alias);
-                conds.push(format!("({col} < ? OR ({col} = ? AND {id_col} < ?))"));
-                params.push(SqlValue::Real(c.trust_score));
-                params.push(SqlValue::Real(c.trust_score));
-                params.push(SqlValue::Text(c.id.clone()));
-            }
-        }
-    }
-
-    fn query_nodes_structured(
-        &self,
-        filter: &QueryFilter,
-        contradiction_ids: &HashSet<String>,
-        cursor: Option<&ListCursor>,
-        limit: usize,
-    ) -> Result<ListPageResult, DbError> {
-        let select = self.list_select_clause("n");
-        let mut conds = Vec::new();
-        let mut params = Vec::new();
-        self.build_filter_where("n", filter, &mut conds, &mut params);
-        self.build_cursor_where("n", filter.sort, cursor, &mut conds, &mut params);
-        let where_sql = if conds.is_empty() {
-            String::new()
-        } else {
-            format!("WHERE {}", conds.join(" AND "))
+            SortOrder::Recency => (
+                self.updated_sort_col(alias),
+                SqlValue::Integer(c.updated_at),
+            ),
+            SortOrder::Importance => (
+                self.importance_sort_col(alias),
+                SqlValue::Real(c.importance),
+            ),
+            SortOrder::Trust => (self.trust_sort_col(alias), SqlValue::Real(c.trust_score)),
         };
-        let order = self.order_by_clause("n", filter.sort, false);
-        params.push(SqlValue::Integer(limit.saturating_add(1) as i64));
-        // Defer preview substring + 12-column projection until after Top-N rowid ranking.
-        let sql = format!(
-            "WITH ranked AS (\
-                SELECT n.rowid AS rid FROM nodes n {where_sql} ORDER BY {order} LIMIT ?\
-             ) \
-             SELECT {select} FROM ranked r \
-             INNER JOIN nodes n ON n.rowid = r.rid \
-             ORDER BY {order}"
-        );
-        self.execute_list_page_query(
-            &sql,
-            params,
-            filter.tag.as_deref(),
-            contradiction_ids,
-            limit,
-            false,
-        )
+        // A top-level range lets SQLite seek on the expression index. With
+        // two anonymous bindings in (v < ? OR (v = ? AND id < ?)) it cannot
+        // infer that the values are equal, so deep pages revisit earlier rows.
+        conds.push(format!("({col} <= ? AND ({col} < ? OR {id_col} < ?))"));
+        params.extend([value.clone(), value, SqlValue::Text(c.id.clone())]);
     }
 
-    fn query_nodes_fts(
+    fn node_selection(
         &self,
-        raw_query: &str,
         filter: &QueryFilter,
-        contradiction_ids: &HashSet<String>,
         cursor: Option<&ListCursor>,
-        limit: usize,
-    ) -> Result<ListPageResult, DbError> {
-        let terms = build_fts_terms(raw_query);
-        if terms.is_empty() {
-            return self.query_nodes_structured(filter, contradiction_ids, cursor, limit);
-        }
-
-        let select = self.list_select_clause("n");
-        let mut conds = vec!["nodes_fts MATCH ?".to_string()];
-        let mut base_params = vec![SqlValue::Null];
-        self.build_filter_where("n", filter, &mut conds, &mut base_params);
-        self.build_cursor_where("n", filter.sort, cursor, &mut conds, &mut base_params);
-        let where_sql = format!("WHERE {}", conds.join(" AND "));
-        let order = self.order_by_clause("n", filter.sort, false);
-        let sql = format!(
-            "WITH ranked AS (\
-                SELECT n.rowid AS rid FROM nodes n \
-                INNER JOIN nodes_fts fts ON fts.rowid = n.rowid \
-                {where_sql} ORDER BY {order} LIMIT ?\
-             ) \
-             SELECT {select} FROM ranked r \
-             INNER JOIN nodes n ON n.rowid = r.rid \
-             ORDER BY {order}"
-        );
-
-        let use_or_only = cursor.is_some_and(|c| c.fts_or_fallback);
-        if use_or_only {
-            let mut or_params = base_params;
-            or_params[0] = SqlValue::Text(terms.join(" OR "));
-            or_params.push(SqlValue::Integer(limit.saturating_add(1) as i64));
-            return self.execute_list_page_query(
-                &sql,
-                or_params,
-                filter.tag.as_deref(),
-                contradiction_ids,
-                limit,
-                true,
-            );
-        }
-
-        let and_expr = terms.join(" AND ");
-        let mut and_params = base_params.clone();
-        and_params[0] = SqlValue::Text(and_expr);
-        and_params.push(SqlValue::Integer(limit.saturating_add(1) as i64));
-
-        let page = self.execute_list_page_query(
-            &sql,
-            and_params,
-            filter.tag.as_deref(),
-            contradiction_ids,
-            limit,
-            false,
-        )?;
-        // Only fall back from AND -> OR on page 1 (`cursor.is_none()`), never mid-pagination.
-        if cursor.is_none() && page.items.is_empty() && terms.len() > 1 {
-            let mut or_params = base_params;
-            or_params[0] = SqlValue::Text(terms.join(" OR "));
-            or_params.push(SqlValue::Integer(limit.saturating_add(1) as i64));
-            return self.execute_list_page_query(
-                &sql,
-                or_params,
-                filter.tag.as_deref(),
-                contradiction_ids,
-                limit,
-                true,
-            );
-        }
-
-        Ok(page)
-    }
-
-    fn query_nodes_like(
-        &self,
-        raw_query: &str,
-        filter: &QueryFilter,
-        contradiction_ids: &HashSet<String>,
-        cursor: Option<&ListCursor>,
-        limit: usize,
-    ) -> Result<ListPageResult, DbError> {
-        let select = self.list_select_clause("n");
-        let escaped = escape_like(raw_query);
-        let pattern = format!("%{escaped}%");
+        use_or: bool,
+    ) -> NodeSelection {
+        let mut from_where = "FROM nodes n".to_owned();
         let mut conds = Vec::new();
         let mut params = Vec::new();
+        let mut can_broaden = false;
+        let mut has_fts = false;
+        let query = filter.query.trim();
 
-        let has_content = self.schema.has_col("nodes", "content");
-        let has_summary = self.schema.has_col("nodes", "summary");
-        match (has_content, has_summary) {
-            (true, true) => {
-                conds.push(
-                    "(LOWER(n.content) LIKE LOWER(?) ESCAPE '\\' OR LOWER(n.summary) LIKE LOWER(?) ESCAPE '\\')"
-                        .to_string(),
-                );
-                params.push(SqlValue::Text(pattern.clone()));
-                params.push(SqlValue::Text(pattern));
+        if filter.phrase {
+            // Quote the whole input as data, including stopwords. No prefix
+            // operators, citation expansion or OR fallback in this mode.
+            if self.schema.has_table("nodes_fts") && query.chars().any(char::is_alphanumeric) {
+                from_where.push_str(" INNER JOIN nodes_fts fts ON fts.rowid = n.rowid");
+                has_fts = true;
+                conds.push("nodes_fts MATCH ?".into());
+                params.push(SqlValue::Text(format!(
+                    "\"{}\"",
+                    query.replace('"', "\"\"")
+                )));
+            } else {
+                conds.push("0 = 1".into());
             }
-            (true, false) => {
-                conds.push("LOWER(n.content) LIKE LOWER(?) ESCAPE '\\'".to_string());
-                params.push(SqlValue::Text(pattern));
-            }
-            (false, true) => {
-                conds.push("LOWER(n.summary) LIKE LOWER(?) ESCAPE '\\'".to_string());
-                params.push(SqlValue::Text(pattern));
-            }
-            (false, false) => {
+        } else if let Some(prefix) = parse_citation_prefix(query) {
+            if self.schema.has_col("nodes", "id") {
+                conds.push("REPLACE(LOWER(n.id), '-', '') LIKE ?".to_string());
+                params.push(SqlValue::Text(format!("{prefix}%")));
+            } else {
                 conds.push("0 = 1".to_string());
             }
+        } else if !query.is_empty() {
+            if self.schema.has_table("nodes_fts") {
+                let terms = build_fts_terms(query);
+                if terms.is_empty() {
+                    // Punctuation-only input must never become an unfiltered read.
+                    conds.push("0 = 1".to_string());
+                } else {
+                    from_where.push_str(" INNER JOIN nodes_fts fts ON fts.rowid = n.rowid");
+                    has_fts = true;
+                    conds.push("nodes_fts MATCH ?".to_string());
+                    can_broaden =
+                        !filter.require_all_terms && cursor.is_none() && !use_or && terms.len() > 1;
+                    params.push(SqlValue::Text(terms.join(if use_or {
+                        " OR "
+                    } else {
+                        " AND "
+                    })));
+                }
+            } else {
+                // Bundled SQLite LIKE already folds ASCII case, just like
+                // LOWER. Avoid copying and lowercasing each body in a scan.
+                let pattern = format!("%{}%", escape_like(query));
+                let mut fields = Vec::new();
+                for col in ["content", "summary"] {
+                    if self.schema.has_col("nodes", col) {
+                        fields.push(format!("n.{col} LIKE ? ESCAPE '\\'"));
+                        params.push(SqlValue::Text(pattern.clone()));
+                    }
+                }
+                conds.push(if fields.is_empty() {
+                    "0 = 1".to_string()
+                } else {
+                    format!("({})", fields.join(" OR "))
+                });
+            }
         }
-
         self.build_filter_where("n", filter, &mut conds, &mut params);
         self.build_cursor_where("n", filter.sort, cursor, &mut conds, &mut params);
-        let order = self.order_by_clause("n", filter.sort, false);
-        params.push(SqlValue::Integer(limit.saturating_add(1) as i64));
-        let sql = format!(
-            "SELECT {select} FROM nodes n WHERE {} ORDER BY {order} LIMIT ?",
-            conds.join(" AND ")
-        );
-        self.execute_list_page_query(
-            &sql,
-            params,
-            filter.tag.as_deref(),
-            contradiction_ids,
-            limit,
-            false,
-        )
-    }
-
-    fn query_nodes_by_citation_prefix(
-        &self,
-        hex_prefix: &str,
-        filter: &QueryFilter,
-        contradiction_ids: &HashSet<String>,
-        cursor: Option<&ListCursor>,
-        limit: usize,
-    ) -> Result<ListPageResult, DbError> {
-        let select = self.list_select_clause("n");
-        let mut conds = Vec::new();
-        let mut params = Vec::new();
-        if self.schema.has_col("nodes", "id") {
-            conds.push("REPLACE(LOWER(n.id), '-', '') LIKE ?".to_string());
-            params.push(SqlValue::Text(format!("{hex_prefix}%")));
-        } else {
-            conds.push("0 = 1".to_string());
+        if !conds.is_empty() {
+            from_where.push_str(" WHERE ");
+            from_where.push_str(&conds.join(" AND "));
         }
-        self.build_filter_where("n", filter, &mut conds, &mut params);
-        self.build_cursor_where("n", filter.sort, cursor, &mut conds, &mut params);
-        let order = self.order_by_clause("n", filter.sort, false);
-        params.push(SqlValue::Integer(limit.saturating_add(1) as i64));
-        let sql = format!(
-            "SELECT {select} FROM nodes n WHERE {} ORDER BY {order} LIMIT ?",
-            conds.join(" AND ")
-        );
-        self.execute_list_page_query(
-            &sql,
+        NodeSelection {
+            from_where,
             params,
-            filter.tag.as_deref(),
-            contradiction_ids,
-            limit,
-            false,
-        )
+            can_broaden,
+            fts_only: has_fts && conds.len() == 1,
+        }
     }
 
     fn execute_list_page_query(
@@ -1425,7 +1470,7 @@ impl ReadOnlyStore {
         let mut has_more = false;
         while let Some(row) = rows.next().map_err(|e| DbError::from_sqlite(&e, false))? {
             let id: String = get_string(row, 0);
-            let raw_preview: String = get_string(row, 1);
+            let raw_preview = row_str(row, 1).unwrap_or_default();
             let node_type = intern_col(&mut interner, row, 2, "fact");
             let namespace = intern_col(&mut interner, row, 3, "default");
             let provenance = intern_col(&mut interner, row, 4, "user");
@@ -1470,16 +1515,19 @@ impl ReadOnlyStore {
                 .map(|v| if v < 10_000_000_000 { v * 1000 } else { v });
             let expires_at_ms = row.get::<_, Option<i64>>(15).unwrap_or(None);
             let has_contradiction = contradiction_ids.contains(&id);
-            let short_id = intern(&mut interner, short_citation_id(&id));
-            let preview: Arc<str> = Arc::from(make_single_line_preview(&raw_preview, 180));
+            // Unlike type and namespace, short IDs are usually unique.
+            let short_id = Arc::from(short_citation_id(&id));
+            let preview: Arc<str> = Arc::from(make_single_line_preview(raw_preview, 180));
 
-            last_cursor = Some(ListCursor {
-                updated_at,
-                importance: importance_f64,
-                trust_score: trust_f64,
-                id: id.clone(),
-                fts_or_fallback,
-            });
+            if items.len() + 1 == limit {
+                last_cursor = Some(ListCursor {
+                    updated_at,
+                    importance: importance_f64,
+                    trust_score: trust_f64,
+                    id: id.clone(),
+                    fts_or_fallback,
+                });
+            }
             items.push(MemoryListItem {
                 id,
                 short_id,
@@ -1506,6 +1554,7 @@ impl ReadOnlyStore {
             items,
             next_cursor: if has_more { last_cursor } else { None },
             has_more,
+            fts_or_fallback,
         })
     }
 
@@ -2239,68 +2288,33 @@ impl ReadOnlyStore {
             effective_filter.has_contradiction = true;
         }
 
+        let mut limits = Vec::new();
         let mut entities_by_node: HashMap<String, Vec<Arc<str>>> = HashMap::new();
         if mode == GraphMode::Entity {
-            entities_by_node = self.load_entity_map()?;
+            entities_by_node = self.load_entity_map(&mut limits)?;
         }
 
-        // Load only up to `cap + 1` full list items; stream lightweight metadata for any overflow > `cap`.
-        let mut initial_items = self.query_nodes(&effective_filter, contradiction_ids, cap + 1)?;
-        let mut total_matching_nodes = initial_items.len();
-
-        let mut visible_items = Vec::new();
-        let mut cluster_buckets: BTreeMap<String, (usize, i64, bool)> = BTreeMap::new();
-
-        if initial_items.len() <= cap {
-            visible_items = initial_items;
-        } else if !effective_filter.query.trim().is_empty() {
-            // Search query + > cap overflow is rare; preserve exact search ordering across 50k cap.
-            let all_items = self.query_nodes(&effective_filter, contradiction_ids, 50_000)?;
-            total_matching_nodes = all_items.len();
-            let direct_limit = cap.saturating_sub(64).max(1);
-            for (idx, item) in all_items.into_iter().enumerate() {
-                if idx < direct_limit {
-                    visible_items.push(item);
-                } else {
-                    let key = cluster_key_for_item(mode, &item, &entities_by_node);
-                    if let Some(entry) = cluster_buckets.get_mut(&key) {
-                        entry.0 += 1;
-                        entry.1 = entry.1.max(item.created_at);
-                        entry.2 |= item.has_contradiction;
-                    } else {
-                        cluster_buckets.insert(key, (1, item.created_at, item.has_contradiction));
-                    }
-                }
-            }
-        } else {
-            let direct_limit = cap.saturating_sub(64).max(1);
-            let mut seen_ids: HashSet<String> = HashSet::with_capacity(initial_items.len());
-            for item in &initial_items {
-                seen_ids.insert(item.id.clone());
-            }
-            let overflow_tail = initial_items.split_off(direct_limit);
-            visible_items = initial_items;
-            for item in &overflow_tail {
-                let key = cluster_key_for_item(mode, item, &entities_by_node);
-                if let Some(entry) = cluster_buckets.get_mut(&key) {
-                    entry.0 += 1;
-                    entry.1 = entry.1.max(item.created_at);
-                    entry.2 |= item.has_contradiction;
-                } else {
-                    cluster_buckets.insert(key, (1, item.created_at, item.has_contradiction));
-                }
-            }
-            let extra = self.accumulate_graph_overflow(
+        // Keep only the visible page in memory. Reuse its search mode for the
+        // overflow scan so a multi-term fallback groups exactly the same rows.
+        let page = self.query_nodes_page(&effective_filter, contradiction_ids, None, cap)?;
+        let mut visible_items = page.items;
+        let mut total_matching_nodes = visible_items.len();
+        let mut cluster_buckets = BTreeMap::new();
+        if page.has_more {
+            visible_items.truncate(cap.saturating_sub(64).max(1));
+            let (extra, capped) = self.accumulate_graph_overflow(
                 mode,
                 &effective_filter,
+                page.fts_or_fallback,
                 contradiction_ids,
                 &entities_by_node,
-                &seen_ids,
-                total_matching_nodes,
-                50_000usize.saturating_sub(total_matching_nodes),
+                &visible_items,
                 &mut cluster_buckets,
             )?;
-            total_matching_nodes += extra;
+            total_matching_nodes = visible_items.len() + extra;
+            if capped {
+                limits.push("first 50,000 matching memories");
+            }
         }
 
         let mut nodes = Vec::with_capacity(visible_items.len() + cluster_buckets.len());
@@ -2334,6 +2348,7 @@ impl ReadOnlyStore {
         let mut cluster_idx_by_group: HashMap<String, usize> = HashMap::new();
         for (group, (count, latest_ts, has_contra)) in cluster_buckets {
             if nodes.len() >= cap {
+                limits.push("only the groups that fit the node limit");
                 break;
             }
             clustered_nodes += count;
@@ -2371,12 +2386,18 @@ impl ReadOnlyStore {
                 "0.5"
             };
             let sql = format!(
-                "SELECT source_id, target_id, {rel_expr}, {weight_expr} FROM edges LIMIT 20000"
+                "SELECT source_id, target_id, {rel_expr}, {weight_expr} FROM edges LIMIT 20001"
             );
             if let Ok(mut stmt) = self.conn.prepare_cached(&sql)
                 && let Ok(mut rows) = stmt.query([])
             {
+                let mut scanned = 0;
                 while let Ok(Some(row)) = rows.next() {
+                    if scanned == 20_000 {
+                        limits.push("first 20,000 links before filtering");
+                        break;
+                    }
+                    scanned += 1;
                     let Some(s) = row_str(row, 0) else { continue };
                     let Some(&si) = id_to_idx.get(s) else {
                         continue;
@@ -2395,6 +2416,7 @@ impl ReadOnlyStore {
                         let is_contra = relation == "contradicts";
                         edges.push(GraphEdgeData {
                             source_idx: si,
+                            layout_only: false,
                             target_idx: ti,
                             relation,
                             weight,
@@ -2416,11 +2438,17 @@ impl ReadOnlyStore {
                 "'unresolved'"
             };
             let sql =
-                format!("SELECT node_a, node_b, {status_expr} FROM contradictions LIMIT 10000");
+                format!("SELECT node_a, node_b, {status_expr} FROM contradictions LIMIT 10001");
             if let Ok(mut stmt) = self.conn.prepare_cached(&sql)
                 && let Ok(mut rows) = stmt.query([])
             {
+                let mut scanned = 0;
                 while let Ok(Some(row)) = rows.next() {
+                    if scanned == 10_000 {
+                        limits.push("first 10,000 contradictions before filtering");
+                        break;
+                    }
+                    scanned += 1;
                     let Some(a) = row_str(row, 0) else { continue };
                     let Some(&ai) = id_to_idx.get(a) else {
                         continue;
@@ -2439,6 +2467,7 @@ impl ReadOnlyStore {
                             source_idx: ai,
                             target_idx: bi,
                             relation: format!("contradicts ({status})"),
+                            layout_only: false,
                             weight: 1.0,
                             is_contradiction: true,
                         });
@@ -2468,6 +2497,7 @@ impl ReadOnlyStore {
                                 source_idx: a,
                                 target_idx: b,
                                 relation: format!("tag:{tag}"),
+                                layout_only: true,
                                 weight: 0.45,
                                 is_contradiction: false,
                             });
@@ -2493,6 +2523,7 @@ impl ReadOnlyStore {
                                 source_idx: a,
                                 target_idx: b,
                                 relation: format!("entity:{entity}"),
+                                layout_only: true,
                                 weight: 0.65,
                                 is_contradiction: false,
                             });
@@ -2519,6 +2550,7 @@ impl ReadOnlyStore {
                                 source_idx: prev,
                                 target_idx: idx,
                                 relation: "timeline".to_string(),
+                                layout_only: true,
                                 weight: 0.35,
                                 is_contradiction: false,
                             });
@@ -2544,6 +2576,7 @@ impl ReadOnlyStore {
                         source_idx: rep_idx,
                         target_idx: cluster_idx,
                         relation: "cluster".to_string(),
+                        layout_only: true,
                         weight: 0.4,
                         is_contradiction: false,
                     });
@@ -2561,6 +2594,7 @@ impl ReadOnlyStore {
         );
 
         Ok(GraphSnapshot {
+            projection_note: (!limits.is_empty()).then(|| format!("Showing {}", limits.join("; "))),
             mode,
             nodes,
             edges,
@@ -2569,7 +2603,10 @@ impl ReadOnlyStore {
         })
     }
 
-    fn load_entity_map(&self) -> Result<HashMap<String, Vec<Arc<str>>>, DbError> {
+    fn load_entity_map(
+        &self,
+        limits: &mut Vec<&'static str>,
+    ) -> Result<HashMap<String, Vec<Arc<str>>>, DbError> {
         let mut map: HashMap<String, Vec<Arc<str>>> = HashMap::new();
         let mut interner: HashMap<String, Arc<str>> = HashMap::with_capacity(64);
         if self.schema.has_table("entity_index")
@@ -2578,12 +2615,18 @@ impl ReadOnlyStore {
         {
             let mut stmt = self
                 .conn
-                .prepare("SELECT node_id, entity FROM entity_index LIMIT 50000")
+                .prepare("SELECT node_id, entity FROM entity_index LIMIT 50001")
                 .map_err(|e| DbError::from_sqlite(&e, false))?;
             let mut rows = stmt
                 .query([])
                 .map_err(|e| DbError::from_sqlite(&e, false))?;
+            let mut scanned = 0;
             while let Some(row) = rows.next().map_err(|e| DbError::from_sqlite(&e, false))? {
+                if scanned == 50_000 {
+                    limits.push("first 50,000 entity links");
+                    break;
+                }
+                scanned += 1;
                 let Some(node_id) = row_str(row, 0).filter(|s| !s.is_empty()) else {
                     continue;
                 };
@@ -2602,13 +2645,19 @@ impl ReadOnlyStore {
             let mut stmt = self
                 .conn
                 .prepare(
-                    "SELECT id, metadata FROM nodes WHERE metadata LIKE '%entities%' LIMIT 20000",
+                    "SELECT id, metadata FROM nodes WHERE metadata LIKE '%entities%' LIMIT 20001",
                 )
                 .map_err(|e| DbError::from_sqlite(&e, false))?;
             let mut rows = stmt
                 .query([])
                 .map_err(|e| DbError::from_sqlite(&e, false))?;
+            let mut scanned = 0;
             while let Some(row) = rows.next().map_err(|e| DbError::from_sqlite(&e, false))? {
+                if scanned == 20_000 {
+                    limits.push("first 20,000 entity records");
+                    break;
+                }
+                scanned += 1;
                 let Some(raw) = row_str(row, 1) else {
                     continue;
                 };
@@ -2638,17 +2687,20 @@ impl ReadOnlyStore {
         &self,
         mode: GraphMode,
         filter: &QueryFilter,
+        use_or: bool,
         contradiction_ids: &HashSet<String>,
         entities_by_node: &HashMap<String, Vec<Arc<str>>>,
-        seen_ids: &HashSet<String>,
-        offset: usize,
-        limit: usize,
+        visible: &[MemoryListItem],
         cluster_buckets: &mut BTreeMap<String, (usize, i64, bool)>,
-    ) -> Result<usize, DbError> {
+    ) -> Result<(usize, bool), DbError> {
+        const SCAN_CAP: usize = 50_000;
+        let limit = SCAN_CAP.saturating_sub(visible.len());
         if limit == 0 {
-            return Ok(0);
+            return Ok((0, true));
         }
-        let id_expr = self.schema.node_col_expr("n", "id", "CAST(rowid AS TEXT)");
+        let id_expr = self
+            .schema
+            .node_col_expr("n", "id", "CAST(n.rowid AS TEXT)");
         let ns_expr = self.schema.node_col_expr("n", "namespace", "'default'");
         let tags_expr = if mode == GraphMode::Tag
             || (filter.tag.is_some() && !self.schema.has_table("node_tags"))
@@ -2658,32 +2710,24 @@ impl ReadOnlyStore {
             "'[]'".to_string()
         };
         let created_expr = self.schema.node_col_expr("n", "created_at", "0");
+        let NodeSelection {
+            from_where,
+            mut params,
+            ..
+        } = self.node_selection(filter, None, use_or);
+        let mut sql =
+            format!("SELECT {id_expr}, {ns_expr}, {tags_expr}, {created_expr} {from_where}");
 
-        let mut conds = Vec::new();
-        let mut params = Vec::new();
-        self.build_filter_where("n", filter, &mut conds, &mut params);
-        let where_sql = if conds.is_empty() {
-            String::new()
-        } else {
-            format!("WHERE {}", conds.join(" AND "))
-        };
-
-        // When total table rows fit within the 50k scan ceiling, every non-visible row is clustered,
-        // so sorting 10k-50k rows just to discard them into commutative buckets is unnecessary.
-        let total_table_rows = self.count_table("nodes").unwrap_or(usize::MAX);
-        let skip_sort = total_table_rows <= 50_000;
-        let sql = if skip_sort {
-            format!(
-                "SELECT {id_expr}, {ns_expr}, {tags_expr}, {created_expr} FROM nodes n {where_sql}"
-            )
+        // Grouping is order-independent unless we must stop at the scan cap.
+        let seen_ids: HashSet<&str> = if self.count_table("nodes").unwrap_or(usize::MAX) <= SCAN_CAP
+        {
+            visible.iter().map(|item| item.id.as_str()).collect()
         } else {
             let order = self.order_by_clause("n", filter.sort, false);
-            params.push(SqlValue::Integer(limit as i64));
-            params.push(SqlValue::Integer(offset as i64));
-            format!(
-                "SELECT {id_expr}, {ns_expr}, {tags_expr}, {created_expr} FROM nodes n \
-                 {where_sql} ORDER BY {order} LIMIT ? OFFSET ?"
-            )
+            sql.push_str(&format!(" ORDER BY {order} LIMIT ? OFFSET ?"));
+            params.push(SqlValue::Integer((limit + 1) as i64));
+            params.push(SqlValue::Integer(visible.len() as i64));
+            HashSet::new()
         };
 
         let mut stmt = self
@@ -2700,10 +2744,15 @@ impl ReadOnlyStore {
             .filter(|_| !self.schema.has_table("node_tags"));
         let mut ym_buckets: HashMap<(i32, u8), (usize, i64, bool)> = HashMap::new();
         let mut count = 0usize;
+        let mut capped = false;
 
         while let Some(row) = rows.next().map_err(|e| DbError::from_sqlite(&e, false))? {
             let id_slice = row_str(row, 0).unwrap_or("");
-            if skip_sort && seen_ids.contains(id_slice) {
+            if count == limit && seen_ids.is_empty() {
+                capped = true;
+                break;
+            }
+            if seen_ids.contains(id_slice) {
                 continue;
             }
             let tags_slice = row_str(row, 2).unwrap_or("[]");
@@ -2779,7 +2828,7 @@ impl ReadOnlyStore {
                 }
             }
         }
-        Ok(count)
+        Ok((count, capped))
     }
 
     /// Load up to `limit` full-text context items matching `filter` in current sort order,
@@ -3397,87 +3446,18 @@ impl ReadOnlyStore {
     }
 
     pub fn count_matching_nodes(&self, filter: &QueryFilter) -> Result<usize, DbError> {
-        let mut conds = Vec::new();
-        let mut params = Vec::new();
-        self.build_filter_where("n", filter, &mut conds, &mut params);
-
-        let trimmed_query = filter.query.trim();
-        if trimmed_query.is_empty() {
-            let where_sql = if conds.is_empty() {
-                String::new()
-            } else {
-                format!("WHERE {}", conds.join(" AND "))
-            };
-            let sql = format!("SELECT COUNT(*) FROM nodes n {where_sql}");
-            return self.exec_count_query(&sql, params);
+        let selection = self.node_selection(filter, None, false);
+        let can_broaden = selection.can_broaden;
+        let count = self.count_selection(selection)?;
+        if count == 0 && can_broaden {
+            return self.count_selection(self.node_selection(filter, None, true));
         }
+        Ok(count)
+    }
 
-        if let Some(prefix) = parse_citation_prefix(trimmed_query)
-            && self.schema.has_col("nodes", "id")
-        {
-            // Must match `query_nodes_by_citation_prefix` exactly, including
-            // stripping dashes from UUID ids.
-            conds.push("REPLACE(LOWER(n.id), '-', '') LIKE ?".to_string());
-            params.push(SqlValue::Text(format!("{prefix}%")));
-            let sql = format!("SELECT COUNT(*) FROM nodes n WHERE {}", conds.join(" AND "));
-            return self.exec_count_query(&sql, params);
-        }
-
-        if self.schema.has_table("nodes_fts") {
-            let terms = build_fts_terms(trimmed_query);
-            if terms.is_empty() {
-                let where_sql = if conds.is_empty() {
-                    String::new()
-                } else {
-                    format!("WHERE {}", conds.join(" AND "))
-                };
-                let sql = format!("SELECT COUNT(*) FROM nodes n {where_sql}");
-                return self.exec_count_query(&sql, params);
-            }
-
-            let mut fts_conds = vec!["nodes_fts MATCH ?".to_string()];
-            fts_conds.extend(conds.iter().cloned());
-            let mut and_params = vec![SqlValue::Text(terms.join(" AND "))];
-            and_params.extend(params.iter().cloned());
-            let sql = format!(
-                "SELECT COUNT(*) FROM nodes n INNER JOIN nodes_fts fts ON fts.rowid = n.rowid WHERE {}",
-                fts_conds.join(" AND ")
-            );
-            let and_count = self.exec_count_query(&sql, and_params)?;
-            if and_count > 0 || terms.len() <= 1 {
-                return Ok(and_count);
-            }
-
-            let mut or_params = vec![SqlValue::Text(terms.join(" OR "))];
-            or_params.extend(params);
-            return self.exec_count_query(&sql, or_params);
-        }
-
-        let escaped = escape_like(trimmed_query);
-        let pattern = format!("%{escaped}%");
-        let has_content = self.schema.has_col("nodes", "content");
-        let has_summary = self.schema.has_col("nodes", "summary");
-        match (has_content, has_summary) {
-            (true, true) => {
-                conds.push(
-                    "(LOWER(n.content) LIKE LOWER(?) ESCAPE '\\' OR LOWER(n.summary) LIKE LOWER(?) ESCAPE '\\')"
-                        .to_string(),
-                );
-                params.push(SqlValue::Text(pattern.clone()));
-                params.push(SqlValue::Text(pattern));
-            }
-            (true, false) => {
-                conds.push("LOWER(n.content) LIKE LOWER(?) ESCAPE '\\'".to_string());
-                params.push(SqlValue::Text(pattern));
-            }
-            (false, true) => {
-                conds.push("LOWER(n.summary) LIKE LOWER(?) ESCAPE '\\'".to_string());
-                params.push(SqlValue::Text(pattern));
-            }
-            (false, false) => conds.push("0 = 1".to_string()),
-        }
-        let sql = format!("SELECT COUNT(*) FROM nodes n WHERE {}", conds.join(" AND "));
-        self.exec_count_query(&sql, params)
+    fn count_selection(&self, selection: NodeSelection) -> Result<usize, DbError> {
+        let sql = format!("SELECT COUNT(*) {}", selection.from_where);
+        self.exec_count_query(&sql, selection.params)
     }
 
     fn exec_count_query(&self, sql: &str, params: Vec<SqlValue>) -> Result<usize, DbError> {
@@ -3652,6 +3632,7 @@ fn link_group_chains(
             if seen_pairs.insert(key) {
                 edges.push(GraphEdgeData {
                     source_idx: prev,
+                    layout_only: true,
                     target_idx: idx,
                     relation: relation.to_string(),
                     weight: 0.25,
@@ -3814,42 +3795,35 @@ fn escape_like(input: &str) -> String {
     out
 }
 
-/// Tokenize user query into safe FTS5 search terms (quoted + prefix wildcard for >= 2 chars).
-pub fn build_fts_terms(query: &str) -> Vec<String> {
+/// Unquoted query tokens for FTS and visible search highlights.
+pub(crate) fn search_tokens(query: &str) -> Vec<String> {
     const STOPWORDS: &[&str] = &[
         "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "is", "it", "of",
         "on", "or", "the", "to", "with",
     ];
-    let tokens: Vec<String> = query
+    let mut tokens: Vec<String> = query
         .to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|t| !t.is_empty())
         .map(ToOwned::to_owned)
         .collect();
 
-    let non_stop: Vec<String> = tokens
-        .iter()
-        .filter(|t| t.len() > 1 && !STOPWORDS.contains(&t.as_str()))
-        .cloned()
-        .collect();
-    let effective = if !non_stop.is_empty() {
-        non_stop
-    } else {
-        tokens
-    };
-
-    if effective.is_empty() {
-        return Vec::new();
+    let keep = |t: &String| t.len() > 1 && !STOPWORDS.contains(&t.as_str());
+    if tokens.iter().any(keep) {
+        tokens.retain(keep);
     }
+    tokens
+}
 
-    effective
+/// Tokenize user query into safe FTS5 search terms (quoted + prefix wildcard for >= 2 bytes).
+pub fn build_fts_terms(query: &str) -> Vec<String> {
+    search_tokens(query)
         .into_iter()
         .map(|t| {
-            let escaped = t.replace('"', "\"\"");
             if t.len() >= 2 {
-                format!("\"{escaped}\"*")
+                format!("\"{t}\"*")
             } else {
-                format!("\"{escaped}\"")
+                format!("\"{t}\"")
             }
         })
         .collect()
@@ -3860,6 +3834,91 @@ mod tests {
     use super::*;
     use std::env;
     use uuid::Uuid;
+
+    #[test]
+    fn similar_memories_use_only_live_same_space_vectors_and_skip_corruption() {
+        let path = env::temp_dir().join(format!("memos-neighbors-{}.db", Uuid::new_v4()));
+        crate::core::store_init::create_store(&path).unwrap();
+        let db = Connection::open(&path).unwrap();
+        for (id, model, vector) in [
+            ("seed", "local", vec![1.0_f32, 0.0]),
+            ("best", "local", vec![2., 0.]),
+            ("next", "local", vec![3., 4.]),
+            ("other", "different", vec![1., 0.]),
+            ("broken", "local", vec![1.]),
+            ("zero", "local", vec![0., 0.]),
+            ("nan", "local", vec![f32::NAN, 0.]),
+            ("pending", "local", vec![1., 0.]),
+            ("closed", "local", vec![1., 0.]),
+            ("foreign", "local", vec![1., 0.]),
+        ] {
+            db.execute(
+                "INSERT INTO nodes(id,content,created_at,updated_at,namespace,quarantined,valid_to)
+                VALUES (?1,?1,1,1,CASE WHEN ?1='foreign' THEN 'private' ELSE 'work' END,
+                ?1='pending',CASE WHEN ?1='closed' THEN 1 END)",
+                [id],
+            )
+            .unwrap();
+            let blob: Vec<u8> = vector.into_iter().flat_map(f32::to_le_bytes).collect();
+            db.execute(
+                "INSERT INTO embeddings(node_id,model,dimensions,vector,updated_at)
+                VALUES(?1,?2,2,?3,1)",
+                rusqlite::params![id, model, blob],
+            )
+            .unwrap();
+        }
+        let store = ReadOnlyStore::open(&path).unwrap();
+        let result = store.similar_memories("seed", 100).unwrap().unwrap();
+        assert_eq!((result.model.as_str(), result.dimensions), ("local", 2));
+        assert_eq!(
+            result
+                .hits
+                .iter()
+                .map(|v| v.id.as_str())
+                .collect::<Vec<_>>(),
+            ["best", "next"]
+        );
+        assert_eq!(result.hits[0].preview, "best");
+        assert!((result.hits[1].score - 0.6).abs() < 1e-6);
+        assert!(store.similar_memories("missing", 100).unwrap().is_none());
+        drop((db, store));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn graph_warns_only_when_links_were_omitted_before_filtering() {
+        let path = env::temp_dir().join(format!("memos-links-{}.db", Uuid::new_v4()));
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch(
+            "CREATE TABLE nodes(id TEXT PRIMARY KEY, content TEXT);
+            INSERT INTO nodes VALUES ('a','note');
+            CREATE TABLE edges(source_id TEXT, target_id TEXT);
+            WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<20000)
+            INSERT INTO edges SELECT 'a','missing' FROM n;",
+        )
+        .unwrap();
+        let store = ReadOnlyStore::open(&path).unwrap();
+        let note = || {
+            store
+                .load_graph_snapshot(
+                    GraphMode::Namespace,
+                    &QueryFilter::default(),
+                    &HashSet::new(),
+                    16,
+                )
+                .unwrap()
+                .projection_note
+        };
+        assert_eq!(note(), None);
+        db.execute("INSERT INTO edges VALUES ('a','b')", [])
+            .unwrap();
+        assert_eq!(
+            note().as_deref(),
+            Some("Showing first 20,000 links before filtering")
+        );
+        drop((store, db));
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn loads_scheduled_reminders_like_the_sdk() {
@@ -4467,6 +4526,45 @@ mod tests {
     }
 
     #[test]
+    fn health_accepts_optional_time_columns_and_mixed_case_provenance() {
+        let tmp = env::temp_dir().join(format!("memos-health-legacy-{}.db", Uuid::new_v4()));
+        let writer = Connection::open(&tmp).unwrap();
+        writer.execute_batch(
+            "CREATE TABLE nodes(id TEXT PRIMARY KEY, content TEXT, summary TEXT, provenance TEXT, quarantined INTEGER);
+             INSERT INTO nodes VALUES
+                ('a','  sample ',NULL,'Source-DRIFT',1), ('b','','sample','StAlE',0),
+                ('c',NULL,'  ',NULL,1), ('d','    ',NULL,'direct',0);",
+        ).unwrap();
+        let read = || {
+            ReadOnlyStore::open(&tmp)
+                .unwrap()
+                .load_health_raw_stats(1_700_000_000_000, 1_680_000_000_000)
+                .unwrap()
+        };
+        let stats = read();
+        assert_eq!(stats.duplicate_count, 1);
+        assert_eq!(stats.drifted_source_count, 2);
+        assert_eq!(stats.quarantined_and_drifted_count, 1);
+        assert_eq!((stats.stale_count, stats.expired_count), (0, 0));
+        writer
+            .execute_batch(
+                "ALTER TABLE nodes ADD COLUMN expires_at INTEGER;
+            UPDATE nodes SET expires_at = 1600000000 WHERE id = 'a';",
+            )
+            .unwrap();
+        assert_eq!(read().expired_count, 1);
+        writer
+            .execute_batch(
+                "ALTER TABLE nodes ADD COLUMN updated_at INTEGER;
+            UPDATE nodes SET updated_at = 1670000000000 WHERE id = 'b';",
+            )
+            .unwrap();
+        assert_eq!(read().stale_count, 1);
+        drop(writer);
+        let _ = std::fs::remove_file(tmp);
+    }
+
+    #[test]
     fn health_stats_and_diagnostic_filters_query_cleanly() {
         let tmp =
             std::env::temp_dir().join(format!("memos_gpui_health_diag_{}.db", std::process::id()));
@@ -4869,6 +4967,125 @@ mod tests {
     }
 
     #[test]
+    fn graph_search_groups_only_matching_rows_and_preserves_the_visible_order() {
+        let tmp = env::temp_dir().join(format!("memos-graph-search-{}.db", Uuid::new_v4()));
+        let conn = Connection::open(&tmp).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE nodes (id TEXT PRIMARY KEY, content TEXT, summary TEXT,
+              namespace TEXT, tags TEXT, created_at INTEGER, importance REAL);
+             WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i < 240)
+             INSERT INTO nodes SELECT printf('ab-%06x', i),
+              CASE WHEN i % 3 = 0 THEN 'other' ELSE 'Apollo mission' END,
+              CASE WHEN i % 3 = 0 THEN 'Apollo 50%_off' ELSE 'report' END,
+              CASE WHEN i % 4 = 0 THEN 'home' ELSE 'work' END,
+              CASE WHEN i % 2 = 0 THEN '[\"red\"]' ELSE '[\"blue\"]' END,
+              1700000000 + i, (i % 7) / 7.0 FROM seq;",
+        )
+        .unwrap();
+        for fts in [false, true] {
+            if fts {
+                conn.execute_batch(
+                    "CREATE VIRTUAL TABLE nodes_fts USING fts5(content, summary, content='nodes');
+                     INSERT INTO nodes_fts(nodes_fts) VALUES('rebuild');",
+                )
+                .unwrap();
+            }
+            let store = ReadOnlyStore::open(&tmp).unwrap();
+            let cases = if fts {
+                [
+                    ("apollo mission", 120),
+                    ("mission missing", 120),
+                    ("mem:ab00", 180),
+                ]
+            } else {
+                [("APOLLO mission", 120), ("50%_off", 60), ("mem:ab00", 180)]
+            };
+            let conflicts = HashSet::from(["ab-000001".to_string()]);
+            for (query, count) in cases {
+                let filter = QueryFilter {
+                    query: query.into(),
+                    namespace: Some("work".into()),
+                    sort: SortOrder::Importance,
+                    ..Default::default()
+                };
+                let items = store.query_nodes(&filter, &conflicts, 240).unwrap();
+                assert_eq!(items.len(), count);
+                assert_eq!(store.count_matching_nodes(&filter).unwrap(), count);
+                let graph = store
+                    .load_graph_snapshot(GraphMode::Tag, &filter, &conflicts, 72)
+                    .unwrap();
+                assert_eq!(graph.total_matching_nodes, count);
+                let direct = if count > 72 { 8 } else { count };
+                assert_eq!(graph.clustered_nodes, count - direct);
+                for (node, item) in graph.nodes.iter().zip(&items[..direct]) {
+                    assert_eq!(node.memory_id.as_ref(), Some(&item.id));
+                }
+                for node in &graph.nodes[direct..] {
+                    let mut group = items[direct..]
+                        .iter()
+                        .filter(|i| i.tags[0].as_ref() == node.group.trim_start_matches('#'));
+                    assert_eq!(node.cluster_count, group.clone().count());
+                    assert_eq!(
+                        node.created_at,
+                        group.clone().map(|i| i.created_at).max().unwrap()
+                    );
+                    assert_eq!(node.has_contradiction, group.any(|i| i.has_contradiction));
+                }
+            }
+        }
+        drop(conn);
+        std::fs::remove_file(tmp).unwrap();
+    }
+
+    #[test]
+    fn deep_recency_page_seeks_to_the_cursor() {
+        use rusqlite::StatementStatus;
+        let tmp = env::temp_dir().join(format!("memos-deep-page-{}.db", Uuid::new_v4()));
+        Connection::open(&tmp).unwrap().execute_batch(
+            "CREATE TABLE nodes (id TEXT PRIMARY KEY, created_at INTEGER, updated_at INTEGER);
+             WITH RECURSIVE seq(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM seq WHERE x<5000)
+             INSERT INTO nodes SELECT printf('%05d', x), x/10, NULL FROM seq;
+             CREATE INDEX idx_nodes_recency_sort ON nodes(COALESCE(updated_at, created_at, 0) DESC, id DESC);",
+        ).unwrap();
+        let store = ReadOnlyStore::open(&tmp).unwrap();
+        let cursor = ListCursor {
+            updated_at: 100,
+            id: "01004".into(),
+            importance: 0.5,
+            trust_score: 1.0,
+            fts_or_fallback: false,
+        };
+        let filter = QueryFilter::default();
+        let page = store
+            .query_nodes_page(&filter, &HashSet::new(), Some(&cursor), 8)
+            .unwrap();
+        assert_eq!(page.items.first().unwrap().id, "01003");
+        assert_eq!(page.items.last().unwrap().id, "00996");
+        // Check work rather than elapsed time or SQLite's unstable EXPLAIN text.
+        let selection = store.node_selection(&filter, Some(&cursor), false);
+        let sql = format!(
+            "SELECT n.id {} ORDER BY {} LIMIT 8",
+            selection.from_where,
+            store.order_by_clause("n", filter.sort, false)
+        );
+        {
+            let mut statement = store.conn.prepare(&sql).unwrap();
+            let mut rows = statement
+                .query(rusqlite::params_from_iter(selection.params))
+                .unwrap();
+            while rows.next().unwrap().is_some() {}
+            drop(rows);
+            let scanned = statement.get_status(StatementStatus::FullscanStep);
+            assert!(
+                scanned < 100,
+                "stepped past {scanned} rows before a deep page"
+            );
+        }
+        drop(store);
+        let _ = std::fs::remove_file(tmp);
+    }
+
+    #[test]
     fn keyset_pagination_has_no_gaps_or_duplicates_across_sorts_and_search() {
         let tmp = env::temp_dir().join(format!("memos-keyset-page-{}.db", Uuid::new_v4()));
         {
@@ -4913,7 +5130,8 @@ mod tests {
                         .unwrap();
                 }
             }
-            tx.execute_batch("INSERT INTO nodes_fts(nodes_fts) VALUES('rebuild');")
+            tx.execute_batch("CREATE INDEX idx_nodes_recency_sort ON nodes(COALESCE(updated_at, created_at, 0) DESC, id DESC);
+                              INSERT INTO nodes_fts(nodes_fts) VALUES('rebuild');")
                 .unwrap();
             tx.commit().unwrap();
         }
@@ -4928,6 +5146,7 @@ mod tests {
             (SortOrder::Recency, "apollo"),
             (SortOrder::Importance, "apollo"),
             (SortOrder::Recency, "apollo nonexistenttoken"),
+            (SortOrder::Recency, "apollo beacon"),
         ] {
             let filter = QueryFilter {
                 query: query.to_string(),
@@ -4935,6 +5154,15 @@ mod tests {
                 ..Default::default()
             };
             let expected = store.count_matching_nodes(&filter).unwrap();
+            let overview = DbOverview::fast(tmp.clone(), 620, HashSet::new());
+            let (first, total) = store.first_list_page(&filter, &overview).unwrap();
+            assert_eq!(total, expected);
+            let broadened = query == "apollo nonexistenttoken" || query == "apollo beacon";
+            assert_eq!(first.fts_or_fallback, broadened);
+            if query == "apollo beacon" {
+                assert_eq!(total, 620);
+                assert!(first.has_more);
+            }
             let mut seen = HashSet::new();
             let mut collected = Vec::new();
             let mut cursor = None;
@@ -4945,6 +5173,7 @@ mod tests {
                 let page = store
                     .query_nodes_page(&filter, &empty, cursor.as_ref(), page_limit)
                     .unwrap();
+                assert_eq!(page.fts_or_fallback, broadened);
                 for item in page.items {
                     assert!(
                         seen.insert(item.id.clone()),

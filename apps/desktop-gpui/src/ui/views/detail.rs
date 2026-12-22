@@ -12,6 +12,9 @@ use crate::core::model::{
     EdgeDirection, LinkedEdge, MemoryDetail, format_last_read, format_time_relative_and_absolute,
     format_timestamp_ms,
 };
+use crate::core::similar::Neighbors;
+use crate::ui::views::kit::{ButtonKind, button};
+use crate::ui::views::search_text::{SearchText, highlight_terms};
 use crate::ui::views::{
     ThemePalette, UiIcon, render_ui_icon, render_vertical_scroll_overlay,
     resolved_mono_font_family, status_dot, tabular_nums, tooltip_view,
@@ -19,6 +22,10 @@ use crate::ui::views::{
 
 #[derive(Clone, Debug)]
 pub enum DetailEvent {
+    /// Look up the inspected memory's nearest neighbours on demand.
+    Similar,
+    /// Share the selected row's Markdown clipboard action.
+    CopyMarkdown,
     SelectMemory(String),
     RevealInGraph(String),
     PreviewContext,
@@ -118,7 +125,11 @@ pub fn is_sticky_header_visible(scroll_y: f32) -> bool {
 }
 
 pub struct DetailView {
+    pub(crate) similar: Option<Result<Neighbors, &'static str>>,
     detail: Option<MemoryDetail>,
+    terms: Vec<String>,
+    summary: Option<SearchText>,
+    body: Vec<MarkdownBlock>,
     metadata_entries: Arc<Vec<(String, String)>>,
     tags_line: Option<SharedString>,
     entities_line: Option<SharedString>,
@@ -142,7 +153,11 @@ impl EventEmitter<DetailEvent> for DetailView {}
 impl DetailView {
     pub fn new(theme: ThemePalette) -> Self {
         Self {
+            similar: None,
             detail: None,
+            terms: Vec::new(),
+            summary: None,
+            body: Vec::new(),
             metadata_entries: Arc::new(Vec::new()),
             tags_line: None,
             entities_line: None,
@@ -183,37 +198,39 @@ impl DetailView {
     }
 
     pub fn set_detail(&mut self, detail: Option<MemoryDetail>, cx: &mut Context<Self>) {
+        self.refresh_detail(detail);
+        cx.notify();
+    }
+
+    fn refresh_detail(&mut self, detail: Option<MemoryDetail>) {
+        self.similar = None;
         let id_changed = self.detail.as_ref().map(|d| &d.id) != detail.as_ref().map(|d| &d.id);
-        // Metadata parsing, pretty-printing and token wrapping are expensive
-        // and must not run per frame.
-        self.metadata_entries = Arc::new(
-            detail
-                .as_ref()
-                .map(|d| format_metadata_entries(&d.metadata_json))
-                .unwrap_or_default(),
-        );
-        self.tags_line = detail.as_ref().and_then(|d| {
-            if d.tags.is_empty() {
-                None
-            } else {
-                Some(
-                    d.tags
-                        .iter()
-                        .map(|t| format!("#{t}"))
-                        .collect::<Vec<_>>()
-                        .join("  ")
-                        .into(),
-                )
+        // A new snapshot may change links or counters without changing any
+        // displayed text. Compare the inputs, not the update timestamp.
+        let previous = self.detail.as_ref().filter(|_| !id_changed);
+        let body_changed = if let Some(next) = &detail {
+            if previous.is_none_or(|old| old.metadata_json != next.metadata_json) {
+                self.metadata_entries = Arc::new(format_metadata_entries(&next.metadata_json));
             }
-        });
-        self.entities_line = detail.as_ref().and_then(|d| {
-            if d.entities.is_empty() {
-                None
-            } else {
-                Some(d.entities.join(", ").into())
+            if previous.is_none_or(|old| old.tags != next.tags) {
+                self.tags_line =
+                    (!next.tags.is_empty()).then(|| format!("#{}", next.tags.join("  #")).into());
             }
-        });
+            if previous.is_none_or(|old| old.entities != next.entities) {
+                self.entities_line =
+                    (!next.entities.is_empty()).then(|| next.entities.join(", ").into());
+            }
+            previous.is_none_or(|old| old.content != next.content || old.summary != next.summary)
+        } else {
+            self.metadata_entries = Arc::default();
+            self.tags_line = None;
+            self.entities_line = None;
+            id_changed
+        };
         self.detail = detail;
+        if body_changed {
+            self.prepare_body();
+        }
         self.loading = false;
         self.error = None;
         self.copied_label = None;
@@ -224,7 +241,110 @@ impl DetailView {
             self.release_armed = false;
             self.scroll_handle.set_offset(point(px(0.), px(0.)));
         }
-        cx.notify();
+    }
+
+    pub fn set_search_query(&mut self, query: &str, cx: &mut Context<Self>) {
+        let terms = highlight_terms(query);
+        if self.terms != terms {
+            self.terms = terms;
+            self.prepare_body();
+            cx.notify();
+        }
+    }
+
+    // Scrolling triggers a render on every tick. Parse Markdown and wrap
+    // long tokens once per selection or completed search, never per frame.
+    fn prepare_body(&mut self) {
+        self.summary = None;
+        self.body.clear();
+        let Some(detail) = &self.detail else { return };
+        let body = if detail.content.trim().is_empty() {
+            &detail.summary
+        } else {
+            if !detail.summary.trim().is_empty() && detail.summary.trim() != detail.content.trim() {
+                self.summary = Some(SearchText::new(
+                    wrap_unbroken_tokens(&detail.summary, 38),
+                    &self.terms,
+                ));
+            }
+            &detail.content
+        };
+        self.body = parse_markdown_blocks(body, &self.terms);
+    }
+
+    fn similar_section(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = self.theme;
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .min_w(px(0.))
+            .text_size(theme.reading(12.))
+            .text_color(theme.text_secondary)
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(6.))
+                    .child(
+                        button(
+                            "detail-similar",
+                            "Similar memories",
+                            ButtonKind::Secondary,
+                            &theme,
+                        )
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailEvent::Similar))),
+                    )
+                    .child(
+                        button(
+                            "detail-markdown",
+                            "Copy Markdown",
+                            ButtonKind::Subtle,
+                            &theme,
+                        )
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailEvent::CopyMarkdown))),
+                    ),
+            );
+        match &self.similar {
+            None => {}
+            Some(Err(message)) => section = section.child(*message),
+            Some(Ok(data)) => {
+                section = section.child(format!("{} / {} dimensions", data.model, data.dimensions));
+                if data.hits.is_empty() {
+                    section =
+                        section.child("No other live memories in this namespace use this model.");
+                }
+                for (ix, hit) in data.hits.iter().enumerate() {
+                    let id = hit.id.clone();
+                    let label = format!("{:.2}  {}", hit.score, hit.preview);
+                    section = section.child(
+                        div()
+                            .id(("similar-peer", ix))
+                            .focusable()
+                            .role(Role::Button)
+                            .aria_label(label.clone())
+                            .cursor_pointer()
+                            .text_color(theme.accent)
+                            .truncate()
+                            .py(px(4.))
+                            .hover(|s| s.underline())
+                            .focus_visible(move |s| s.border_1().border_color(theme.accent))
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                cx.emit(DetailEvent::SelectMemory(id.clone()))
+                            }))
+                            .child(label),
+                    );
+                }
+            }
+        }
+        section.into_any_element()
+    }
+
+    fn copy_content(&mut self, cx: &mut Context<Self>) {
+        if let Some(detail) = &self.detail {
+            cx.write_to_clipboard(ClipboardItem::new_string(detail.content.clone()));
+            self.flash_copied("Copied content", cx);
+        }
     }
 
     pub fn detail(&self) -> Option<&MemoryDetail> {
@@ -263,8 +383,8 @@ impl DetailView {
             .flex_1()
             .min_w(px(0.))
             .overflow_hidden()
-            .text_size(px(12.))
-            .line_height(px(17.))
+            .text_size(theme.reading(12.))
+            .line_height(theme.reading(17.))
             .text_color(theme.text_primary)
             .when(monospace, |el| {
                 el.font_family(crate::ui::views::kit::MONO_FONT)
@@ -540,7 +660,7 @@ impl Render for DetailView {
                 .into_any_element();
         }
 
-        let Some(detail) = self.detail.clone() else {
+        let Some(detail) = self.detail.as_ref() else {
             return container
                 .child(
                     div()
@@ -560,7 +680,6 @@ impl Render for DetailView {
                 .into_any_element();
         };
 
-        let content_to_copy = detail.content.clone();
         let citation_to_copy = detail.citation_token.clone();
         let reveal_id = detail.id.clone();
 
@@ -574,7 +693,7 @@ impl Render for DetailView {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0);
-        let meta_strip: SharedString = detail_meta_strip(&detail, now_ms).into();
+        let meta_strip: SharedString = detail_meta_strip(detail, now_ms).into();
         let header_status_color = if self.copied_label.is_some() {
             theme.success
         } else {
@@ -718,7 +837,6 @@ impl Render for DetailView {
         let sticky_short_id: SharedString = detail.short_id.clone().into();
         let sticky_type: SharedString = detail.node_type.clone().into();
         let sticky_type_color = theme.type_color(&detail.node_type);
-        let sticky_content_copy = content_to_copy.clone();
         let sticky_citation_copy = citation_to_copy.clone();
 
         container
@@ -835,10 +953,7 @@ impl Render for DetailView {
                                     .items_center()
                                     .justify_center()
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        cx.write_to_clipboard(ClipboardItem::new_string(
-                                            content_to_copy.clone(),
-                                        ));
-                                        this.flash_copied("Copied content", cx);
+                                        this.copy_content(cx);
                                     }))
                                     .child(copy_icon(theme)),
                             )
@@ -1015,36 +1130,19 @@ impl Render for DetailView {
                                         }),
                                 )
                             })
-                            .when(
-                                !detail.summary.trim().is_empty()
-                                    && detail.summary.trim() != detail.content.trim()
-                                    && !detail.content.trim().is_empty(),
-                                |el| {
-                                    el.child(
-                                        div()
-                                            .w_full()
-                                            .min_w(px(0.))
-                                            .text_size(px(13.))
-                                            .line_height(px(18.))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(theme.text_secondary)
-                                            .child(SharedString::from(wrap_unbroken_tokens(
-                                                &detail.summary,
-                                                38,
-                                            ))),
-                                    )
-                                },
-                            )
-                            .child({
-                                let body_raw = if !detail.content.trim().is_empty() {
-                                    detail.content.as_str()
-                                } else if !detail.summary.trim().is_empty() {
-                                    detail.summary.as_str()
-                                } else {
-                                    "(No memory content recorded)"
-                                };
-                                let is_empty_body = detail.content.trim().is_empty()
-                                    && detail.summary.trim().is_empty();
+                            .when_some(self.summary.as_ref(), |el, summary| {
+                                el.child(
+                                    div()
+                                        .w_full()
+                                        .min_w(px(0.))
+                                        .text_size(theme.reading(13.))
+                                        .line_height(theme.reading(18.))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(theme.text_secondary)
+                                        .child(summary.render(theme)),
+                                )
+                            })
+                            .child(
                                 div()
                                     .id("detail-content-body")
                                     .w_full()
@@ -1052,19 +1150,15 @@ impl Render for DetailView {
                                     .flex()
                                     .flex_col()
                                     .gap(px(8.))
-                                    .children(if is_empty_body {
-                                        vec![
-                                            div()
-                                                .text_size(px(15.))
-                                                .line_height(px(22.))
-                                                .text_color(theme.text_muted)
-                                                .child(SharedString::from(body_raw))
-                                                .into_any_element(),
-                                        ]
-                                    } else {
-                                        render_markdown_body(body_raw, theme, cx)
+                                    .when(self.body.is_empty(), |el| {
+                                        el.text_size(theme.reading(15.))
+                                            .line_height(theme.reading(22.))
+                                            .text_color(theme.text_muted)
+                                            .child("(No memory content recorded)")
                                     })
-                            })
+                                    .children(render_markdown_body(&self.body, theme, cx)),
+                            )
+                            .child(self.similar_section(cx))
                             .when_some(tags_line, |el, tags| {
                                 el.child(
                                     div()
@@ -1164,11 +1258,11 @@ impl Render for DetailView {
                                                 )
                                             },
                                         )
-                                        .children(self.render_version_actions(&detail, cx)),
+                                        .children(self.render_version_actions(detail, cx)),
                                 )
                             })
-                            .children(self.render_versions_section(&detail, cx))
-                            .child(self.render_receipts_section(&detail, cx))
+                            .children(self.render_versions_section(detail, cx))
+                            .child(self.render_receipts_section(detail, cx))
                             .when(!contradiction_rows.is_empty(), |el| {
                                 el.child(
                                     div()
@@ -1320,7 +1414,7 @@ impl Render for DetailView {
                                                         .map(|d| d.as_millis() as i64)
                                                         .unwrap_or(0);
                                                     let time_rows =
-                                                        build_detail_time_rows(&detail, now_ms);
+                                                        build_detail_time_rows(detail, now_ms);
                                                     div()
                                                         .w_full()
                                                         .min_w(px(0.))
@@ -1469,12 +1563,7 @@ impl Render for DetailView {
                                                 })
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     cx.stop_propagation();
-                                                    cx.write_to_clipboard(
-                                                        ClipboardItem::new_string(
-                                                            sticky_content_copy.clone(),
-                                                        ),
-                                                    );
-                                                    this.flash_copied("Copied content", cx);
+                                                    this.copy_content(cx);
                                                 }))
                                                 .child(copy_icon(theme)),
                                         )
@@ -1977,6 +2066,84 @@ fn causal_edges(edges: &[LinkedEdge]) -> Vec<&LinkedEdge> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::db::ReadOnlyStore;
+    use crate::core::settings::ThemeMode;
+    use crate::core::store_init::SampleStore;
+    use std::hint::black_box;
+    use std::time::Instant;
+
+    fn sample_detail() -> MemoryDetail {
+        let sample = SampleStore::new().unwrap();
+        let store = ReadOnlyStore::open(sample.path()).unwrap();
+        store.load_node_detail("atlas-pnpm").unwrap().unwrap()
+    }
+
+    #[test]
+    fn inspector_refresh_reuses_unchanged_text_and_resets_on_selection_change() {
+        let mut view = DetailView::new(ThemePalette::for_mode(ThemeMode::Dark));
+        let mut item = sample_detail();
+        item.metadata_json = r#"{"source":"guide"}"#.into();
+        view.refresh_detail(Some(item.clone()));
+        let metadata = Arc::clone(&view.metadata_entries);
+        let body = view.body.as_ptr();
+        item.access_count += 1;
+        view.refresh_detail(Some(item.clone()));
+        assert_eq!(view.detail().unwrap().access_count, item.access_count);
+        assert!(Arc::ptr_eq(&metadata, &view.metadata_entries));
+        item.tags = vec!["docs".into()];
+        view.refresh_detail(Some(item.clone()));
+        assert_eq!(view.tags_line.as_deref(), Some("#docs"));
+        item.entities = vec!["Atlas".into()];
+        view.refresh_detail(Some(item.clone()));
+        assert_eq!(view.entities_line.as_deref(), Some("Atlas"));
+        item.metadata_json = r#"{"source":"notes"}"#.into();
+        view.refresh_detail(Some(item.clone()));
+        assert_eq!(view.metadata_entries[0].1, "notes");
+        assert_eq!(body, view.body.as_ptr());
+
+        item.summary = "Revised".into();
+        view.refresh_detail(Some(item.clone()));
+        assert_eq!(view.summary.as_ref().unwrap().text.as_ref(), "Revised");
+        item.content.clear();
+        view.refresh_detail(Some(item.clone()));
+        assert!(view.summary.is_none());
+        assert_eq!(view.body, parse_markdown_blocks("Revised", &[]));
+        view.revert_armed = true;
+        item.id = "different".into();
+        view.refresh_detail(Some(item));
+        assert!(!view.revert_armed);
+        view.refresh_detail(None);
+        assert!(view.body.is_empty() && view.metadata_entries.is_empty());
+        assert!(view.tags_line.is_none() && view.entities_line.is_none());
+    }
+
+    #[test]
+    #[ignore = "manual release-mode inspector refresh benchmark"]
+    fn bench_inspector_refresh() {
+        let mut item = sample_detail();
+        item.content = "# Setup\n\n- Install dependencies\n- Run the tests\n\n".repeat(256);
+        item.metadata_json = serde_json::json!({"notes": "example ".repeat(1024)}).to_string();
+        let mut view = DetailView::new(ThemePalette::for_mode(ThemeMode::Dark));
+        view.refresh_detail(Some(item.clone()));
+        for switch in [true, false] {
+            let mut times = Vec::new();
+            for i in 0..201 {
+                let mut next = item.clone();
+                if switch && i % 2 == 1 {
+                    next.id = "another".into();
+                }
+                let start = Instant::now();
+                view.refresh_detail(Some(black_box(next)));
+                black_box(&view);
+                times.push(start.elapsed());
+            }
+            times.sort_unstable();
+            println!(
+                "inspector switch={switch} p50={:?} p95={:?}",
+                times[100], times[190]
+            );
+        }
+    }
 
     fn edge(relation: &str, direction: EdgeDirection, peer: &str, created_at: i64) -> LinkedEdge {
         LinkedEdge {
@@ -2248,59 +2415,63 @@ mod tests {
     #[test]
     fn markdown_block_parser_handles_headings_code_lists_quotes_and_paragraphs() {
         let md = "# Architecture\n\nIntro line\nsecond line\n\n```rust\nfn main() {}\n```\n\n- first\n- second\n\n> quoted note";
-        let blocks = parse_markdown_blocks(md);
+        let blocks = parse_markdown_blocks(md, &[]);
+        let plain = |s: &'static str| SearchText::new(s, &[]);
         assert_eq!(
             blocks,
             vec![
                 MarkdownBlock::Heading {
                     level: 1,
-                    text: "Architecture".to_string()
+                    text: plain("Architecture")
                 },
-                MarkdownBlock::Paragraph("Intro line\nsecond line".to_string()),
+                MarkdownBlock::Paragraph(plain("Intro line\nsecond line")),
                 MarkdownBlock::CodeBlock {
-                    language: Some("rust".to_string()),
-                    code: "fn main() {}".to_string()
+                    language: Some("rust".into()),
+                    code: "fn main() {}".into(),
+                    display: plain("fn main() {}")
                 },
                 MarkdownBlock::ListItem {
-                    marker: "•".to_string(),
-                    text: "first".to_string()
+                    marker: "•".into(),
+                    text: plain("first")
                 },
                 MarkdownBlock::ListItem {
-                    marker: "•".to_string(),
-                    text: "second".to_string()
+                    marker: "•".into(),
+                    text: plain("second")
                 },
-                MarkdownBlock::Blockquote("quoted note".to_string()),
+                MarkdownBlock::Blockquote(plain("quoted note")),
             ]
         );
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 enum MarkdownBlock {
     Heading {
         level: u8,
-        text: String,
+        text: SearchText,
     },
     CodeBlock {
-        language: Option<String>,
-        code: String,
+        language: Option<SharedString>,
+        code: SharedString,
+        display: SearchText,
     },
     ListItem {
-        marker: String,
-        text: String,
+        marker: SharedString,
+        text: SearchText,
     },
-    Blockquote(String),
-    Paragraph(String),
+    Blockquote(SearchText),
+    Paragraph(SearchText),
 }
 
-fn parse_markdown_blocks(input: &str) -> Vec<MarkdownBlock> {
+fn parse_markdown_blocks(input: &str, terms: &[String]) -> Vec<MarkdownBlock> {
+    let prepare = |raw: &str, width| SearchText::new(wrap_unbroken_tokens(raw, width), terms);
     let mut blocks = Vec::new();
     let mut para_lines: Vec<&str> = Vec::new();
     let mut lines = input.lines().peekable();
 
     let flush_para = |para: &mut Vec<&str>, out: &mut Vec<MarkdownBlock>| {
         if !para.is_empty() {
-            out.push(MarkdownBlock::Paragraph(para.join("\n")));
+            out.push(MarkdownBlock::Paragraph(prepare(&para.join("\n"), 40)));
             para.clear();
         }
     };
@@ -2314,7 +2485,7 @@ fn parse_markdown_blocks(input: &str) -> Vec<MarkdownBlock> {
         if let Some(rest) = trimmed.strip_prefix("```") {
             flush_para(&mut para_lines, &mut blocks);
             let lang = rest.trim();
-            let language = (!lang.is_empty()).then(|| lang.to_string());
+            let language = (!lang.is_empty()).then(|| lang.into());
             let mut code_lines = Vec::new();
             for next in lines.by_ref() {
                 if next.trim().starts_with("```") {
@@ -2322,9 +2493,11 @@ fn parse_markdown_blocks(input: &str) -> Vec<MarkdownBlock> {
                 }
                 code_lines.push(next);
             }
+            let code = code_lines.join("\n");
             blocks.push(MarkdownBlock::CodeBlock {
                 language,
-                code: code_lines.join("\n"),
+                display: prepare(&code, 54),
+                code: code.into(),
             });
             continue;
         }
@@ -2332,7 +2505,7 @@ fn parse_markdown_blocks(input: &str) -> Vec<MarkdownBlock> {
             flush_para(&mut para_lines, &mut blocks);
             blocks.push(MarkdownBlock::Heading {
                 level: 3,
-                text: h.trim().to_string(),
+                text: prepare(h.trim(), 36),
             });
             continue;
         }
@@ -2340,7 +2513,7 @@ fn parse_markdown_blocks(input: &str) -> Vec<MarkdownBlock> {
             flush_para(&mut para_lines, &mut blocks);
             blocks.push(MarkdownBlock::Heading {
                 level: 2,
-                text: h.trim().to_string(),
+                text: prepare(h.trim(), 36),
             });
             continue;
         }
@@ -2348,7 +2521,7 @@ fn parse_markdown_blocks(input: &str) -> Vec<MarkdownBlock> {
             flush_para(&mut para_lines, &mut blocks);
             blocks.push(MarkdownBlock::Heading {
                 level: 1,
-                text: h.trim().to_string(),
+                text: prepare(h.trim(), 36),
             });
             continue;
         }
@@ -2358,8 +2531,8 @@ fn parse_markdown_blocks(input: &str) -> Vec<MarkdownBlock> {
         {
             flush_para(&mut para_lines, &mut blocks);
             blocks.push(MarkdownBlock::ListItem {
-                marker: "•".to_string(),
-                text: item.trim().to_string(),
+                marker: "•".into(),
+                text: prepare(item.trim(), 38),
             });
             continue;
         }
@@ -2369,8 +2542,8 @@ fn parse_markdown_blocks(input: &str) -> Vec<MarkdownBlock> {
         {
             flush_para(&mut para_lines, &mut blocks);
             blocks.push(MarkdownBlock::ListItem {
-                marker: format!("{num}."),
-                text: rest.trim().to_string(),
+                marker: format!("{num}.").into(),
+                text: prepare(rest.trim(), 38),
             });
             continue;
         }
@@ -2385,7 +2558,10 @@ fn parse_markdown_blocks(input: &str) -> Vec<MarkdownBlock> {
                     break;
                 }
             }
-            blocks.push(MarkdownBlock::Blockquote(quote_lines.join("\n")));
+            blocks.push(MarkdownBlock::Blockquote(prepare(
+                &quote_lines.join("\n"),
+                38,
+            )));
             continue;
         }
         para_lines.push(line);
@@ -2395,14 +2571,13 @@ fn parse_markdown_blocks(input: &str) -> Vec<MarkdownBlock> {
 }
 
 fn render_markdown_body(
-    raw: &str,
+    blocks: &[MarkdownBlock],
     theme: ThemePalette,
     cx: &mut Context<DetailView>,
 ) -> Vec<AnyElement> {
-    let blocks = parse_markdown_blocks(raw);
     let mono = resolved_mono_font_family();
     blocks
-        .into_iter()
+        .iter()
         .enumerate()
         .map(|(ix, block)| match block {
             MarkdownBlock::Heading { level, text } => {
@@ -2415,19 +2590,20 @@ fn render_markdown_body(
                     .w_full()
                     .min_w(px(0.))
                     .pt(px(if ix == 0 { 0. } else { 4. }))
-                    .text_size(px(size))
-                    .line_height(px(lh))
+                    .text_size(theme.reading(size))
+                    .line_height(theme.reading(lh))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.text_primary)
-                    .child(SharedString::from(wrap_unbroken_tokens(&text, 36)))
+                    .child(text.render(theme))
                     .into_any_element()
             }
-            MarkdownBlock::CodeBlock { language, code } => {
+            MarkdownBlock::CodeBlock {
+                language,
+                code,
+                display,
+            } => {
                 let copy_code = code.clone();
-                let lang_label: SharedString = language
-                    .as_deref()
-                    .map(|l| l.to_string().into())
-                    .unwrap_or_else(|| "code".into());
+                let lang_label = language.clone().unwrap_or_else(|| "code".into());
                 div()
                     .w_full()
                     .min_w(px(0.))
@@ -2467,7 +2643,7 @@ fn render_markdown_body(
                                     .child("Copy")
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         cx.write_to_clipboard(ClipboardItem::new_string(
-                                            copy_code.clone(),
+                                            copy_code.to_string(),
                                         ));
                                         this.flash_copied("Copied code", cx);
                                     })),
@@ -2479,10 +2655,10 @@ fn render_markdown_body(
                             .min_w(px(0.))
                             .p(px(10.))
                             .font_family(mono)
-                            .text_size(px(12.))
-                            .line_height(px(18.))
+                            .text_size(theme.reading(12.))
+                            .line_height(theme.reading(18.))
                             .text_color(theme.text_primary)
-                            .child(SharedString::from(wrap_unbroken_tokens(&code, 54))),
+                            .child(display.render(theme)),
                     )
                     .into_any_element()
             }
@@ -2496,19 +2672,19 @@ fn render_markdown_body(
                 .child(
                     div()
                         .flex_shrink_0()
-                        .text_size(px(14.))
-                        .line_height(px(22.))
+                        .text_size(theme.reading(14.))
+                        .line_height(theme.reading(22.))
                         .text_color(theme.text_muted)
-                        .child(SharedString::from(marker)),
+                        .child(marker.clone()),
                 )
                 .child(
                     div()
                         .flex_1()
                         .min_w(px(0.))
-                        .text_size(px(15.))
-                        .line_height(px(22.))
+                        .text_size(theme.reading(15.))
+                        .line_height(theme.reading(22.))
                         .text_color(theme.text_primary)
-                        .child(SharedString::from(wrap_unbroken_tokens(&text, 38))),
+                        .child(text.render(theme)),
                 )
                 .into_any_element(),
             MarkdownBlock::Blockquote(text) => div()
@@ -2518,18 +2694,18 @@ fn render_markdown_body(
                 .py(px(2.))
                 .border_l_2()
                 .border_color(theme.accent)
-                .text_size(px(14.))
-                .line_height(px(21.))
+                .text_size(theme.reading(14.))
+                .line_height(theme.reading(21.))
                 .text_color(theme.text_secondary)
-                .child(SharedString::from(wrap_unbroken_tokens(&text, 38)))
+                .child(text.render(theme))
                 .into_any_element(),
             MarkdownBlock::Paragraph(text) => div()
                 .w_full()
                 .min_w(px(0.))
-                .text_size(px(15.))
-                .line_height(px(22.))
+                .text_size(theme.reading(15.))
+                .line_height(theme.reading(22.))
                 .text_color(theme.text_primary)
-                .child(SharedString::from(wrap_unbroken_tokens(&text, 40)))
+                .child(text.render(theme))
                 .into_any_element(),
         })
         .collect()

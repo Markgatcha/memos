@@ -11,7 +11,7 @@ use gpui::{
 use crate::core::db::{self, DbProbeSummary};
 use crate::core::settings::{AppSettings, ThemeMode};
 use crate::core::store_init;
-use crate::ui::views::{ThemePalette, status_dot};
+use crate::ui::views::{ThemePalette, kit, status_dot};
 
 pub const CLI_INIT_COMMAND: &str = "memos init --yes";
 pub const CLI_STORE_COMMAND: &str = "memos store \"First project memory\" --type fact";
@@ -151,6 +151,7 @@ impl OnboardingState {
     pub fn build_finished_settings(&self, base: &AppSettings) -> AppSettings {
         let mut next = base.clone();
         next.onboarding_completed = true;
+        next.first_steps = crate::core::settings::FirstSteps::Connect;
         next.theme = self.theme;
         next.crash_reporting_consent = Some(self.crash_reporting_enabled);
         next.preferred_db_path = self.accepted_db_path.clone();
@@ -190,6 +191,7 @@ pub struct OnboardingView {
     copy_init_focus: FocusHandle,
     browse_focus: FocusHandle,
     retry_focus: FocusHandle,
+    sample_focus: FocusHandle,
     theme_sys_focus: FocusHandle,
     theme_light_focus: FocusHandle,
     theme_dark_focus: FocusHandle,
@@ -236,6 +238,7 @@ impl OnboardingView {
             copy_init_focus,
             browse_focus,
             retry_focus,
+            sample_focus: cx.focus_handle(),
             theme_sys_focus,
             theme_light_focus,
             theme_dark_focus,
@@ -290,6 +293,12 @@ impl OnboardingView {
     /// Create a store at `path` and immediately probe it, so the wizard can
     /// advance without leaving the app or shelling out to Node.
     fn create_store_and_probe(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if !self.base_settings.integrations_enabled() {
+            self.notice =
+                Some("This session is read-only. Open an existing store or the sample.".into());
+            cx.notify();
+            return;
+        }
         if self.state.step != OnboardingStep::Database {
             return;
         }
@@ -374,6 +383,21 @@ impl OnboardingView {
         }
     }
 
+    fn open_sample(&mut self, cx: &mut Context<Self>) {
+        // A second process keeps the original picker, queries and settings intact.
+        let result = std::env::current_exe()
+            .and_then(|exe| std::process::Command::new(exe).arg("--sample").spawn());
+        self.notice = Some(
+            if result.is_ok() {
+                "The sample opens in a separate window. Close it to return here."
+            } else {
+                "Could not open the sample. Try launching with --sample."
+            }
+            .into(),
+        );
+        cx.notify();
+    }
+
     fn skip_now(&mut self, cx: &mut Context<Self>) {
         if !self.state.can_skip() {
             return;
@@ -406,6 +430,7 @@ impl OnboardingView {
             || self.copy_init_focus.is_focused(window)
             || self.browse_focus.is_focused(window)
             || self.retry_focus.is_focused(window)
+            || self.sample_focus.is_focused(window)
             || self.theme_sys_focus.is_focused(window)
             || self.theme_light_focus.is_focused(window)
             || self.theme_dark_focus.is_focused(window)
@@ -427,6 +452,13 @@ impl OnboardingView {
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
+        if self.sample_focus.is_focused(window) && matches!(key, "enter" | "space") {
+            if !event.is_held {
+                self.open_sample(cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
         if key.eq_ignore_ascii_case("escape") {
             if self.state.go_back() {
                 self.needs_focus_sync = true;
@@ -760,7 +792,11 @@ impl OnboardingView {
                         .text_size(px(13.))
                         .line_height(px(18.))
                         .text_color(theme.text_muted)
-                        .child("Create a new store at this path, or browse to an existing file."),
+                        .child(if self.base_settings.integrations_enabled() {
+                            "Create a new store here or browse to an existing file."
+                        } else {
+                            "Open an existing store or explore a read-only sample."
+                        }),
                 )
                 .child(
                     div()
@@ -768,12 +804,10 @@ impl OnboardingView {
                         .text_color(theme.text_muted)
                         .child(format_path(path)),
                 )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .child({
+                .child(div().flex().items_center().gap(px(8.)).when(
+                    self.base_settings.integrations_enabled(),
+                    |row| {
+                        row.child({
                             let target = path.clone();
                             div()
                                 .id("onboarding-create-store")
@@ -794,28 +828,8 @@ impl OnboardingView {
                                     this.create_store_and_probe(target.clone(), cx);
                                 }))
                         })
-                        .child(
-                            div()
-                                .id("onboarding-browse-secondary")
-                                .focusable()
-                                .cursor_pointer()
-                                .h(px(32.))
-                                .px(px(12.))
-                                .rounded(px(6.))
-                                .bg(theme.bg_elevated)
-                                .border_1()
-                                .border_color(theme.border_subtle)
-                                .hover(move |s| s.bg(theme.bg_selected))
-                                .flex()
-                                .items_center()
-                                .text_size(px(13.))
-                                .text_color(theme.text_primary)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.open_browse_dialog(cx);
-                                }))
-                                .child("Browse…"),
-                        ),
-                )
+                    },
+                ))
                 .child(
                     div()
                         .flex()
@@ -1008,7 +1022,15 @@ impl OnboardingView {
                             .line_height(px(26.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.text_primary)
-                            .child("Connect your database"),
+                            .child(
+                                if self.base_settings.session
+                                    == crate::core::settings::SessionMode::Recovery
+                                {
+                                    "Safe mode: open a store"
+                                } else {
+                                    "Open a memory store"
+                                },
+                            ),
                     )
                     .child(
                         div()
@@ -1016,7 +1038,11 @@ impl OnboardingView {
                             .line_height(px(21.))
                             .text_color(theme.text_muted)
                             .child(
-                                "Select a MemOS SQLite file to inspect locally in read-only mode.",
+                                if self.base_settings.session == crate::core::settings::SessionMode::Recovery {
+                                    "Saved settings were skipped. Browse read-only, then check settings.json before restarting."
+                                } else {
+                                    "Select a MemOS SQLite file to inspect locally in read-only mode."
+                                },
                             ),
                     ),
             )
@@ -1030,6 +1056,34 @@ impl OnboardingView {
                 )
             })
             .child(footer_actions)
+            .child(
+                div()
+                    .border_t_1()
+                    .border_color(theme.border_subtle)
+                    .pt(px(12.))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(
+                        kit::button(
+                            "onboarding-sample",
+                            "Explore sample",
+                            kit::ButtonKind::Subtle,
+                            &theme,
+                        )
+                        .track_focus(&self.sample_focus)
+                        .tab_stop(true)
+                        .tab_index(40)
+                        .on_click(cx.listener(|this, _, _, cx| this.open_sample(cx))),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(12.))
+                            .text_color(theme.text_secondary)
+                            .child("Try search and the graph with 16 offline memories."),
+                    ),
+            )
             .into_any_element()
     }
 
@@ -1173,7 +1227,8 @@ impl OnboardingView {
                     .justify_between()
                     .gap(px(16.))
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.state.crash_reporting_enabled = !this.state.crash_reporting_enabled;
+                        this.state.crash_reporting_enabled = this.base_settings.integrations_enabled()
+                            && !this.state.crash_reporting_enabled;
                         cx.notify();
                     }))
                     .child(

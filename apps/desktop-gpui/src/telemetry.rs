@@ -22,7 +22,7 @@ use crate::core::settings::{AppSettings, ResolvedDbPath};
 
 pub const APP_NAME: &str = "memos-desktop";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const GPUI_VERSION: &str = "1.29.2";
+pub const GPUI_VERSION: &str = "2.3.0";
 pub const LOG_MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 pub const LOG_MAX_FILES: usize = 5;
 const LOG_BASENAME: &str = "memos-desktop.log";
@@ -924,7 +924,37 @@ fn install_panic_hook(dir: PathBuf, install_id: String) {
     });
 }
 
-/// Build non-sensitive diagnostics text (`--diagnostics` and "Copy diagnostics").
+/// Shared output is assembled from a closed list, never from the local report or logs.
+pub fn build_support_report(settings: &AppSettings, store_open: bool) -> String {
+    let channel = if crate::core::settings::in_flatpak() {
+        "flatpak"
+    } else {
+        "native"
+    };
+    let display = if cfg!(target_os = "linux") {
+        match (env::var_os("WAYLAND_DISPLAY"), env::var_os("DISPLAY")) {
+            (Some(_), _) => "wayland available",
+            (_, Some(_)) => "X11 available",
+            _ => "unknown",
+        }
+    } else {
+        "native"
+    };
+    format!(
+        "memos.desktop-support.v1\n{APP_NAME} v{APP_VERSION}\nbuild: {}\n\
+         os: {} ({})\nchannel: {channel}\ndisplay: {display}\ngpui: {GPUI_VERSION}\n\
+         sqlite: {}\nsession: {:?}\nstore: {}\nwrite_mode: {}",
+        option_env!("MEMOS_BUILD_SHA").unwrap_or("local"),
+        env::consts::OS,
+        env::consts::ARCH,
+        rusqlite::version(),
+        settings.session,
+        if store_open { "open" } else { "unavailable" },
+        settings.write_mode && settings.integrations_enabled()
+    )
+}
+
+/// Local diagnostics only (`--diagnostics`): includes paths and installation ID.
 /// Never includes memory text, tags, or search queries.
 pub fn build_diagnostics_text(
     resolved_db: &ResolvedDbPath,

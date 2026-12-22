@@ -9,16 +9,21 @@ pub const CITATION_MIN_HEX: usize = 4;
 
 /// Compute the MemOS short citation id (first 4 hex chars without dashes, lowercase).
 pub fn short_citation_id(id: &str) -> String {
-    let hex: String = id
-        .chars()
-        .filter(|c| *c != '-')
-        .map(|c| c.to_ascii_lowercase())
-        .collect();
-    if !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-        hex.chars().take(CITATION_MIN_HEX).collect()
-    } else {
-        id.chars().take(CITATION_MIN_HEX).collect()
+    // Check the whole ID (a non-hex suffix changes the fallback), but only
+    // allocate the prefix needed for the visible citation.
+    let mut prefix = String::with_capacity(CITATION_MIN_HEX);
+    for byte in id.bytes().filter(|&b| b != b'-') {
+        if !byte.is_ascii_hexdigit() {
+            return id.chars().take(CITATION_MIN_HEX).collect();
+        }
+        if prefix.len() < CITATION_MIN_HEX {
+            prefix.push(byte.to_ascii_lowercase() as char);
+        }
     }
+    if prefix.is_empty() {
+        return id.chars().take(CITATION_MIN_HEX).collect();
+    }
+    prefix
 }
 
 /// Render `[mem:<shortid>]` citation token matching `src/citations.ts`.
@@ -55,6 +60,24 @@ pub enum ViewMode {
     #[default]
     List,
     Graph,
+}
+
+/// Reading scale for memory text and metadata.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TextScale {
+    #[default]
+    Standard,
+    Large,
+}
+
+#[cfg(feature = "gui")]
+impl TextScale {
+    pub(crate) fn factor(self) -> f32 {
+        match self {
+            Self::Standard => 1.0,
+            Self::Large => 1.2,
+        }
+    }
 }
 
 /// List row density option (`64 px` comfortable vs `48 px` compact).
@@ -143,6 +166,15 @@ impl GraphMode {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct QueryFilter {
     pub query: String,
+    /// Do not relax a failed multi-term FTS search to any-term matches.
+    #[serde(default)]
+    pub require_all_terms: bool,
+    /// Match adjacent tokens with the store's FTS tokenizer.
+    #[serde(default)]
+    pub phrase: bool,
+    /// Snapshot time for a current-only read. Never persist a stale clock.
+    #[serde(skip)]
+    pub current_at_ms: Option<i64>,
     pub namespace: Option<String>,
     pub tag: Option<String>,
     pub node_type: Option<String>,
@@ -171,6 +203,8 @@ pub struct QueryFilter {
 impl QueryFilter {
     pub fn is_empty(&self) -> bool {
         self.query.trim().is_empty()
+            && !self.phrase
+            && self.current_at_ms.is_none()
             && self.namespace.is_none()
             && self.tag.is_none()
             && self.node_type.is_none()
@@ -630,6 +664,14 @@ pub struct DbOverview {
 }
 
 impl DbOverview {
+    /// The fast startup snapshot hasn't inspected optional tables yet.
+    pub fn has_fts5(&self) -> Option<bool> {
+        self.tables
+            .iter()
+            .find(|table| table.name == "nodes_fts")
+            .map(|table| table.present)
+    }
+
     /// Minimal overview for the first paint: totals and contradiction ids
     /// only. Facets, table counts and preflight arrive with the full overview.
     pub fn fast(
@@ -676,6 +718,8 @@ pub struct GraphNodeData {
 /// Edge connecting two graph nodes (or cluster hubs).
 #[derive(Clone, Debug)]
 pub struct GraphEdgeData {
+    /// Set at construction: a user can also store a relation named "timeline".
+    pub layout_only: bool,
     pub source_idx: usize,
     pub target_idx: usize,
     pub relation: String,
@@ -686,21 +730,13 @@ pub struct GraphEdgeData {
 /// Graph snapshot returned from the background DB worker for layout and rendering.
 #[derive(Clone, Debug)]
 pub struct GraphSnapshot {
+    /// Limits actually reached while projecting the store into this graph.
+    pub projection_note: Option<String>,
     pub mode: GraphMode,
     pub nodes: Vec<GraphNodeData>,
     pub edges: Vec<GraphEdgeData>,
     pub total_matching_nodes: usize,
     pub clustered_nodes: usize,
-}
-
-/// Chains the graph builder adds so every mode has structure (same
-/// namespace, tag, entity or timeline neighbours). They are layout aids,
-/// not stored links, so exports leave them out.
-pub fn is_layout_relation(relation: &str) -> bool {
-    relation == "same_namespace"
-        || relation == "timeline"
-        || relation.starts_with("tag:")
-        || relation.starts_with("entity:")
 }
 
 /// Render a graph snapshot as a Mermaid flowchart (`memos graph --mermaid`).
@@ -727,6 +763,9 @@ pub fn graph_to_mermaid(
     }
 
     let mut lines = vec!["graph TD".to_string()];
+    if let Some(note) = &snapshot.projection_note {
+        lines.push(format!("  %% {note}"));
+    }
     let ids: Vec<String> = snapshot
         .nodes
         .iter()
@@ -759,11 +798,7 @@ pub fn graph_to_mermaid(
         };
         lines.push(format!("  {id}[\"{}\"]", clean_label(&text)));
     }
-    for edge in snapshot
-        .edges
-        .iter()
-        .filter(|e| !is_layout_relation(&e.relation))
-    {
+    for edge in snapshot.edges.iter().filter(|e| !e.layout_only) {
         let (Some(source), Some(target)) = (ids.get(edge.source_idx), ids.get(edge.target_idx))
         else {
             continue;
@@ -1335,6 +1370,15 @@ pub fn describe_filter_target(filter: &QueryFilter) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn short_citations_validate_suffixes_and_keep_non_hex_identifiers_intact() {
+        assert_eq!(short_citation_id("A-bC-DEF"), "abcd");
+        assert_eq!(short_citation_id("A-bC-DEFz"), "A-bC");
+        assert_eq!(short_citation_id("----"), "----");
+        assert_eq!(short_citation_id(""), "");
+        assert_eq!(short_citation_id("旅の記録-42"), "旅の記録");
+    }
+
+    #[test]
     fn graph_to_mermaid_follows_the_sdk_rules() {
         let node = |key: &str, memory_id: Option<&str>, label: &str, count: usize| GraphNodeData {
             key: key.to_string(),
@@ -1348,6 +1392,7 @@ mod tests {
             has_contradiction: false,
         };
         let snapshot = GraphSnapshot {
+            projection_note: None,
             mode: GraphMode::Namespace,
             nodes: vec![
                 node(
@@ -1364,6 +1409,7 @@ mod tests {
                     source_idx: 0,
                     target_idx: 1,
                     relation: "related to".to_string(),
+                    layout_only: false,
                     weight: 1.0,
                     is_contradiction: false,
                 },
@@ -1371,6 +1417,7 @@ mod tests {
                     source_idx: 1,
                     target_idx: 0,
                     relation: "contradicts".to_string(),
+                    layout_only: false,
                     weight: 1.0,
                     is_contradiction: true,
                 },
@@ -1378,6 +1425,7 @@ mod tests {
                     source_idx: 0,
                     target_idx: 1,
                     relation: "same_namespace".to_string(),
+                    layout_only: true,
                     weight: 1.0,
                     is_contradiction: false,
                 },
@@ -1385,6 +1433,7 @@ mod tests {
                     source_idx: 2,
                     target_idx: 0,
                     relation: "tag:deploy".to_string(),
+                    layout_only: true,
                     weight: 1.0,
                     is_contradiction: false,
                 },
@@ -1392,6 +1441,7 @@ mod tests {
                     source_idx: 0,
                     target_idx: 9,
                     relation: "dangling".to_string(),
+                    layout_only: false,
                     weight: 1.0,
                     is_contradiction: false,
                 },

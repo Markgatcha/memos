@@ -310,6 +310,40 @@ pub fn create_store(path: &Path) -> Result<(), StoreInitError> {
     Ok(())
 }
 
+/// The fixture never runs against a file. Only the finished snapshot is
+/// materialized, in a directory that this process created exclusively.
+pub struct SampleStore(PathBuf);
+
+impl SampleStore {
+    /// Query and endpoints for the offline install decision in sample.sql.
+    pub const INSTALL_QUERY: &'static str = "install dependencies";
+    pub const INSTALL_PAIR: [&'static str; 2] = ["atlas-npm", "atlas-pnpm"];
+
+    pub fn new() -> Result<Self, StoreInitError> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(SCHEMA)?;
+        db.execute_batch(include_str!("sample.sql"))?;
+        let dir = std::env::temp_dir().join(format!("memos-atlas-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&dir)?;
+        let sample = Self(dir.join("Atlas sample.db"));
+        db.execute("VACUUM INTO ?1", [sample.path().to_string_lossy().as_ref()])?;
+        Ok(sample)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for SampleStore {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+        if let Some(dir) = self.0.parent() {
+            let _ = fs::remove_dir(dir);
+        }
+    }
+}
+
 /// Suggested path for a new store when the user has not chosen one.
 pub fn suggested_store_path() -> PathBuf {
     dirs_home()
@@ -328,6 +362,30 @@ mod tests {
     use super::*;
     use crate::core::db::ReadOnlyStore;
     use uuid::Uuid;
+
+    #[test]
+    fn sample_is_searchable_isolated_and_disposable() {
+        let sample = SampleStore::new().unwrap();
+        let path = sample.path().to_owned();
+        let db = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let hits: i64 = db
+            .query_row(
+                "SELECT count(*) FROM nodes_fts WHERE nodes_fts MATCH 'install dependencies'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(hits, 2);
+        let conflict: i64 = db.query_row(
+            "SELECT count(*) FROM contradictions WHERE node_a = 'atlas-npm' AND node_b = 'atlas-pnpm'",
+            [],
+            |r| r.get(0),
+        ).unwrap();
+        assert_eq!(conflict, 1);
+        drop(db);
+        drop(sample);
+        assert!(!path.exists());
+    }
 
     #[test]
     fn creates_a_store_the_desktop_can_read_and_the_writer_accepts() {

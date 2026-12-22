@@ -2,10 +2,12 @@ use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::path::PathBuf;
+use std::process::Command;
 use std::sync::{Mutex, MutexGuard};
 
 use memos_desktop::core::db::{DbError, ReadOnlyStore};
 use memos_desktop::core::model::{GraphMode, QueryFilter};
+use memos_desktop::core::settings::{AppSettings, SessionMode};
 use memos_desktop::telemetry::{
     self, APP_VERSION, GPUI_VERSION, ScrubContext, clear_sensitive_text, register_sensitive_text,
     scrub_sentry_event, set_active_query, write_local_crash_report,
@@ -41,6 +43,83 @@ fn temp_dir(name: &str) -> PathBuf {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("create temp dir");
     dir
+}
+
+#[test]
+fn flatpak_never_launches_host_writer() {
+    // Keep the simulated sandbox environment out of parallel tests.
+    if env::var_os("MEMOS_TEST_SANDBOX").is_none() {
+        let child = Command::new(env::current_exe().unwrap())
+            .args(["--exact", "flatpak_never_launches_host_writer"])
+            .env("MEMOS_TEST_SANDBOX", "1")
+            .env("FLATPAK_ID", "io.github.markgatcha.memos")
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success(),
+            "{}",
+            String::from_utf8_lossy(&child.stdout)
+        );
+        return;
+    }
+    let bridge = memos_desktop::core::write_bridge::WriteBridge::new(
+        "nonexistent-test-writer",
+        PathBuf::from("sample.db"),
+    );
+    let err = bridge.ping().unwrap_err();
+    assert!(err.ui_summary().contains("Flatpak"));
+    assert!(
+        !AppSettings::default()
+            .writer_command
+            .contains("flatpak-spawn")
+    );
+}
+
+#[test]
+fn shared_report_excludes_identifiers() {
+    let settings = AppSettings {
+        install_id: "private-install-token".into(),
+        preferred_db_path: Some(PathBuf::from(r"C:\Users\SecretUser\private.db")),
+        recent_searches: vec!["private search".into()],
+        writer_command: "private writer argument".into(),
+        ..AppSettings::default()
+    };
+    let text = telemetry::build_support_report(&settings, false);
+    assert!(text.contains("memos.desktop-support.v1"));
+    assert!(text.contains("store: unavailable"));
+    assert!(text.contains(APP_VERSION));
+    for marker in ["private", "SecretUser", "install_id", "db_path", "log_dir"] {
+        assert!(!text.contains(marker), "unexpected field: {marker}");
+    }
+}
+
+#[test]
+fn damaged_settings_enter_recovery_without_being_replaced() {
+    let dir = temp_dir("damaged-settings");
+    let path = dir.join("settings.json");
+    assert_eq!(AppSettings::load_from(&path).session, SessionMode::Personal);
+    for broken in [b"{\"write_mode\":true,".as_slice(), &[0xff, 0xfe]] {
+        fs::write(&path, broken).unwrap();
+        let settings = AppSettings::load_from(&path);
+        assert_eq!(settings.session, SessionMode::Recovery);
+        assert!(!settings.integrations_enabled());
+        settings.save_to(&path).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), broken);
+    }
+}
+
+#[test]
+fn recovery_ignores_saved_integrations_and_preserves_settings() {
+    let dir = temp_dir("recovery");
+    let path = dir.join("settings.json");
+    let original =
+        br#"{"write_mode":true,"check_for_updates":true,"crash_reporting_consent":true}"#;
+    fs::write(&path, original).unwrap();
+    let settings = AppSettings::isolated(SessionMode::Recovery);
+    assert!(!settings.write_mode && !settings.check_for_updates);
+    assert!(!settings.crash_reporting_enabled() && !settings.onboarding_completed);
+    settings.save_to(&path).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), original);
 }
 
 #[test]

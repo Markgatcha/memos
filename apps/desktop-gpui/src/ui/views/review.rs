@@ -617,7 +617,12 @@ impl ReviewView {
                 })
             }
         };
-        let preview: SharedString = item.preview.clone().into();
+        let preview: SharedString = if is_highlighted && item.id.starts_with("draft:") {
+            item.content.clone()
+        } else {
+            item.preview.clone()
+        }
+        .into();
 
         div()
             .id(("review-row", ix))

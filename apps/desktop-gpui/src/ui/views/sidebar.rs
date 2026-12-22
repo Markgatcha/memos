@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
@@ -7,11 +8,12 @@ use gpui::{
 };
 
 use crate::core::easter_eggs::{LOGO_CHARGE_HOLD, LogoPhase, LogoPhysics};
-use crate::core::health::{StoreHealthReport, StoreHealthStatus};
+use crate::core::health::{IssueSeverity, StoreHealthReport, StoreHealthStatus, health_issues};
 use crate::core::model::{DbOverview, QueryFilter};
-use crate::core::settings::SavedView;
+use crate::core::settings::{FirstSteps, SavedView};
 use crate::ui::views::{
-    ThemePalette, UiIcon, render_ui_icon, status_dot, tabular_nums, tooltip_view,
+    ThemePalette, UiIcon, grouped_count, keycap, render_ui_icon, status_dot, tabular_nums,
+    tooltip_view,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -24,6 +26,12 @@ pub enum SidebarSurface {
 
 #[derive(Clone, Debug)]
 pub enum SidebarEvent {
+    /// Open the current first-run action, or skip it.
+    FirstStep(bool),
+    /// Pin the current namespace or open its project pack.
+    Project {
+        pack: bool,
+    },
     SelectSavedView {
         id: String,
         built_in: bool,
@@ -31,6 +39,7 @@ pub enum SidebarEvent {
     },
     SelectToday,
     SelectReview,
+    ToggleNamespace(String),
     ToggleTag(String),
     ClearFilters,
     OpenHarnesses,
@@ -41,6 +50,7 @@ pub enum SidebarEvent {
 
 /// Tags shown before "Show all" so the sidebar stays scannable.
 pub const SIDEBAR_TAG_PREVIEW: usize = 8;
+const NAMESPACES_PER_PAGE: usize = 4;
 
 /// Pure UI/filter state for the redesigned sidebar, covered by unit tests.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -49,9 +59,16 @@ pub struct SidebarState {
     pub rail_expanded: bool,
     pub tags_collapsed: bool,
     pub tags_expanded: bool,
+    namespace_page: usize,
 }
 
 impl SidebarState {
+    fn namespace_range(&self, count: usize) -> std::ops::Range<usize> {
+        let last_page = count.saturating_sub(1) / NAMESPACES_PER_PAGE;
+        let start = self.namespace_page.min(last_page) * NAMESPACES_PER_PAGE;
+        start..(start + NAMESPACES_PER_PAGE).min(count)
+    }
+
     pub fn set_compact(&mut self, compact: bool) {
         self.compact = compact;
         if !compact {
@@ -153,9 +170,10 @@ impl SidebarState {
 }
 
 pub struct SidebarView {
-    overview: Option<DbOverview>,
+    overview: Option<Arc<DbOverview>>,
     filter: QueryFilter,
     saved_views: Vec<SavedView>,
+    pub(crate) first_steps: FirstSteps,
     active_saved_view_id: Option<String>,
     active_surface: SidebarSurface,
     today_count: usize,
@@ -181,6 +199,7 @@ impl SidebarView {
             overview: None,
             filter: QueryFilter::default(),
             saved_views,
+            first_steps: FirstSteps::Done,
             active_saved_view_id: None,
             active_surface: SidebarSurface::Memories,
             today_count: 0,
@@ -222,14 +241,14 @@ impl SidebarView {
         cx: &mut Context<Self>,
     ) {
         let next_score = report.map(|r| r.score);
+        // Mirror the health dialog's actionable groups. Summing affected
+        // rows double-counted overlapping issues and included info-only rows.
+        // Review badges arrive independently, so add their group at render.
         let next_review = report.map_or(0, |r| {
-            r.contradiction_count
-                + r.quarantined_count
-                + r.expired_count
-                + r.drifted_source_count
-                + r.stale_count
-                + r.duplicate_count
-                + r.low_trust_count
+            health_issues(r, 0, now_unix_ms())
+                .iter()
+                .filter(|issue| issue.severity != IssueSeverity::Info)
+                .count()
         });
         if self.health_score != next_score || self.health_review_count != next_review {
             self.health_score = next_score;
@@ -351,13 +370,36 @@ impl SidebarView {
         cx.notify();
     }
 
-    pub fn set_overview(&mut self, overview: Option<DbOverview>, cx: &mut Context<Self>) {
+    pub fn set_overview(&mut self, overview: Option<Arc<DbOverview>>, cx: &mut Context<Self>) {
         self.overview = overview;
+        self.reveal_namespace();
         cx.notify();
     }
 
+    fn reveal_namespace(&mut self) {
+        if let Some(overview) = &self.overview {
+            if let Some(ix) = overview
+                .namespaces
+                .iter()
+                .position(|f| Some(f.name.as_str()) == self.filter.namespace.as_deref())
+            {
+                self.state.namespace_page = ix / NAMESPACES_PER_PAGE;
+            } else {
+                self.state.namespace_page =
+                    self.state.namespace_range(overview.namespaces.len()).start
+                        / NAMESPACES_PER_PAGE;
+            }
+        } else {
+            self.state.namespace_page = 0;
+        }
+    }
+
     pub fn set_filter(&mut self, filter: QueryFilter, cx: &mut Context<Self>) {
+        let reveal = self.filter.namespace != filter.namespace;
         self.filter = filter;
+        if reveal {
+            self.reveal_namespace();
+        }
         cx.notify();
     }
 
@@ -433,6 +475,42 @@ impl SidebarView {
         }
     }
 
+    fn namespace_page_button(
+        &self,
+        next: bool,
+        page: usize,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let theme = self.theme;
+        let (label, arrow) = if next {
+            ("Next namespaces", "›")
+        } else {
+            ("Previous namespaces", "‹")
+        };
+        div()
+            .id(("namespace-page", usize::from(next)))
+            .role(Role::Button)
+            .aria_label(label)
+            .focusable()
+            .cursor_pointer()
+            .tooltip(tooltip_view(label, theme))
+            .size(px(22.))
+            .rounded(px(5.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(17.))
+            .line_height(px(20.))
+            .text_color(theme.text_secondary)
+            .hover(move |s| s.bg(theme.bg_elevated))
+            .focus_visible(move |s| s.border_1().border_color(theme.accent))
+            .child(arrow)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.state.namespace_page = page;
+                cx.notify();
+            }))
+    }
+
     fn render_nav_row(
         &self,
         row_id: (&'static str, usize),
@@ -467,6 +545,16 @@ impl SidebarView {
         } else {
             gpui::transparent_black()
         };
+        let nav_icon = match row_id.0 {
+            "sidebar-today" => Some(RailIconKind::Today),
+            "sidebar-review" => Some(RailIconKind::Review),
+            "sidebar-view" => self
+                .saved_views
+                .get(row_id.1)
+                .map(|v| RailIconKind::from_view_id(&v.id)),
+            "sidebar-namespace" => Some(RailIconKind::Folder),
+            _ => None,
+        };
 
         div()
             .id(row_id)
@@ -478,7 +566,14 @@ impl SidebarView {
             .when_some(Self::nav_shortcut(row_id.0), |el, keys| {
                 el.tooltip(tooltip_view(format!("{label} ({keys})"), theme))
             })
+            .when(row_id.0 == "sidebar-namespace", |el| {
+                el.tooltip(tooltip_view(
+                    format!("Filter by {label} · Store total shown"),
+                    theme,
+                ))
+            })
             .h(px(32.))
+            .flex_shrink_0()
             .mx(px(8.))
             .px(px(8.))
             .rounded(px(6.))
@@ -524,8 +619,19 @@ impl SidebarView {
                             .flex_shrink_0()
                             .bg(bar_color),
                     )
+                    .when_some(nav_icon, |row, icon| {
+                        row.child(render_rail_icon(
+                            icon,
+                            if active {
+                                theme.accent
+                            } else {
+                                theme.text_muted
+                            },
+                        ))
+                    })
                     .child(
                         div()
+                            .min_w(px(0.))
                             .text_size(px(13.))
                             .line_height(px(18.))
                             .font_weight(if active {
@@ -549,7 +655,7 @@ impl SidebarView {
                         .font_features(tabular_nums())
                         .text_color(theme.text_muted)
                         .flex_shrink_0()
-                        .child(format!("{n}")),
+                        .child(grouped_count(n)),
                 )
             })
             .when(active && manage_id.is_some(), |el| {
@@ -648,7 +754,7 @@ impl SidebarView {
 
     fn render_collapsed_rail(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let theme = self.theme;
-        let show_views = SidebarState::show_views_section(self.overview.as_ref());
+        let show_views = SidebarState::show_views_section(self.overview.as_deref());
         let dot_color = if self.installed_tools > 0 {
             theme.success
         } else {
@@ -727,7 +833,7 @@ impl SidebarView {
                                 let active = self.is_saved_view_row_active(view);
                                 let view_clone = view.clone();
                                 let count =
-                                    SidebarState::view_count(&view.id, self.overview.as_ref());
+                                    SidebarState::view_count(&view.id, self.overview.as_deref());
                                 let tooltip_label: SharedString = match count {
                                     Some(n) => format!("{} ({n})", view.name).into(),
                                     None => view.name.clone().into(),
@@ -833,10 +939,16 @@ impl Render for SidebarView {
         }
 
         let theme = self.theme;
-        let show_views = SidebarState::show_views_section(self.overview.as_ref());
-        let show_tags = SidebarState::show_tags_section(self.overview.as_ref());
+        let show_views = SidebarState::show_views_section(self.overview.as_deref());
+        let show_tags = SidebarState::show_tags_section(self.overview.as_deref());
         let has_secondary_filter = !self.filter.is_empty();
 
+        let step = match self.first_steps {
+            FirstSteps::Connect => Some("1/3  Connect a tool"),
+            FirstSteps::Search => Some("2/3  Run a search"),
+            FirstSteps::Pack => Some("3/3  Copy a pack"),
+            FirstSteps::Done => None,
+        };
         let view_rows: Vec<gpui::AnyElement> = if show_views {
             let mut rows = Vec::with_capacity(self.saved_views.len() + 2);
             rows.push(self.render_nav_row(
@@ -852,19 +964,25 @@ impl Render for SidebarView {
             rows.push(self.render_nav_row(
                 ("sidebar-review", 0),
                 "Review".into(),
-                Some(self.pending_review_count),
+                (self.pending_review_count > 0).then_some(self.pending_review_count),
                 self.active_surface == SidebarSurface::Review,
                 |_, cx| {
                     cx.emit(SidebarEvent::SelectReview);
                 },
                 cx,
             ));
+            let mut projects = Vec::new();
             for (ix, view) in self.saved_views.iter().enumerate() {
                 let active = self.is_saved_view_row_active(view);
-                let count = SidebarState::view_count(&view.id, self.overview.as_ref());
+                let count = SidebarState::view_count(&view.id, self.overview.as_deref());
                 let view_clone = view.clone();
                 let manage_id = (!view.built_in).then(|| view.id.clone());
-                rows.push(self.render_nav_row_with_manage(
+                let target = if view.project_namespace().is_some() {
+                    &mut projects
+                } else {
+                    &mut rows
+                };
+                target.push(self.render_nav_row_with_manage(
                     ("sidebar-view", ix),
                     view.name.clone().into(),
                     count,
@@ -878,6 +996,96 @@ impl Render for SidebarView {
                             filter: Box::new(filter),
                         });
                     },
+                    cx,
+                ));
+            }
+            if !projects.is_empty() {
+                rows.push(
+                    div()
+                        .mt(px(12.))
+                        .mx(px(16.))
+                        .mb(px(4.))
+                        .text_color(theme.text_muted)
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child("Projects")
+                        .into_any_element(),
+                );
+                rows.extend(projects);
+            }
+            if let Some(overview) = self.overview.as_deref()
+                && !overview.namespaces.is_empty()
+            {
+                let spaces = &overview.namespaces;
+                let range = self.state.namespace_range(spaces.len());
+                let pages = spaces.len().div_ceil(NAMESPACES_PER_PAGE);
+                let page = range.start / NAMESPACES_PER_PAGE;
+                rows.push(
+                    div()
+                        .mt(px(12.))
+                        .mx(px(16.))
+                        .h(px(22.))
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .text_color(theme.text_muted)
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child("Namespaces")
+                        .when(pages > 1, |header| {
+                            header.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(3.))
+                                    .font_features(tabular_nums())
+                                    .child(self.namespace_page_button(
+                                        false,
+                                        (page + pages - 1) % pages,
+                                        cx,
+                                    ))
+                                    .child(format!("{}/{}", page + 1, pages))
+                                    .child(self.namespace_page_button(
+                                        true,
+                                        (page + 1) % pages,
+                                        cx,
+                                    )),
+                            )
+                        })
+                        .into_any_element(),
+                );
+                for ix in range {
+                    let facet = &spaces[ix];
+                    let name = facet.name.clone();
+                    let active = self.active_surface == SidebarSurface::Memories
+                        && self.filter.namespace.as_deref() == Some(name.as_str());
+                    rows.push(self.render_nav_row(
+                        ("sidebar-namespace", ix),
+                        name.clone().into(),
+                        Some(facet.count),
+                        active,
+                        move |_, cx| cx.emit(SidebarEvent::ToggleNamespace(name.clone())),
+                        cx,
+                    ));
+                }
+            }
+            if let Some(ns) = self.filter.namespace.as_deref() {
+                let pack = self
+                    .saved_views
+                    .iter()
+                    .any(|v| v.project_namespace() == Some(ns));
+                let title = if pack {
+                    "Project context pack"
+                } else {
+                    "Pin as project"
+                };
+                rows.push(self.render_nav_row(
+                    ("project-action", 0),
+                    title.into(),
+                    None,
+                    false,
+                    move |_, cx| cx.emit(SidebarEvent::Project { pack }),
                     cx,
                 ));
             }
@@ -974,96 +1182,113 @@ impl Render for SidebarView {
                         ),
                 )
             })
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .pt(px(12.))
-                    .flex()
-                    .flex_col()
-                    .when_some(self.overview.as_ref(), |col, ov| {
-                        let count_label = if ov.node_count == 1 {
-                            "memory"
-                        } else {
-                            "memories"
-                        };
-                        let review_count = self.health_review_count;
-                        let status_text = match review_count {
-                            0 => "All caught up".to_string(),
-                            1 => "1 health issue".to_string(),
-                            n => format!("{n} health issues"),
-                        };
-                        let status_color = if review_count > 0 {
-                            theme.accent
-                        } else {
-                            theme.text_muted
-                        };
-                        col.child(
-                            div()
-                                .id("sidebar-store-card")
-                                .focusable()
-                                .cursor_pointer()
-                                .role(Role::Button)
-                                .aria_label("Open health")
-                                .mx(px(8.))
-                                .mb(px(8.))
-                                .px(px(10.))
-                                .py(px(8.))
-                                .rounded(px(8.))
-                                .border_1()
-                                .border_color(gpui::transparent_black())
-                                .hover(move |s| s.bg(theme.bg_hover))
-                                .focus_visible(move |s| s.border_color(theme.accent))
-                                .on_click(cx.listener(|_, _, _, cx| {
-                                    cx.emit(SidebarEvent::OpenHealth);
-                                }))
-                                .flex()
-                                .flex_col()
-                                .gap(px(6.))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_baseline()
-                                        .gap(px(6.))
-                                        .child(
+            .child(div().flex_shrink_0().pt(px(12.)).flex().flex_col().when(
+                self.overview.is_some(),
+                |col| {
+                    let score = self.health_score;
+                    let score_label = score.map_or_else(|| "—".to_string(), |n| format!("{n}/100"));
+                    let review_count =
+                        self.health_review_count + usize::from(self.pending_review_count > 0);
+                    let status_text = match (score, review_count) {
+                        (None, _) => "View health details".to_string(),
+                        (Some(_), 0) => "View report".to_string(),
+                        (_, 1) => "1 issue to review".to_string(),
+                        (_, n) => format!("{} issues to review", grouped_count(n)),
+                    };
+                    let meter_color = match score {
+                        Some(80..) => theme.success,
+                        Some(50..) => theme.accent,
+                        _ => theme.danger,
+                    };
+                    let status_color = if review_count > 0 {
+                        theme.accent
+                    } else {
+                        theme.text_muted
+                    };
+                    col.child(
+                        div()
+                            .id("sidebar-store-card")
+                            .focusable()
+                            .cursor_pointer()
+                            .role(Role::Button)
+                            .aria_label(format!("Store health {score_label}. {status_text}"))
+                            .mx(px(8.))
+                            .mb(px(8.))
+                            .px(px(10.))
+                            .py(px(8.))
+                            .rounded(px(8.))
+                            .border_1()
+                            .border_color(theme.border)
+                            .bg(theme.bg_app)
+                            .hover(move |s| s.bg(theme.bg_hover))
+                            .focus_visible(move |s| s.border_color(theme.accent))
+                            .on_click(cx.listener(|_, _, _, cx| {
+                                cx.emit(SidebarEvent::OpenHealth);
+                            }))
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_baseline()
+                                    .justify_between()
+                                    .gap(px(6.))
+                                    .child(
+                                        div()
+                                            .text_size(px(13.))
+                                            .line_height(px(18.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(theme.text_primary)
+                                            .child("Store health"),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(12.))
+                                            .font_features(tabular_nums())
+                                            .text_color(theme.text_secondary)
+                                            .child(score_label),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .h(px(3.))
+                                    .rounded(px(2.))
+                                    .w_full()
+                                    .bg(theme.border)
+                                    .overflow_hidden()
+                                    .when_some(score, |bar, value| {
+                                        bar.child(
                                             div()
-                                                .text_size(px(20.))
-                                                .line_height(px(24.))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .font_features(tabular_nums())
-                                                .text_color(theme.text_primary)
-                                                .child(SharedString::from(
-                                                    ov.node_count.to_string(),
-                                                )),
+                                                .h_full()
+                                                .rounded(px(2.))
+                                                .bg(meter_color)
+                                                .w(gpui::relative(f32::from(value) / 100.)),
                                         )
-                                        .child(
-                                            div()
-                                                .text_size(px(12.))
-                                                .text_color(theme.text_muted)
-                                                .child(count_label),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(6.))
-                                        .child(
-                                            div()
-                                                .text_size(px(12.))
-                                                .font_weight(FontWeight::MEDIUM)
-                                                .text_color(status_color)
-                                                .truncate()
-                                                .child(SharedString::from(status_text)),
-                                        )
-                                        .child(render_ui_icon(
-                                            UiIcon::ArrowRight,
-                                            11.0,
-                                            theme.text_muted,
-                                        )),
-                                ),
-                        )
-                    }),
-            )
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .child(
+                                        div()
+                                            .text_size(px(12.))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(status_color)
+                                            .truncate()
+                                            .child(SharedString::from(status_text)),
+                                    )
+                                    .child(render_ui_icon(
+                                        UiIcon::ArrowRight,
+                                        11.0,
+                                        theme.text_muted,
+                                    )),
+                            ),
+                    )
+                },
+            ))
             .child(
                 div()
                     .id("sidebar-scroll")
@@ -1112,6 +1337,32 @@ impl Render for SidebarView {
                         )
                         .child(div().flex().flex_col().gap(px(2.)).children(view_rows))
                     })
+                    .when_some(step, |col, label| {
+                        col.child(
+                            div()
+                                .mt(px(12.))
+                                .mx(px(16.))
+                                .text_size(px(12.))
+                                .text_color(theme.text_muted)
+                                .child("Getting started"),
+                        )
+                        .child(self.render_nav_row(
+                            ("first-step", 0),
+                            label.into(),
+                            None,
+                            false,
+                            |_, cx| cx.emit(SidebarEvent::FirstStep(false)),
+                            cx,
+                        ))
+                        .child(self.render_nav_row(
+                            ("skip-step", 0),
+                            "Skip this step".into(),
+                            None,
+                            false,
+                            |_, cx| cx.emit(SidebarEvent::FirstStep(true)),
+                            cx,
+                        ))
+                    })
                     .when(show_tags, |col| {
                         col.child(
                             div()
@@ -1148,7 +1399,7 @@ impl Render for SidebarView {
                                 )),
                         )
                         .when(!self.state.tags_collapsed, |tags_col| {
-                            let total_tags = self.overview.as_ref().map_or(0, |o| o.tags.len());
+                            let total_tags = self.overview.as_deref().map_or(0, |o| o.tags.len());
                             let expanded = self.state.tags_expanded;
                             tags_col
                                 .child(div().flex().flex_col().gap(px(2.)).children(tag_rows))
@@ -1193,6 +1444,7 @@ impl Render for SidebarView {
                 div()
                     .px(px(8.))
                     .py(px(8.))
+                    .flex_shrink_0()
                     .border_t_1()
                     .border_color(theme.border_subtle)
                     .child(
@@ -1236,6 +1488,28 @@ impl Render for SidebarView {
                                         .child(format!("{}", self.installed_tools)),
                                 )
                             }),
+                    )
+                    .child(
+                        div()
+                            .px(px(10.))
+                            .pt(px(7.))
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(keycap("?", &theme))
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(theme.text_muted)
+                                    .child("Shortcuts"),
+                            )
+                            .child(keycap("/", &theme))
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(theme.text_muted)
+                                    .child("Search"),
+                            ),
                     ),
             )
             .into_any_element()
@@ -1244,6 +1518,7 @@ impl Render for SidebarView {
 
 #[derive(Clone, Copy)]
 enum RailIconKind {
+    Folder,
     ExpandSidebar,
     AllMemories,
     Today,
@@ -1278,6 +1553,17 @@ fn render_rail_icon(kind: RailIconKind, color: gpui::Hsla) -> impl IntoElement {
 
             let mut pb = PathBuilder::stroke(px((1.4 * s).clamp(1.2, 2.0)));
             match kind {
+                RailIconKind::Folder => {
+                    pb.move_to(pt(1.5, 3.0));
+                    pb.line_to(pt(6.0, 3.0));
+                    pb.line_to(pt(8.0, 5.0));
+                    pb.line_to(pt(14.5, 5.0));
+                    pb.line_to(pt(14.5, 13.0));
+                    pb.line_to(pt(1.5, 13.0));
+                    pb.close();
+                    pb.move_to(pt(1.5, 6.5));
+                    pb.line_to(pt(14.5, 6.5));
+                }
                 RailIconKind::ExpandSidebar => {
                     pb.move_to(pt(2.5, 3.0));
                     pb.line_to(pt(13.5, 3.0));
@@ -1455,6 +1741,17 @@ mod tests {
             missing_tables: Vec::new(),
             contradiction_node_ids: HashSet::new(),
         }
+    }
+
+    #[test]
+    fn namespace_paging_never_exceeds_the_loaded_facets() {
+        let mut state = SidebarState::default();
+        assert_eq!(state.namespace_range(0), 0..0);
+        assert_eq!(state.namespace_range(9), 0..4);
+        state.namespace_page = 2;
+        assert_eq!(state.namespace_range(9), 8..9);
+        assert_eq!(state.namespace_range(8), 4..8);
+        assert_eq!(state.namespace_range(2), 0..2);
     }
 
     #[test]

@@ -4,7 +4,7 @@ use std::time::Duration;
 use gpui::{
     Animation, AnimationExt, AnyElement, AppContext, Context, Entity, EventEmitter, Focusable,
     FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Role,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder, px,
 };
 
@@ -30,6 +30,16 @@ pub enum PaletteAction {
     SetSort(SortOrder),
     ToggleTheme,
     ToggleRowDensity,
+    /// Change the reading size without changing density.
+    ToggleTextScale,
+    /// Register or release the opt-in system shortcut.
+    ToggleGlobalCapture,
+    /// Open or skip the current getting-started task.
+    FirstStep(bool),
+    /// Save a namespace as a project or preview the selected project's pack.
+    Project {
+        pack: bool,
+    },
     OpenHealth,
     OpenDreamDiff,
     PreviewContext,
@@ -48,6 +58,8 @@ pub enum PaletteAction {
     DeleteSavedView(String),
     OpenShortcuts,
     CopyActiveMarkdown,
+    /// Show the selected row's neighbours in the inspector.
+    Similar,
     OpenHarnesses,
     OpenSettings,
     OptimizeStore,
@@ -55,6 +67,7 @@ pub enum PaletteAction {
     ExportStore(ExportFormat),
     OpenLogs,
     CopyDiagnostics,
+    OpenPerformance,
     ClearFilters,
 }
 
@@ -103,6 +116,8 @@ pub struct CommandPalette {
     input: Entity<TextInput>,
     entries: Vec<PaletteEntry>,
     selected_ix: usize,
+    scroll_handle: ScrollHandle,
+    reveal_selection: bool,
     memories_snapshot: Vec<MemoryListItem>,
     saved_views_snapshot: Vec<SavedView>,
     recent_titles: Vec<String>,
@@ -125,6 +140,7 @@ impl CommandPalette {
             }
             InputEvent::MoveUp => {
                 if !this.entries.is_empty() {
+                    this.reveal_selection = true;
                     this.selected_ix = if this.selected_ix == 0 {
                         this.entries.len() - 1
                     } else {
@@ -135,6 +151,7 @@ impl CommandPalette {
             }
             InputEvent::MoveDown => {
                 if !this.entries.is_empty() {
+                    this.reveal_selection = true;
                     this.selected_ix = (this.selected_ix + 1) % this.entries.len();
                     cx.notify();
                 }
@@ -142,24 +159,26 @@ impl CommandPalette {
             InputEvent::Submit(_) => {
                 if let Some(entry) = this.entries.get(this.selected_ix).cloned() {
                     this.record_recent(&entry);
-                    this.is_open = false;
+                    this.dismiss();
                     cx.emit(PaletteEvent::Execute(entry.action));
                     cx.notify();
                 }
             }
             InputEvent::Cancel => {
-                this.is_open = false;
+                this.dismiss();
                 cx.emit(PaletteEvent::Closed);
                 cx.notify();
             }
             InputEvent::BackspaceWhenEmpty => {}
         });
 
-        let mut palette = Self {
+        Self {
             is_open: false,
             input,
             entries: Vec::new(),
             selected_ix: 0,
+            scroll_handle: ScrollHandle::new(),
+            reveal_selection: false,
             memories_snapshot: Vec::new(),
             saved_views_snapshot: Vec::new(),
             recent_titles: Vec::new(),
@@ -167,9 +186,7 @@ impl CommandPalette {
             has_selection: false,
             theme,
             _subscriptions: vec![sub],
-        };
-        palette.rebuild_entries("");
-        palette
+        }
     }
 
     pub fn set_write_context(
@@ -181,9 +198,11 @@ impl CommandPalette {
         if self.write_mode != write_mode || self.has_selection != has_selection {
             self.write_mode = write_mode;
             self.has_selection = has_selection;
-            let q = self.input.read(cx).text().to_string();
-            self.rebuild_entries(&q);
-            cx.notify();
+            if self.is_open {
+                let q = self.input.read(cx).text().to_string();
+                self.rebuild_entries(&q);
+                cx.notify();
+            }
         }
     }
 
@@ -193,13 +212,12 @@ impl CommandPalette {
 
     pub fn open(
         &mut self,
-        items: &[MemoryListItem],
+        items: Vec<MemoryListItem>,
         saved_views: &[SavedView],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Keep a bounded local slice for instant Ctrl+K jump without duplicating 50k items.
-        self.memories_snapshot = items.iter().take(2000).cloned().collect();
+        self.memories_snapshot = items;
         self.saved_views_snapshot = saved_views.to_vec();
         self.is_open = true;
         self.input.update(cx, |input, cx| input.set_text("", cx));
@@ -211,10 +229,17 @@ impl CommandPalette {
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
         if self.is_open {
-            self.is_open = false;
+            self.dismiss();
             cx.emit(PaletteEvent::Closed);
             cx.notify();
         }
+    }
+
+    fn dismiss(&mut self) {
+        self.is_open = false;
+        self.entries.clear();
+        self.memories_snapshot.clear();
+        self.saved_views_snapshot.clear();
     }
 
     pub fn set_theme(&mut self, theme: ThemePalette, cx: &mut Context<Self>) {
@@ -246,24 +271,29 @@ impl CommandPalette {
             self.has_selection,
         );
         self.selected_ix = 0;
+        self.reveal_selection = true;
     }
 }
 
 /// Pure subsequence + substring matcher returning `(score, matched_byte_ranges)` on `text`.
 pub fn fuzzy_match_ranges(text: &str, query: &str) -> Option<(i32, Vec<Range<usize>>)> {
-    let q_clean: String = query.chars().filter(|c| !c.is_whitespace()).collect();
-    if q_clean.is_empty() {
+    match_needle(text, &palette_needle(query))
+}
+
+fn palette_needle(query: &str) -> String {
+    query
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
+fn match_needle(text: &str, needle_lower: &str) -> Option<(i32, Vec<Range<usize>>)> {
+    if needle_lower.is_empty() {
         return Some((0, Vec::new()));
     }
-    let q_lower: Vec<char> = q_clean.to_ascii_lowercase().chars().collect();
-    let chars: Vec<(usize, char)> = text.char_indices().collect();
 
-    // Fast path: contiguous substring match in lowercase (handles common commands cleanly).
-    let text_lower = text.to_ascii_lowercase();
-    let needle_lower: String = q_lower.iter().collect();
-    if text_lower.len() == text.len()
-        && let Some(pos) = text_lower.find(&needle_lower)
-    {
+    if let Some(pos) = text.to_ascii_lowercase().find(needle_lower) {
         let boundary = pos == 0
             || text[..pos]
                 .chars()
@@ -280,17 +310,15 @@ pub fn fuzzy_match_ranges(text: &str, query: &str) -> Option<(i32, Vec<Range<usi
         return Some((bonus - (pos as i32), ranges));
     }
 
-    let mut qi = 0usize;
+    let mut needle = needle_lower.chars();
+    let mut target = needle.next()?;
+    let mut at_boundary = true;
     let mut ranges: Vec<Range<usize>> = Vec::new();
     let mut score = 40_i32;
     let mut prev_match_ix: Option<usize> = None;
 
-    for (ix, &(byte_start, ch)) in chars.iter().enumerate() {
-        if qi >= q_lower.len() {
-            break;
-        }
-        let lc = ch.to_ascii_lowercase();
-        if lc == q_lower[qi] {
+    for (ix, (byte_start, ch)) in text.char_indices().enumerate() {
+        if ch.to_ascii_lowercase() == target {
             let byte_end = byte_start + ch.len_utf8();
             if let Some(last) = ranges.last_mut()
                 && last.end == byte_start
@@ -302,11 +330,8 @@ pub fn fuzzy_match_ranges(text: &str, query: &str) -> Option<(i32, Vec<Range<usi
 
             if ix == 0 {
                 score += 24;
-            } else {
-                let prev_ch = chars[ix - 1].1;
-                if matches!(prev_ch, ' ' | ':' | '-' | '_' | '/') {
-                    score += 18;
-                }
+            } else if at_boundary {
+                score += 18;
             }
             if let Some(prev) = prev_match_ix
                 && prev + 1 == ix
@@ -315,15 +340,14 @@ pub fn fuzzy_match_ranges(text: &str, query: &str) -> Option<(i32, Vec<Range<usi
             }
             score -= (ix as i32).min(12) / 3;
             prev_match_ix = Some(ix);
-            qi += 1;
+            let Some(next) = needle.next() else {
+                return Some((score, ranges));
+            };
+            target = next;
         }
+        at_boundary = matches!(ch, ' ' | ':' | '-' | '_' | '/');
     }
-
-    if qi == q_lower.len() {
-        Some((score, ranges))
-    } else {
-        None
-    }
+    None
 }
 
 /// Splits `text` into contiguous `(slice, is_bold_match)` runs from sorted byte ranges.
@@ -388,7 +412,7 @@ fn static_palette_commands() -> Vec<PaletteEntry> {
         ("Save current view…", "Keep this search, filter and sort in the sidebar", "View", None, Views, PaletteAction::SaveCurrentView, "bookmark"),
         ("Search syntax", "Scopes like type:, tag:, ns:, is:stale and after:", "Search", Some(k_slash), Views, PaletteAction::OpenSearchSyntax, "help tokens query builder filter"),
         ("Build context pack", "Collect memories for an agent within a token budget", "Context", Some("C"), Actions, PaletteAction::OpenContextPack, "ai prompt copy export what the ai sees"),
-        ("Recall X-Ray & Time-Travel", "Simulate agent recall, inspect ranking signals, and scrub bitemporal history", "Debug", Some("R"), Actions, PaletteAction::OpenRecallLab, "xray simulator time travel as-of bitemporal context window budget u-shape why"),
+        ("Recall Lab", "Simulate recall and compare prompts across budgets, time and muted memories", "Debug", Some("R"), Actions, PaletteAction::OpenRecallLab, "x-ray xray simulator time travel as-of bitemporal context window budget u-shape why baseline"),
         ("Preview context for current view", "Context pack from the memories in this view", "Context", None, Actions, PaletteAction::PreviewContext, "ai sees prompt"),
         ("Pin selected memory", "Add or remove the selection from the context pack", "Context", Some("P"), Actions, PaletteAction::TogglePinSelected, "unpin collect basket"),
         ("Compare with conflicting memory", "Side by side with the memory it contradicts", "Conflict", Some("X"), Actions, PaletteAction::CompareSelected, "contradiction diff versus"),
@@ -396,8 +420,15 @@ fn static_palette_commands() -> Vec<PaletteEntry> {
         ("Store health", "Cleanup suggestions: conflicts, stale and duplicate memories", "Health", None, Actions, PaletteAction::OpenHealth, "fix issues score what to fix"),
         ("Dream diff timeline", "Promotions, merges, decay and conflicts over time", "Timeline", None, Actions, PaletteAction::OpenDreamDiff, "history activity"),
         ("Copy selected memory as Markdown", "Heading, metadata line, body and citation", "Copy", None, Actions, PaletteAction::CopyActiveMarkdown, "clipboard export"),
+        ("Similar memories", "Find neighbours of the selected memory in this namespace", "Inspect", None, Actions, PaletteAction::Similar, "neighbors vectors embeddings"),
         ("Toggle theme", "Switch between dark and light", "Look", None, Actions, PaletteAction::ToggleTheme, "color appearance dark light mode"),
         ("Toggle row density", "Comfortable or compact list rows", "Look", None, Actions, PaletteAction::ToggleRowDensity, "compact spacing"),
+        ("Toggle text scale", "Standard or large reading text", "Look", None, Actions, PaletteAction::ToggleTextScale, "font size zoom"),
+        ("Toggle global capture", "Capture while MemOS is running", "Settings", Some(super::GLOBAL_CAPTURE_LABEL), Actions, PaletteAction::ToggleGlobalCapture, "hotkey system shortcut"),
+        ("Pin as project", "Save the filtered namespace as a project", "Projects", None, Actions, PaletteAction::Project { pack: false }, "namespace bookmark save view"),
+        ("Project context pack", "Preview the full project without temporary filters", "Projects", None, Actions, PaletteAction::Project { pack: true }, "namespace copy context"),
+        ("Getting started", "Open the next checklist step", "Help", None, Actions, PaletteAction::FirstStep(false), "onboarding"),
+        ("Skip this step", "Advance the getting started checklist", "Help", None, Actions, PaletteAction::FirstStep(true), "onboarding"),
         ("Sort by recency", "Most recently updated first", "Sort", None, Actions, PaletteAction::SetSort(SortOrder::Recency), "newest order"),
         ("Sort by importance", "Most important first", "Sort", None, Actions, PaletteAction::SetSort(SortOrder::Importance), "order"),
         ("Sort by trust", "Most trusted first", "Sort", None, Actions, PaletteAction::SetSort(SortOrder::Trust), "order"),
@@ -405,11 +436,13 @@ fn static_palette_commands() -> Vec<PaletteEntry> {
         ("Optimize store", "Add missing read-path indexes. Safe to repeat", "Store", None, Actions, PaletteAction::OptimizeStore, "index speed database"),
         ("Back up store…", "Consistent snapshot plus manifest, like memos backup", "Store", None, Actions, PaletteAction::BackupStore, "backup snapshot copy save restore database"),
         ("Export memories as JSON…", "Every memory in the shape memos export writes", "Export", None, Actions, PaletteAction::ExportStore(ExportFormat::Json), "export download save file json import"),
+        ("Export HTML snapshot", "Includes memory text. Check for private details before sharing.", "Export", None, Actions, PaletteAction::ExportStore(ExportFormat::Html), "offline demo share"),
         ("Export memories as Markdown…", "One Markdown file per memory, like memos export", "Export", None, Actions, PaletteAction::ExportStore(ExportFormat::Markdown), "export download save files markdown md notes obsidian"),
         ("Open settings", "Appearance, store, writing and privacy", "Settings", None, Actions, PaletteAction::OpenSettings, "preferences config write mode"),
         ("Keyboard shortcuts", "Every key the workbench understands", "Help", Some("?"), Actions, PaletteAction::OpenShortcuts, "keys hotkeys"),
         ("Open logs folder", "Rotating logs and local crash reports", "Diagnostics", None, Actions, PaletteAction::OpenLogs, "debug"),
-        ("Copy diagnostics", "Versions, counts and log paths. No memory text", "Diagnostics", None, Actions, PaletteAction::CopyDiagnostics, "support debug"),
+        ("Performance", "Inspect startup, search, paging, inspector and graph timings", "Diagnostics", None, Actions, PaletteAction::OpenPerformance, "latency slow speed debug profile timings benchmark"),
+        ("Copy diagnostics", "Versions and session state. No paths, IDs or memory text", "Diagnostics", None, Actions, PaletteAction::CopyDiagnostics, "support debug"),
     ];
 
     entries
@@ -583,74 +616,47 @@ pub fn filter_palette_entries_full(
         });
     }
 
+    // Score each command once. Exact aliases such as "compact" should beat
+    // a scattered subsequence in an unrelated title.
+    let needle = palette_needle(trimmed);
     for mut cmd in all_cmds {
-        let is_recent = recent_titles.iter().any(|r| r == &cmd.title);
-        if is_recent {
+        if !trimmed.is_empty() {
+            let title_match = match_needle(&cmd.title, &needle);
+            let exact_alias = cmd.keywords.split_whitespace().any(|k| k == q_lower);
+            if let Some((score, ranges)) = title_match {
+                cmd.title_matches = ranges;
+                cmd.match_score = if cmd.title.to_ascii_lowercase().contains(&q_lower) {
+                    score + 340
+                } else {
+                    // Leave room for the 30-point recent-command boost below
+                    // without displacing a literal keyword match.
+                    220 + score.min(100)
+                };
+            } else if cmd.badge.to_ascii_lowercase().contains(&q_lower) {
+                cmd.match_score = 75;
+            } else if keywords_match(cmd.keywords, &q_lower) {
+                cmd.match_score = 60;
+            } else if cmd.subtitle.to_ascii_lowercase().contains(&q_lower) {
+                cmd.match_score = 45;
+            } else {
+                continue;
+            }
+            if exact_alias {
+                cmd.match_score = cmd.match_score.max(360);
+            }
+        }
+
+        if recent_titles.contains(&cmd.title) {
             cmd.group = PaletteGroup::Recent;
         }
-        let target_vec = match cmd.group {
-            PaletteGroup::Recent => &mut recent_matches,
-            PaletteGroup::Views => &mut view_matches,
-            PaletteGroup::Actions | PaletteGroup::Navigate => &mut action_matches,
-        };
-
-        if trimmed.is_empty() {
-            target_vec.push(cmd);
-            continue;
-        }
-
-        if let Some((score, ranges)) = fuzzy_match_ranges(&cmd.title, trimmed) {
-            cmd.match_score = score + if is_recent { 15 } else { 0 };
-            cmd.title_matches = ranges;
-            target_vec.push(cmd);
-        } else if let Some((sub_score, _)) = fuzzy_match_ranges(&cmd.subtitle, trimmed) {
-            cmd.match_score = (sub_score / 2) - 10;
-            target_vec.push(cmd);
-        } else if cmd.badge.to_ascii_lowercase().contains(&q_lower)
-            || keywords_match(cmd.keywords, &q_lower)
-        {
-            cmd.match_score = 10;
-            target_vec.push(cmd);
+        match cmd.group {
+            PaletteGroup::Recent => recent_matches.push(cmd),
+            PaletteGroup::Views => view_matches.push(cmd),
+            PaletteGroup::Actions | PaletteGroup::Navigate => action_matches.push(cmd),
         }
     }
 
     if !trimmed.is_empty() {
-        let re_score = |entries: Vec<PaletteEntry>| -> Vec<PaletteEntry> {
-            entries
-                .into_iter()
-                .filter_map(|mut entry| {
-                    if let Some((s, ranges)) = fuzzy_match_ranges(&entry.title, trimmed) {
-                        let substr_bonus = if entry.title.to_ascii_lowercase().contains(&q_lower) {
-                            120
-                        } else {
-                            0
-                        };
-                        entry.title_matches = ranges;
-                        entry.match_score = s + 220 + substr_bonus;
-                        Some(entry)
-                    } else if entry.badge.to_ascii_lowercase().contains(&q_lower) {
-                        entry.title_matches.clear();
-                        entry.match_score = 75;
-                        Some(entry)
-                    } else if keywords_match(entry.keywords, &q_lower) {
-                        entry.title_matches.clear();
-                        entry.match_score = 60;
-                        Some(entry)
-                    } else if entry.subtitle.to_ascii_lowercase().contains(&q_lower) {
-                        entry.title_matches.clear();
-                        entry.match_score = 45;
-                        Some(entry)
-                    } else {
-                        None
-                    }
-                })
-                .collect()
-        };
-
-        recent_matches = re_score(recent_matches);
-        view_matches = re_score(view_matches);
-        action_matches = re_score(action_matches);
-
         let best_non_recent = view_matches
             .iter()
             .chain(action_matches.iter())
@@ -722,7 +728,7 @@ pub fn filter_palette_entries_full(
 
         let id_match = item.short_id.as_ref().contains(citation_hint)
             || item.id.to_ascii_lowercase().contains(&q_lower);
-        let fuzzy_title = fuzzy_match_ranges(&title, trimmed);
+        let fuzzy_title = match_needle(&title, &needle);
         let ns_match = item.namespace.to_ascii_lowercase().contains(&q_lower);
         if id_match || fuzzy_title.is_some() || ns_match {
             let (score, ranges) = match fuzzy_title {
@@ -808,7 +814,8 @@ impl Render for CommandPalette {
         let mut list_elements: Vec<AnyElement> = Vec::new();
         let mut last_group: Option<PaletteGroup> = None;
 
-        for (ix, entry) in self.entries.iter().take(24).enumerate() {
+        let reveal = std::mem::take(&mut self.reveal_selection);
+        for (ix, entry) in self.entries.iter().enumerate() {
             if last_group != Some(entry.group) {
                 last_group = Some(entry.group);
                 list_elements.push(
@@ -826,6 +833,11 @@ impl Render for CommandPalette {
             }
 
             let selected = ix == self.selected_ix;
+            if selected && reveal {
+                // Section headings are children of the scroller too.
+                self.scroll_handle
+                    .scroll_to_item(if ix == 0 { 0 } else { list_elements.len() });
+            }
             let action = entry.action.clone();
             let title_for_recent = entry.clone();
             let subtitle: SharedString = entry.subtitle.clone().into();
@@ -849,7 +861,7 @@ impl Render for CommandPalette {
                     .when(!selected, |el| el.hover(move |s| s.bg(theme.bg_elevated)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.record_recent(&title_for_recent);
-                        this.is_open = false;
+                        this.dismiss();
                         cx.emit(PaletteEvent::Execute(action.clone()));
                         cx.notify();
                     }))
@@ -1108,6 +1120,7 @@ impl Render for CommandPalette {
                             .child(
                                 div()
                                     .id("palette-list")
+                                    .track_scroll(&self.scroll_handle)
                                     .flex_1()
                                     .min_w(px(0.))
                                     .overflow_y_scroll()
@@ -1247,6 +1260,16 @@ mod tests {
                 .iter()
                 .any(|e| e.action == PaletteAction::CopyActiveMarkdown)
         );
+    }
+
+    #[test]
+    fn exact_density_alias_beats_fuzzy_compare_even_when_recent() {
+        let entries = filter_palette_entries_with_recents(
+            "compact",
+            &[],
+            &["Compare with conflicting memory".into()],
+        );
+        assert_eq!(entries[0].action, PaletteAction::ToggleRowDensity);
     }
 
     #[test]

@@ -1,3 +1,5 @@
+mod atlas;
+
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -15,6 +17,7 @@ use lyon::geom::QuadraticBezierSegment;
 use lyon::math::point as lyon_point;
 use lyon::path::Event as LyonEvent;
 
+use self::atlas::Atlas;
 use crate::core::model::{
     GraphEdgeData, GraphMode, GraphNodeData, GraphSnapshot, short_citation_id,
 };
@@ -59,6 +62,8 @@ pub struct TimelineTick {
 
 #[derive(Clone, Debug)]
 pub struct ComputedLayout {
+    projection_note: Option<String>,
+    labels: LayoutLabels,
     pub mode: GraphMode,
     pub nodes: Vec<PositionedNode>,
     pub edges: Vec<GraphEdgeData>,
@@ -181,6 +186,8 @@ fn hsla_bits(c: Hsla) -> u32 {
 #[derive(Clone)]
 struct CanvasRenderData {
     layout: Arc<ComputedLayout>,
+    order: Option<Arc<Vec<usize>>>,
+    grid: Option<atlas::FloorGrid>,
     viewport: GraphViewport,
     selected_id: Option<String>,
     hovered_node: Option<usize>,
@@ -203,7 +210,7 @@ pub(crate) fn neighborhood(layout: &ComputedLayout, memory_id: &str) -> Option<H
         .position(|n| n.data.memory_id.as_deref() == Some(memory_id))?;
     let mut set = HashSet::new();
     set.insert(center);
-    for e in &layout.edges {
+    for e in layout.edges.iter().filter(|edge| !edge.layout_only) {
         if e.source_idx == center {
             set.insert(e.target_idx);
         } else if e.target_idx == center {
@@ -233,7 +240,7 @@ pub(crate) fn summarize_node(layout: &ComputedLayout, memory_id: &str) -> Option
         .find(|(_, n)| n.data.memory_id.as_deref() == Some(memory_id))?;
     let mut links = 0;
     let mut conflicts = 0;
-    for e in &layout.edges {
+    for e in layout.edges.iter().filter(|edge| !edge.layout_only) {
         if e.source_idx == ix || e.target_idx == ix {
             links += 1;
             if e.is_contradiction {
@@ -255,6 +262,7 @@ pub(crate) fn summarize_node(layout: &ComputedLayout, memory_id: &str) -> Option
 /// Interactive GPUI graph canvas with background force/temporal layout and lyon edges.
 pub struct GraphView {
     mode: GraphMode,
+    atlas: Option<Atlas>,
     layout: Option<Arc<ComputedLayout>>,
     is_loading: bool,
     error: Option<String>,
@@ -422,6 +430,7 @@ impl GraphView {
     pub fn new(mode: GraphMode, theme: ThemePalette) -> Self {
         Self {
             mode,
+            atlas: None,
             layout: None,
             is_loading: true,
             error: None,
@@ -498,7 +507,46 @@ impl GraphView {
         cx.notify();
     }
 
+    pub fn toggle_atlas(&mut self, cx: &mut Context<Self>) {
+        if self.is_loading {
+            return;
+        }
+        self.hovered_node = None;
+        self.hovered_edge = None;
+        self.dragging = false;
+        self.last_drag_pos = None;
+        if let Some(atlas) = self.atlas.take() {
+            self.layout = Some(atlas.flat);
+            self.viewport = atlas.viewport;
+            self.needs_fit_on_bounds = false;
+        } else if matches!(self.mode, GraphMode::Namespace | GraphMode::Contradictions)
+            && let Some(layout) = &self.layout
+            && !layout.nodes.is_empty()
+        {
+            let atlas = Atlas::new(layout.clone(), self.viewport);
+            self.layout = Some(Arc::new(atlas.frame()));
+            self.atlas = Some(atlas);
+            self.constellation = false;
+            self.sync_drift_task(cx);
+            self.fit_view(cx);
+        }
+        self.recompute_focus();
+        cx.notify();
+    }
+
+    pub fn orbit(&mut self, dx: f32, dy: f32, cx: &mut Context<Self>) {
+        if let (Some(atlas), Some(frame)) = (&mut self.atlas, &mut self.layout) {
+            atlas.project(Arc::make_mut(frame), atlas.yaw + dx, atlas.pitch + dy);
+            self.hovered_edge = None;
+            self.hovered_node = None;
+            cx.notify();
+        }
+    }
+
     pub fn fit_view(&mut self, cx: &mut Context<Self>) {
+        if let (Some(atlas), Some(frame)) = (&mut self.atlas, &mut self.layout) {
+            atlas.project(Arc::make_mut(frame), 0.48, -0.42);
+        }
         self.mode_menu_open = false;
         self.needs_fit_on_bounds = true;
         self.fit_to_bounds(None);
@@ -534,7 +582,7 @@ impl GraphView {
     }
 
     pub fn set_constellation(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        if self.no_fun {
+        if self.no_fun || self.atlas.is_some() {
             return;
         }
         if self.constellation != enabled {
@@ -712,6 +760,8 @@ impl GraphView {
     /// Schedule force-directed / temporal layout strictly on GPUI's background executor.
     pub fn apply_snapshot(&mut self, snapshot: GraphSnapshot, cx: &mut Context<Self>) {
         self.mode = snapshot.mode;
+        self.dragging = false;
+        self.last_drag_pos = None;
         self.is_loading = true;
         self.error = None;
         self.hovered_node = None;
@@ -741,8 +791,15 @@ impl GraphView {
                     "graph layout ready"
                 );
                 view.label_cache.borrow_mut().entries.clear();
+                let keep_atlas = view.atlas.take().is_some_and(|previous| {
+                    previous.flat.mode == computed.mode && !computed.nodes.is_empty()
+                });
                 view.layout = Some(Arc::new(computed));
                 view.is_loading = false;
+                if keep_atlas {
+                    view.fit_to_bounds(None);
+                    view.toggle_atlas(cx);
+                }
                 view.recompute_focus();
                 let focus_id = if std::mem::take(&mut view.pending_center_on_load) {
                     selected_id.as_deref()
@@ -811,6 +868,11 @@ impl GraphView {
                 let dx = event.position.x.as_f32() - prev.x.as_f32();
                 let dy = event.position.y.as_f32() - prev.y.as_f32();
                 self.drag_distance += (dx * dx + dy * dy).sqrt();
+                if self.atlas.is_some() && !event.modifiers.shift {
+                    self.last_drag_pos = Some(event.position);
+                    self.orbit(dx * 0.009, -dy * 0.009, cx);
+                    return;
+                }
                 self.viewport.pan_x = (self.viewport.pan_x + dx / self.viewport.zoom)
                     .clamp(-MAX_PAN_WORLD, MAX_PAN_WORLD);
                 self.viewport.pan_y = (self.viewport.pan_y + dy / self.viewport.zoom)
@@ -831,6 +893,7 @@ impl GraphView {
             event.position,
             self.constellation,
             self.drift_phase,
+            self.atlas.as_ref().map(|a| a.order.as_slice()),
         );
         let edge_hit = if node_hit.is_none() {
             hit_test_edge(
@@ -876,6 +939,7 @@ impl GraphView {
             event.position,
             self.constellation,
             self.drift_phase,
+            self.atlas.as_ref().map(|a| a.order.as_slice()),
         ) && let Some(node) = layout.nodes.get(node_ix)
         {
             if let Some(memory_id) = &node.data.memory_id {
@@ -988,7 +1052,9 @@ impl GraphView {
         if !summary.group.trim().is_empty() && summary.group != summary.node_type {
             facts.push(summary.group.clone());
         }
-        if summary.created_at > 0 {
+        if self.atlas.is_some() {
+            facts.push(atlas::date(summary.created_at));
+        } else if summary.created_at > 0 {
             facts.push(format!(
                 "{} old",
                 crate::core::model::format_relative_age(summary.created_at, now_ms)
@@ -1186,17 +1252,13 @@ impl Render for GraphView {
         });
 
         let legend_entries: Vec<(String, Hsla)> = if let Some(layout) = &self.layout {
-            let mut seen = std::collections::BTreeSet::new();
-            let mut entries = Vec::new();
-            for node in &layout.nodes {
-                let ty = node.data.node_type.trim();
-                if !ty.is_empty() && seen.insert(ty.to_string()) {
-                    entries.push((ty.to_string(), theme.type_color(ty)));
-                }
-            }
-            entries.sort_by(|a, b| a.0.cmp(&b.0));
-            entries.truncate(4);
-            if layout.nodes.iter().any(|n| n.data.has_contradiction) {
+            let mut entries: Vec<_> = layout
+                .labels
+                .types
+                .iter()
+                .map(|ty| (ty.clone(), theme.type_color(ty)))
+                .collect();
+            if layout.labels.conflicts {
                 entries.push(("contradiction".to_string(), theme.danger));
             }
             entries
@@ -1209,21 +1271,22 @@ impl Render for GraphView {
             // what matched; use the store-side total so a clustered 50k store
             // does not read as "1,936 memories".
             let total = l.total_matching_nodes.max(l.nodes.len());
+            let links = l.edges.iter().filter(|e| !e.layout_only).count();
             if l.clustered_nodes > 0 {
                 SharedString::from(format!(
                     "{} memories · {} links · {} grouped",
-                    total,
-                    l.edges.len(),
-                    l.clustered_nodes
+                    total, links, l.clustered_nodes
                 ))
             } else {
-                SharedString::from(format!("{} memories · {} links", total, l.edges.len()))
+                SharedString::from(format!("{total} memories · {links} links"))
             }
         });
         let has_legend = !legend_entries.is_empty();
 
         let render_data = self.layout.as_ref().map(|layout| CanvasRenderData {
             layout: layout.clone(),
+            order: self.atlas.as_ref().map(|a| a.order.clone()),
+            grid: self.atlas.as_ref().map(|a| a.grid.clone()),
             viewport: self.viewport,
             selected_id: self.selected_id.clone(),
             hovered_node: self.hovered_node,
@@ -1405,6 +1468,30 @@ impl Render for GraphView {
                     .justify_between()
                     .gap(px(8.))
                     .child(mode_control)
+                    .when(
+                        matches!(self.mode, GraphMode::Namespace | GraphMode::Contradictions),
+                        |bar| {
+                            use crate::ui::views::kit::{ButtonKind, button};
+                            let depth = self.atlas.is_some();
+                            bar.child(
+                                button(
+                                    "graph-atlas",
+                                    if depth { "Back to 2D" } else { "3D Preview" },
+                                    if depth {
+                                        ButtonKind::Primary
+                                    } else {
+                                        ButtonKind::Secondary
+                                    },
+                                    &theme,
+                                )
+                                .tooltip(tooltip_view(
+                                    "Memory Atlas (D): drag to orbit, Shift-drag to pan",
+                                    theme,
+                                ))
+                                .on_click(cx.listener(|this, _, _, cx| this.toggle_atlas(cx))),
+                            )
+                        },
+                    )
                     .child(
                         div()
                             .min_w(px(0.))
@@ -1440,6 +1527,20 @@ impl Render for GraphView {
                                 )
                             }),
                     ),
+            )
+            .when_some(
+                self.layout.as_ref().and_then(|l| l.projection_note.clone()),
+                |el, note| {
+                    el.child(
+                        div()
+                            .px(px(14.))
+                            .py(px(5.))
+                            .text_size(px(12.))
+                            .text_color(theme.text_secondary)
+                            .bg(theme.bg_panel)
+                            .child(note),
+                    )
+                },
             )
             .child(
                 div()
@@ -1550,6 +1651,31 @@ impl Render for GraphView {
                         }
                     })
                     .child(self.render_zoom_cluster(cx))
+                    .when_some(
+                        self.atlas.as_ref().filter(|_| !inspector_shown),
+                        |el, atlas| {
+                            el.child(
+                                div()
+                                    .absolute()
+                                    .top(px(10.))
+                                    .left(px(12.))
+                                    .text_size(px(12.))
+                                    .text_color(theme.text_secondary)
+                                    .bg(theme.bg_panel)
+                                    .rounded(px(6.))
+                                    .px(px(9.))
+                                    .py(px(5.))
+                                    .child(if compact_toolbar {
+                                        "Memory Atlas   /   Drag to orbit".to_string()
+                                    } else {
+                                        format!(
+                                            "Memory Atlas   /   {}   /   Drag to orbit",
+                                            atlas.legend
+                                        )
+                                    }),
+                            )
+                        },
+                    )
                     .when_some(inspector, |el, card| el.child(card))
                     .when(self.is_loading, |el| {
                         el.child(
@@ -1624,12 +1750,51 @@ impl Render for GraphView {
     }
 }
 
+// These depend only on the snapshot, not on pan, zoom, theme or 3D projection.
+#[derive(Clone, Debug, Default)]
+struct LayoutLabels {
+    types: Vec<String>,
+    conflicts: bool,
+    ambient: Vec<usize>,
+}
+
+impl LayoutLabels {
+    fn new(nodes: &[GraphNodeData]) -> Self {
+        let mut types = std::collections::BTreeSet::new();
+        let mut ambient = Vec::with_capacity(7);
+        let mut conflicts = false;
+        for (ix, node) in nodes.iter().enumerate() {
+            conflicts |= node.has_contradiction;
+            let ty = node.node_type.trim();
+            if !ty.is_empty() {
+                types.insert(ty);
+            }
+            if node.cluster_count > 1 || !node.label.trim().is_empty() {
+                let at = ambient.partition_point(|&other: &usize| {
+                    nodes[other].importance.total_cmp(&node.importance).is_ge()
+                });
+                if at < 6 {
+                    ambient.insert(at, ix);
+                    ambient.truncate(6);
+                }
+            }
+        }
+        Self {
+            types: types.into_iter().take(4).map(str::to_owned).collect(),
+            conflicts,
+            ambient,
+        }
+    }
+}
+
 /// Computes deterministic background layout (< 500 ms for 2,000 nodes via spatial grid repulsion).
 pub fn compute_graph_layout(snapshot: &GraphSnapshot) -> ComputedLayout {
     let start = Instant::now();
     let n = snapshot.nodes.len();
     if n == 0 {
         return ComputedLayout {
+            projection_note: snapshot.projection_note.clone(),
+            labels: LayoutLabels::default(),
             mode: snapshot.mode,
             nodes: Vec::new(),
             edges: Vec::new(),
@@ -1762,8 +1927,9 @@ pub fn compute_graph_layout(snapshot: &GraphSnapshot) -> ComputedLayout {
                     while j_idx >= 0 {
                         let j = j_idx as usize;
                         j_idx = next_in_cell[j];
+                        // Insertion at the head makes each chain strictly descending.
                         if j <= i {
-                            continue;
+                            break;
                         }
                         let mut dx = pos_x[i] - pos_x[j];
                         let mut dy = pos_y[i] - pos_y[j];
@@ -2191,6 +2357,8 @@ fn finalize_layout(
     group_labels.truncate(16);
 
     ComputedLayout {
+        projection_note: snapshot.projection_note.clone(),
+        labels: LayoutLabels::new(&snapshot.nodes),
         mode: snapshot.mode,
         nodes,
         edges: snapshot.edges.clone(),
@@ -2261,7 +2429,20 @@ fn hit_test_node(
     mouse: Point<Pixels>,
     constellation: bool,
     drift_phase: f32,
+    order: Option<&[usize]>,
 ) -> Option<usize> {
+    if let Some(order) = order {
+        // Walk the actual paint stack from front to back, not nearest center.
+        return order.iter().rev().copied().find(|&ix| {
+            let node = &layout.nodes[ix];
+            let center = vp.world_to_screen(bounds, node.x, node.y);
+            let r = (node.radius * vp.zoom).clamp(3., 44.);
+            (mouse.x - center.x)
+                .as_f32()
+                .hypot((mouse.y - center.y).as_f32())
+                <= r
+        });
+    }
     let mut best: Option<(usize, f32)> = None;
     for (ix, node) in layout.nodes.iter().enumerate() {
         let (wx, wy) = node_world_pos(node, ix, constellation, drift_phase);
@@ -2293,6 +2474,9 @@ fn hit_test_edge(
     let my = mouse.y.as_f32();
 
     for (ix, edge) in layout.edges.iter().enumerate() {
+        if edge.layout_only {
+            continue;
+        }
         let Some((p0, ctrl, p1)) =
             edge_bezier_points(layout, edge, ix, vp, bounds, constellation, drift_phase)
         else {
@@ -2355,6 +2539,17 @@ fn paint_graph_canvas(
     let text_style = window.text_style();
     let font = text_style.font();
     let vp = data.viewport;
+
+    if let Some(lines) = &data.grid {
+        let mut grid = PathBuilder::stroke(px(1.));
+        for &[(x0, y0), (x1, y1)] in lines.iter() {
+            grid.move_to(vp.world_to_screen(bounds, x0, y0));
+            grid.line_to(vp.world_to_screen(bounds, x1, y1));
+        }
+        if let Ok(path) = grid.build() {
+            window.paint_path(path, theme.graph_grid);
+        }
+    }
 
     if data.layout.mode == GraphMode::Temporal && !data.layout.timeline_ticks.is_empty() {
         let mut grid_pb = PathBuilder::stroke(px(1.0));
@@ -2442,6 +2637,9 @@ fn paint_graph_canvas(
     let mut active_edges: Vec<ActiveEdge> = Vec::new();
 
     for (ix, edge) in data.layout.edges.iter().enumerate() {
+        if edge.layout_only {
+            continue;
+        }
         let Some((p0, ctrl, p1)) = edge_bezier_points(
             &data.layout,
             edge,
@@ -2608,21 +2806,7 @@ fn paint_graph_canvas(
         }
     }
 
-    let mut ranked: Vec<(usize, f32)> = data
-        .layout
-        .nodes
-        .iter()
-        .enumerate()
-        .filter(|(_, n)| !n.data.label.trim().is_empty() || n.data.cluster_count > 1)
-        .map(|(ix, n)| (ix, n.data.importance))
-        .collect();
-    ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    let ambient_label_cap = 6;
-    let top_label_indices: std::collections::HashSet<usize> = ranked
-        .into_iter()
-        .take(ambient_label_cap)
-        .map(|(ix, _)| ix)
-        .collect();
+    let top_label_indices = &data.layout.labels.ambient;
 
     struct PendingNodeLabel {
         priority: bool,
@@ -2634,7 +2818,12 @@ fn paint_graph_canvas(
     }
     let mut pending_labels: Vec<PendingNodeLabel> = Vec::new();
 
-    for (ix, node) in data.layout.nodes.iter().enumerate() {
+    for position in 0..data.layout.nodes.len() {
+        let ix = data
+            .order
+            .as_ref()
+            .map_or(position, |order| order[position]);
+        let node = &data.layout.nodes[ix];
         let (wx, wy) = node_world_pos(node, ix, data.constellation, data.drift_phase);
         let sp = vp.world_to_screen(bounds, wx, wy);
         let r = (node.radius * vp.zoom).clamp(3.0, 44.0);
@@ -2730,6 +2919,26 @@ fn paint_graph_canvas(
             border_color,
             Default::default(),
         ));
+        if data.order.is_some() && !dimmed && r >= 6. {
+            // A small offset cap gives the near nodes a consistent light direction.
+            let cap_r = r * 0.62;
+            let cap = Bounds::new(
+                point(sp.x - px(cap_r + r * 0.14), sp.y - px(cap_r + r * 0.19)),
+                size(px(cap_r * 2.), px(cap_r * 2.)),
+            );
+            window.paint_quad(quad(
+                cap,
+                px(cap_r),
+                Hsla {
+                    l: (fill_color.l + 0.16).min(1.),
+                    a: 0.72,
+                    ..fill_color
+                },
+                px(0.),
+                gpui::transparent_black(),
+                Default::default(),
+            ));
+        }
         // Labels steer around node circles as well as other labels, so a long
         // label never runs under a neighbouring node.
         occupied.push((
@@ -2744,13 +2953,17 @@ fn paint_graph_canvas(
             && sp.y.as_f32() >= t + 4.0
             && sp.y.as_f32() <= b - 4.0;
         let show_node_label = !dimmed
-            && should_show_node_label(
-                node_in_canvas,
-                is_selected,
-                is_hovered,
-                vp.zoom,
-                top_label_indices.contains(&ix),
-            );
+            && ((data.order.is_some()
+                && data.layout.nodes.len() <= 24
+                && node_in_canvas
+                && (node.data.has_contradiction || data.focus.is_some()))
+                || should_show_node_label(
+                    node_in_canvas,
+                    is_selected,
+                    is_hovered,
+                    vp.zoom,
+                    top_label_indices.contains(&ix),
+                ));
         if show_node_label {
             if node.data.cluster_count > 1 {
                 let count_txt: SharedString = format!("+{}", node.data.cluster_count).into();
@@ -3029,8 +3242,100 @@ mod tests {
     use super::*;
 
     #[test]
+    fn graph_labels_skip_empty_text_and_break_importance_ties_by_index() {
+        let nodes = (0..9)
+            .map(|i| GraphNodeData {
+                key: i.to_string(),
+                memory_id: Some(i.to_string()),
+                label: if i == 0 { " " } else { "Note" }.into(),
+                group: "Work".into(),
+                node_type: if i == 8 { " task " } else { "fact" }.into(),
+                importance: if i == 8 { 1.0 } else { 0.5 },
+                created_at: 0,
+                cluster_count: 1,
+                has_contradiction: i == 7,
+            })
+            .collect();
+        let layout = compute_graph_layout(&GraphSnapshot {
+            projection_note: None,
+            mode: GraphMode::Namespace,
+            total_matching_nodes: 9,
+            clustered_nodes: 0,
+            nodes,
+            edges: Vec::new(),
+        });
+        assert_eq!(layout.labels.ambient, [8, 1, 2, 3, 4, 5]);
+        assert_eq!(layout.labels.types, ["fact", "task"]);
+        assert!(layout.labels.conflicts);
+    }
+
+    #[test]
+    fn atlas_pick_and_focus_use_depth_and_evidence() {
+        let mut layout = compute_graph_layout(&GraphSnapshot {
+            projection_note: None,
+            mode: GraphMode::Namespace,
+            total_matching_nodes: 3,
+            clustered_nodes: 0,
+            nodes: (0..3)
+                .map(|i| GraphNodeData {
+                    key: format!("note-{i}"),
+                    memory_id: Some(i.to_string()),
+                    label: "Sample".into(),
+                    group: "Same".into(),
+                    node_type: "fact".into(),
+                    importance: 0.7,
+                    created_at: [10, 20, 0][i],
+                    cluster_count: 1,
+                    has_contradiction: false,
+                })
+                .collect(),
+            edges: (0..2)
+                .map(|i| GraphEdgeData {
+                    source_idx: i,
+                    target_idx: i + 1,
+                    relation: "timeline".into(),
+                    layout_only: i == 1,
+                    weight: 1.,
+                    is_contradiction: false,
+                })
+                .collect(),
+        });
+        assert_eq!(neighborhood(&layout, "1").unwrap(), HashSet::from([0, 1]));
+        assert_eq!(summarize_node(&layout, "1").unwrap().links, 1);
+        for node in &mut layout.nodes {
+            node.x = 0.;
+            node.y = 0.;
+        }
+        layout.min_x = -10.;
+        layout.min_y = -10.;
+        layout.max_x = 10.;
+        layout.max_y = 10.;
+        let mut atlas = Atlas::new(Arc::new(layout), GraphViewport::default());
+        let mut frame = atlas.frame();
+        atlas.project(&mut frame, 0., 0.);
+        assert_eq!(atlas.order.as_slice(), &[0, 2, 1]);
+        assert!(frame.nodes[1].radius > frame.nodes[0].radius);
+        assert_eq!(frame.edges.len(), 1);
+        let bounds = Bounds::new(point(px(0.), px(0.)), size(px(100.), px(100.)));
+        let hit = hit_test_node(
+            &frame,
+            GraphViewport::default(),
+            bounds,
+            point(px(50.), px(50.)),
+            false,
+            0.,
+            Some(&atlas.order),
+        );
+        assert_eq!(hit, Some(1));
+        atlas.project(&mut frame, 0.65, -0.2);
+        assert!(frame.nodes[1].x > frame.nodes[0].x);
+        assert_eq!(atlas.flat.nodes[1].x, 0.);
+    }
+
+    #[test]
     fn temporal_layout_orders_chronologically_and_2k_layout_stays_finite() {
         let temporal = GraphSnapshot {
+            projection_note: None,
             mode: GraphMode::Temporal,
             nodes: (0..12)
                 .map(|i| GraphNodeData {
@@ -3057,6 +3362,7 @@ mod tests {
 
         // Single-group worst-case 2,000-node layout
         let dense = GraphSnapshot {
+            projection_note: None,
             mode: GraphMode::Namespace,
             nodes: (0..2_000)
                 .map(|i| GraphNodeData {
@@ -3073,6 +3379,7 @@ mod tests {
                 .collect(),
             edges: (0..1_999)
                 .map(|i| GraphEdgeData {
+                    layout_only: false,
                     source_idx: i,
                     target_idx: i + 1,
                     relation: "relates".to_string(),
@@ -3129,6 +3436,8 @@ mod tests {
             });
         }
         let layout = ComputedLayout {
+            projection_note: None,
+            labels: LayoutLabels::default(),
             mode: GraphMode::Namespace,
             nodes,
             edges: Vec::new(),
@@ -3173,6 +3482,7 @@ mod tests {
     #[test]
     fn temporal_layout_spreads_equal_timestamps_without_exact_overlap() {
         let equal_ts = GraphSnapshot {
+            projection_note: None,
             mode: GraphMode::Temporal,
             nodes: (0..18)
                 .map(|i| GraphNodeData {
@@ -3244,6 +3554,7 @@ mod tests {
             });
         }
         let snapshot = GraphSnapshot {
+            projection_note: None,
             mode: GraphMode::Temporal,
             nodes,
             edges: Vec::new(),

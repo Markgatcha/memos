@@ -1634,7 +1634,15 @@ mod tests {
         fs::create_dir_all(tmp.join(".dsh")).unwrap();
         fs::write(tmp.join(".dsh/cordis.patch.yml"), "- insert: []\n").unwrap();
 
-        let adapters = adapters_for_home(tmp.clone());
+        // This fixture tests config shapes, not installed binaries. Inheriting
+        // PATH here races the discovery test and can launch the host's OpenCode.
+        let adapters: Vec<_> = all_specs()
+            .into_iter()
+            .map(|spec| {
+                ScaffoldAdapter::new(spec, tmp.clone(), Some(tmp.clone().into_os_string()))
+                    .with_system_dirs(false)
+            })
+            .collect();
         assert_eq!(adapters.len(), 16);
 
         let ids: Vec<&str> = adapters.iter().map(|a| a.id()).collect();

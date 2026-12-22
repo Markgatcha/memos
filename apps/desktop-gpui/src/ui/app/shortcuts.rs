@@ -34,8 +34,18 @@ impl MemOSApp {
                     self.set_notice("Select a memory to pin it", cx);
                 }
             }
+            "x" if self.selected_id.is_none() && self.show_sample_guide() => {
+                self.open_sample_conflict(window, cx)
+            }
             "x" => self.compare_selected(window, cx),
             "i" => self.toggle_inspector(cx),
+            "d" if self.is_graph_visible() => {
+                self.graph_view.update(cx, |g, cx| g.toggle_atlas(cx));
+            }
+            "[" | "]" if self.is_graph_visible() => {
+                let dx = if key == "[" { -0.15 } else { 0.15 };
+                self.graph_view.update(cx, |g, cx| g.orbit(dx, 0., cx));
+            }
             "f" if self.active_surface == WorkspaceSurface::Memories
                 && self.view_mode == ViewMode::Graph =>
             {
@@ -116,6 +126,7 @@ pub(crate) fn shortcut_groups() -> Vec<ShortcutGroup> {
                 ("Today", vec![m, "3"]),
                 ("Review", vec![m, "4"]),
                 ("Command palette", vec![m, "K"]),
+                ("Settings", vec![m, ","]),
             ],
         ),
         (
@@ -130,11 +141,18 @@ pub(crate) fn shortcut_groups() -> Vec<ShortcutGroup> {
             "Work with memories",
             vec![
                 ("Capture a memory", vec![m, "N"]),
-                ("Save capture", vec![m, "Enter"]),
+                ("Send capture to Review", vec![m, "Enter"]),
+                (
+                    "Global capture (opt-in)",
+                    crate::ui::views::GLOBAL_CAPTURE_LABEL.split('+').collect(),
+                ),
                 ("Context pack", vec!["C"]),
-                ("Recall X-Ray & Time-Travel", vec!["R"]),
+                ("Recall Lab", vec!["R"]),
+                ("Set or clear baseline in Recall Lab", vec![m, "B"]),
+                ("Show changes in Recall Lab", vec![m, "D"]),
                 ("Pin to context pack", vec!["P"]),
                 ("Compare with conflict", vec!["X"]),
+                ("Keyboard shortcuts sheet", vec!["?"]),
             ],
         ),
         (
@@ -142,6 +160,8 @@ pub(crate) fn shortcut_groups() -> Vec<ShortcutGroup> {
             vec![
                 ("Step through nodes", vec!["←", "→"]),
                 ("Focus neighborhood", vec!["F"]),
+                ("3D preview (Namespace / Contradictions)", vec!["D"]),
+                ("Orbit left / right", vec!["[", "]"]),
                 ("Zoom in / out", vec!["+", "-"]),
                 ("Fit to view", vec!["0"]),
             ],

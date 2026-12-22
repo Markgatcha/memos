@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::{
     Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, div, px,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 
 use super::MemOSApp;
@@ -94,11 +94,11 @@ impl MemOSApp {
                 .spawn(async move {
                     match job {
                         ExportJob::Export(format) => {
-                            export::export_store(&db_path, format, &target).map(|r| r.summary())
+                            export::export_store(&db_path, format, &target)
+                                .map(|r| (r.summary(), None))
                         }
-                        ExportJob::Backup => {
-                            export::backup_store(&db_path, &target).map(|r| r.summary())
-                        }
+                        ExportJob::Backup => export::backup_store(&db_path, &target)
+                            .map(|r| (r.summary(), Some(r.path))),
                     }
                 })
                 .await;
@@ -106,7 +106,12 @@ impl MemOSApp {
             let _ = this.update(cx, |app, cx| {
                 app.export_in_flight = None;
                 match res {
-                    Ok(summary) => app.set_notice(summary, cx),
+                    Ok((summary, path)) => {
+                        if path.is_some() {
+                            app.verified_backup = path;
+                        }
+                        app.set_notice(summary, cx);
+                    }
                     Err(err) => {
                         tracing::warn!(error = %err, ?job, "export job failed");
                         app.set_notice(err.ui_summary(), cx);
@@ -161,6 +166,30 @@ impl MemOSApp {
             .items_center()
             .justify_start()
             .gap(px(8.))
+            .flex_wrap()
+            .when_some(self.verified_backup.clone(), |row, path| {
+                row.child(
+                    crate::ui::views::kit::button(
+                        "inspect-backup",
+                        "Open backup read-only",
+                        crate::ui::views::kit::ButtonKind::Subtle,
+                        &theme,
+                    )
+                    .on_click(cx.listener(move |app, _, _, cx| {
+                        if std::env::current_exe()
+                            .and_then(|exe| {
+                                std::process::Command::new(exe)
+                                    .arg("--open-backup")
+                                    .arg(&path)
+                                    .spawn()
+                            })
+                            .is_err()
+                        {
+                            app.set_notice("Could not start the backup viewer", cx);
+                        }
+                    })),
+                )
+            })
             .child(button(
                 "settings-backup-store",
                 ExportJob::Backup,
@@ -175,6 +204,14 @@ impl MemOSApp {
                 "Export JSON…",
                 "Export every memory as JSON",
                 "Same shape as memos export; memos import reads it back",
+                cx,
+            ))
+            .child(button(
+                "settings-export-html",
+                ExportJob::Export(ExportFormat::Html),
+                "Export HTML...",
+                "Export memory text as an offline HTML snapshot",
+                "Includes memory text. Check the file for private information before sharing.",
                 cx,
             ))
             .child(button(

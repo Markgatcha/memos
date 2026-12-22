@@ -10,7 +10,7 @@ use std::time::Instant;
 static BENCH_LOCK: Mutex<()> = Mutex::new(());
 
 use memos_desktop::core::db::{
-    DEFAULT_GRAPH_NODE_CAP, LIST_NEXT_PAGE_SIZE, LIST_PAGE_SIZE, ReadOnlyStore,
+    DEFAULT_GRAPH_NODE_CAP, LIST_NEXT_PAGE_SIZE, LIST_PAGE_SIZE, ListCursor, ReadOnlyStore,
 };
 use memos_desktop::core::model::{GraphMode, QueryFilter};
 use memos_desktop::ui::views::graph::compute_graph_layout;
@@ -299,6 +299,78 @@ fn current_rss_bytes() -> Option<u64> {
     Some(kb * 1024)
 }
 
+// Exercise the expensive case where a search matches far more rows than
+// the graph can display. Time the DB work separately from layout.
+fn bench_broad_search(store: &ReadOnlyStore, overview: &memos_desktop::core::model::DbOverview) {
+    let filter = QueryFilter {
+        query: "Milestone".into(),
+        ..Default::default()
+    };
+    let start = Instant::now();
+    let (page, count) = store.first_list_page(&filter, overview).unwrap();
+    let list_ms = start.elapsed().as_secs_f64() * 1000.0;
+    assert_eq!(count, overview.node_count);
+    assert!(page.has_more);
+
+    let start = Instant::now();
+    let graph = store
+        .load_graph_snapshot(
+            GraphMode::Namespace,
+            &filter,
+            &overview.contradiction_node_ids,
+            DEFAULT_GRAPH_NODE_CAP,
+        )
+        .unwrap();
+    let graph_ms = start.elapsed().as_secs_f64() * 1000.0;
+    assert_eq!(graph.total_matching_nodes, count);
+    assert_eq!(
+        graph.nodes.iter().map(|n| n.cluster_count).sum::<usize>(),
+        count
+    );
+    assert_eq!(graph.nodes[0].memory_id.as_ref(), Some(&page.items[0].id));
+    println!(
+        "BENCH_BROAD_SEARCH: rows={count}, list_and_count_ms={list_ms:.2}, graph_query_ms={graph_ms:.2}"
+    );
+}
+
+/// Measure an actual 250-row continuation, excluding fixture setup and the
+/// jump to the anchor. Check both ends so an empty page cannot look fast.
+fn bench_scroll(store: &ReadOnlyStore, overview: &memos_desktop::core::model::DbOverview) {
+    let filter = QueryFilter::default();
+    for depth in [500, 5_000, 45_000] {
+        let anchor = overview.node_count - depth + 1;
+        let id = |n: usize| format!("{n:08x}-0000-4000-8000-{n:012x}");
+        let cursor = ListCursor {
+            id: id(anchor),
+            updated_at: 1_700_000_000_000 + (anchor - 1) as i64 * 60_000,
+            importance: 0.0,
+            trust_score: 0.0,
+            fts_or_fallback: false,
+        };
+        let mut samples = [0u128; 11];
+        for sample in &mut samples {
+            let start = Instant::now();
+            let page = store
+                .query_nodes_page(
+                    &filter,
+                    &overview.contradiction_node_ids,
+                    Some(&cursor),
+                    LIST_NEXT_PAGE_SIZE,
+                )
+                .unwrap();
+            *sample = start.elapsed().as_micros();
+            assert_eq!(page.items.len(), LIST_NEXT_PAGE_SIZE);
+            assert_eq!(page.items[0].id, id(anchor - 1));
+            assert_eq!(
+                page.items.last().unwrap().id,
+                id(anchor - LIST_NEXT_PAGE_SIZE)
+            );
+        }
+        samples.sort_unstable();
+        println!("BENCH_SCROLL: depth={depth}, page_us={}", samples[5]);
+    }
+}
+
 #[test]
 fn smoke_10k_nodes_startup_search_p95_and_graph_layout() {
     let _guard = BENCH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -485,6 +557,7 @@ fn smoke_10k_nodes_startup_search_p95_and_graph_layout() {
         );
     }
 
+    bench_broad_search(&store, &overview);
     drop(detail);
     drop(items);
     drop(store);
@@ -572,6 +645,8 @@ fn smoke_50k_nodes_resident_memory_under_200mb() {
         );
     }
 
+    bench_broad_search(&store, &overview);
+    bench_scroll(&store, &overview);
     drop(items);
     drop(store);
     let _ = fs::remove_file(&db_path);

@@ -17,7 +17,7 @@ pub const FALLBACK_WRITER_COMMAND: &str = "memos mcp";
 pub const MCP_PROTOCOL_VERSION: &str = "2026-07-28";
 pub const LEGACY_MCP_PROTOCOL_VERSION: &str = "2025-11-25";
 pub const MCP_CLIENT_NAME: &str = "memos-desktop";
-pub const MCP_CLIENT_VERSION: &str = "0.1.0";
+pub const MCP_CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const MCP_META_PROTOCOL_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
 pub const MCP_META_CLIENT_INFO: &str = "io.modelcontextprotocol/clientInfo";
 pub const MCP_META_CLIENT_CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
@@ -1580,6 +1580,11 @@ pub fn build_writer_args(
 }
 
 fn spawn_stdio_session(config: &WriteBridgeConfig) -> Result<JsonRpcSession, BridgeError> {
+    if crate::core::settings::in_flatpak() {
+        return Err(BridgeError::InvalidCommand {
+            reason: "Flatpak is read-only. Use the native package to enable writing.".into(),
+        });
+    }
     let (prog_raw, args) = build_writer_args(&config.command, &config.db_path)?;
     let program = resolve_executable(&prog_raw, env::var_os("PATH").as_ref());
 
@@ -2121,18 +2126,13 @@ pub fn detect_local_writer() -> Option<DetectedLocalWriter> {
 }
 
 /// Preferred writer command: local `memos` on PATH -> repo `dist/cli.js mcp` -> `npx -y @mem-os/sdk mcp`.
-/// Inside a Flatpak sandbox nothing on the host PATH is reachable, so the
-/// fallback escapes through the portal: `flatpak-spawn --host …` (requires
-/// the `--talk-name=org.freedesktop.Flatpak` finish-arg and a host `npx`).
 pub fn recommended_writer_command() -> String {
-    let host_command = detect_local_writer()
-        .map(|d| d.command)
-        .unwrap_or_else(|| DEFAULT_WRITER_COMMAND.to_string());
-    if std::env::var_os("FLATPAK_ID").is_some() {
-        format!("flatpak-spawn --host {host_command}")
-    } else {
-        host_command
+    if crate::core::settings::in_flatpak() {
+        return String::new();
     }
+    detect_local_writer()
+        .map(|d| d.command)
+        .unwrap_or_else(|| DEFAULT_WRITER_COMMAND.to_string())
 }
 
 fn sanitize_single_line(raw: &str, max_chars: usize) -> String {

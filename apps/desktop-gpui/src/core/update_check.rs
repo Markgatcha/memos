@@ -9,7 +9,7 @@
 use serde::Deserialize;
 
 pub const GITHUB_RELEASES_API: &str =
-    "https://api.github.com/repos/Markgatcha/memos/releases/latest";
+    "https://api.github.com/repos/Markgatcha/memos/releases?per_page=100";
 pub const GITHUB_RELEASES_PAGE: &str = "https://github.com/Markgatcha/memos/releases";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,7 +22,10 @@ pub struct UpdateInfo {
 #[derive(Deserialize)]
 struct GitHubRelease {
     tag_name: String,
-    html_url: Option<String>,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
 }
 
 /// Strip common release tag prefixes (`desktop-v`, `v`) and parse `(major, minor, patch)`.
@@ -49,29 +52,36 @@ pub fn is_newer_version(current: &str, latest: &str) -> bool {
     }
 }
 
-/// Parse a GitHub Releases API JSON payload into an [`UpdateInfo`].
-pub fn parse_github_release_json(current: &str, body: &str) -> Result<UpdateInfo, String> {
-    let release: GitHubRelease =
+/// The SDK owns GitHub's "latest" flag. Desktop releases use a separate
+/// desktop-vX.Y.Z tag and may be published out of version order.
+pub fn parse_github_release_json(current: &str, body: &str) -> Result<Option<UpdateInfo>, String> {
+    let releases: Vec<GitHubRelease> =
         serde_json::from_str(body).map_err(|e| format!("Invalid release response: {e}"))?;
-    let latest_version = release.tag_name.trim().to_string();
-    if latest_version.is_empty() {
-        return Err("Release response missing tag_name".to_string());
-    }
-    let release_url = release
-        .html_url
-        .filter(|u| u.starts_with("https://github.com/"))
-        .unwrap_or_else(|| GITHUB_RELEASES_PAGE.to_string());
+    let Some((_, latest_version)) = releases
+        .into_iter()
+        .filter(|r| !r.draft && !r.prerelease)
+        .filter_map(|r| {
+            let version = r.tag_name.strip_prefix("desktop-v")?;
+            let (major, minor, patch) = parse_semver_triple(version)?;
+            (version == format!("{major}.{minor}.{patch}"))
+                .then_some(((major, minor, patch), r.tag_name))
+        })
+        .max_by_key(|(version, _)| *version)
+    else {
+        return Ok(None);
+    };
+    let release_url = format!("{GITHUB_RELEASES_PAGE}/tag/{latest_version}");
     let is_newer = is_newer_version(current, &latest_version);
-    Ok(UpdateInfo {
+    Ok(Some(UpdateInfo {
         latest_version,
         release_url,
         is_newer,
-    })
+    }))
 }
 
 /// Query GitHub Releases for the latest version. Only call on explicit user opt-in.
 #[cfg(feature = "gui")]
-pub fn check_for_updates_blocking(current: &str) -> Result<UpdateInfo, String> {
+pub fn check_for_updates_blocking(current: &str) -> Result<Option<UpdateInfo>, String> {
     let agent = ureq::Agent::new_with_config(
         ureq::config::Config::builder()
             .timeout_global(Some(std::time::Duration::from_secs(8)))
@@ -105,23 +115,35 @@ mod tests {
     }
 
     #[test]
-    fn parse_github_release_json_extracts_version_and_safe_url() {
-        let json = r#"{
-            "tag_name": "desktop-v1.0.0",
-            "html_url": "https://github.com/Markgatcha/memos/releases/tag/desktop-v1.0.0"
-        }"#;
-        let info = parse_github_release_json("0.1.0", json).expect("parse");
+    fn selects_highest_published_desktop_release_only() {
+        let json = r#"[
+            {"tag_name":"v1.6.27"},
+            {"tag_name":"desktop-v0.0.9","draft":true},
+            {"tag_name":"desktop-v0.0.8","prerelease":true},
+            {"tag_name":"desktop-v0.0.7-rc.1"},
+            {"tag_name":"desktop-v0.0.6.1"},
+            {"tag_name":"desktop-v0.0.2","html_url":"https://example.com"},
+            {"tag_name":"desktop-v0.0.1"}
+        ]"#;
+        let info = parse_github_release_json("0.0.1", json).unwrap().unwrap();
         assert!(info.is_newer);
-        assert_eq!(info.latest_version, "desktop-v1.0.0");
+        assert_eq!(info.latest_version, "desktop-v0.0.2");
         assert_eq!(
             info.release_url,
-            "https://github.com/Markgatcha/memos/releases/tag/desktop-v1.0.0"
+            "https://github.com/Markgatcha/memos/releases/tag/desktop-v0.0.2"
         );
+        assert!(
+            !parse_github_release_json("0.0.2", json)
+                .unwrap()
+                .unwrap()
+                .is_newer
+        );
+    }
 
-        // Non-GitHub URL falls back to the canonical releases page.
-        let untrusted = r#"{"tag_name": "v0.1.0", "html_url": "https://evil.example/x"}"#;
-        let info2 = parse_github_release_json("0.1.0", untrusted).expect("parse");
-        assert!(!info2.is_newer);
-        assert_eq!(info2.release_url, GITHUB_RELEASES_PAGE);
+    #[test]
+    fn sdk_releases_do_not_trigger_desktop_updates() {
+        let json = r#"[{"tag_name":"v1.6.27"},{"tag_name":"v0.1.1"}]"#;
+        assert_eq!(parse_github_release_json("0.0.1", json), Ok(None));
+        assert!(parse_github_release_json("0.0.1", "{}").is_err());
     }
 }

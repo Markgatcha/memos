@@ -56,8 +56,8 @@ impl MemOSApp {
             Some(r) if r.status == StoreHealthStatus::Empty => "Empty store".into(),
             Some(r) => match actionable {
                 0 => format!("Score {} of 100 · nothing needs attention", r.score).into(),
-                1 => format!("Score {} of 100 · 1 thing to look at", r.score).into(),
-                n => format!("Score {} of 100 · {n} things to look at", r.score).into(),
+                1 => format!("Score {} of 100 · 1 issue to review", r.score).into(),
+                n => format!("Score {} of 100 · {n} issues to review", r.score).into(),
             },
         };
 
@@ -207,8 +207,10 @@ impl MemOSApp {
         }
         let e_opt = entity.clone();
         let e_close = entity.clone();
-        shell = shell
-            .action(
+        if self.settings.integrations_enabled()
+            && report.is_some_and(|r| !r.missing_indexes.is_empty())
+        {
+            shell = shell.action(
                 button(
                     "health-optimize",
                     "Optimize store",
@@ -220,18 +222,19 @@ impl MemOSApp {
                     theme,
                 ))
                 .on_click(move |_, _, cx| e_opt.update(cx, |app, cx| app.optimize_store(cx))),
-            )
-            .action(
-                button("health-modal-close", "Close", ButtonKind::Secondary, &theme).on_click(
-                    move |_, window, cx| {
-                        e_close.update(cx, |app, cx| {
-                            app.show_health_modal = false;
-                            window.focus(&app.focus_handle, cx);
-                            cx.notify();
-                        })
-                    },
-                ),
             );
+        }
+        shell = shell.action(
+            button("health-modal-close", "Close", ButtonKind::Secondary, &theme).on_click(
+                move |_, window, cx| {
+                    e_close.update(cx, |app, cx| {
+                        app.show_health_modal = false;
+                        window.focus(&app.focus_handle, cx);
+                        cx.notify();
+                    })
+                },
+            ),
+        );
         shell.render(
             &theme,
             Rc::new(move |window, cx| {

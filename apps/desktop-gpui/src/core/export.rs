@@ -23,6 +23,9 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::{Map, Value, json};
 use thiserror::Error;
 
+#[cfg(feature = "gui")]
+use crate::telemetry::{ScrubContext, scrub_text};
+
 #[derive(Debug, Error)]
 pub enum ExportError {
     #[error("no store at {0}")]
@@ -67,6 +70,9 @@ impl ExportError {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExportFormat {
+    /// Self-contained, text-only snapshot of current, non-quarantined memories.
+    #[cfg(feature = "gui")]
+    Html,
     /// One JSON array of memories (`memos export --format json`).
     Json,
     /// A folder with one Markdown file per memory (`memos export --format markdown`).
@@ -77,6 +83,8 @@ impl ExportFormat {
     pub fn label(self) -> &'static str {
         match self {
             ExportFormat::Json => "JSON",
+            #[cfg(feature = "gui")]
+            ExportFormat::Html => "HTML",
             ExportFormat::Markdown => "Markdown",
         }
     }
@@ -85,6 +93,8 @@ impl ExportFormat {
     pub fn suggested_name(self) -> &'static str {
         match self {
             ExportFormat::Json => "memories.json",
+            #[cfg(feature = "gui")]
+            ExportFormat::Html => "memories.html",
             ExportFormat::Markdown => "memos-export",
         }
     }
@@ -295,8 +305,26 @@ pub fn export_store(
 ) -> Result<ExportReport, ExportError> {
     ensure_not_store(db_path, target)?;
     let nodes = load_export_nodes(db_path)?;
+    #[cfg(feature = "gui")]
+    let mut nodes = nodes;
     match format {
-        ExportFormat::Json => write_json(&nodes, target)?,
+        ExportFormat::Json => write_single_file(target, |out| {
+            serde_json::to_writer_pretty(out, &nodes)?;
+            Ok(())
+        })?,
+        #[cfg(feature = "gui")]
+        ExportFormat::Html => {
+            let now = crate::core::health::now_unix_ms();
+            nodes.retain(|node| {
+                node["quarantined"] == false
+                    && node["metadata"]["reviewStatus"] != "pending"
+                    && node["validFrom"].as_i64().is_none_or(|v| v <= now)
+                    && ["expiresAt", "validTo"]
+                        .iter()
+                        .all(|k| node[*k].as_i64().is_none_or(|v| v > now))
+            });
+            write_single_file(target, |out| write_snapshot(&nodes, out))?;
+        }
         ExportFormat::Markdown => write_markdown(&nodes, target)?,
     }
     Ok(ExportReport {
@@ -315,11 +343,43 @@ fn sibling_with_suffix(path: &Path, suffix: &str) -> PathBuf {
     path.with_file_name(name)
 }
 
-fn write_json(nodes: &[Value], target: &Path) -> Result<(), ExportError> {
-    let partial = sibling_with_suffix(target, ".partial");
+#[cfg(feature = "gui")]
+fn write_snapshot(nodes: &[Value], out: &mut impl Write) -> Result<(), ExportError> {
+    let scrub = ScrubContext::from_environment("");
+    out.write_all(br#"<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>MemOS | Memory snapshot</title>
+<style>body{margin:clamp(1rem,6vw,5rem) auto;padding:0 1rem;max-width:65ch;background:#f7f5f1;color:#28231f;font:1.125rem/1.55 Georgia,serif}header{border-bottom:3px solid #b4652a}h1{margin:.2em 0}small{font:600 .9rem sans-serif;color:#78421d}article{white-space:pre-wrap;overflow-wrap:anywhere;padding:1.3em 0;border-bottom:1px solid #cdc3b8}</style>
+<main><header><small>MemOS / Offline snapshot</small><h1>Memories</h1></header>"#)?;
+    if nodes.is_empty() {
+        out.write_all(b"<p>No current memories to share.</p>")?;
+    }
+    for node in nodes {
+        let body = node["content"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| node["summary"].as_str())
+            .unwrap_or_default();
+        // Only insert escaped text nodes. Never interpret Markdown, links or metadata.
+        let text = scrub_text(body, &scrub)
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        writeln!(out, "<article>{text}</article>")?;
+    }
+    out.write_all(b"</main></html>")?;
+    Ok(())
+}
+
+fn write_single_file(
+    target: &Path,
+    write: impl FnOnce(&mut BufWriter<fs::File>) -> Result<(), ExportError>,
+) -> Result<(), ExportError> {
+    let partial = sibling_with_suffix(target, &format!(".{}.partial", uuid::Uuid::new_v4()));
+    let mut out = BufWriter::new(fs::File::create_new(&partial)?);
     let result = (|| -> Result<(), ExportError> {
-        let mut out = BufWriter::new(fs::File::create(&partial)?);
-        serde_json::to_writer_pretty(&mut out, nodes)?;
+        write(&mut out)?;
         out.flush()?;
         drop(out);
         fs::rename(&partial, target)?;
@@ -435,8 +495,11 @@ pub fn default_backup_name() -> String {
 pub fn backup_store(db_path: &Path, target: &Path) -> Result<BackupReport, ExportError> {
     ensure_not_store(db_path, target)?;
     let src = open_read_only(db_path)?;
-    let partial = sibling_with_suffix(target, ".partial");
-    let _ = fs::remove_file(&partial);
+    let partial = sibling_with_suffix(target, &format!(".{}.partial", uuid::Uuid::new_v4()));
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&partial)?;
 
     let result = (|| -> Result<BackupReport, ExportError> {
         {
@@ -486,6 +549,7 @@ pub fn backup_store(db_path: &Path, target: &Path) -> Result<BackupReport, Expor
             "dbSizeBytes": bytes,
         });
         fs::write(&manifest_path, serde_json::to_string_pretty(&manifest)?)?;
+        verify_backup(target)?;
         Ok(BackupReport {
             path: target.to_path_buf(),
             manifest_path,
@@ -502,9 +566,54 @@ pub fn backup_store(db_path: &Path, target: &Path) -> Result<BackupReport, Expor
     result
 }
 
+/// Validate the published file pair without consulting the changing live store.
+pub fn verify_backup(path: &Path) -> Result<(), ExportError> {
+    let db = open_read_only(path)?;
+    let verdict: String = db.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
+    if verdict != "ok" {
+        return Err(ExportError::Integrity(verdict));
+    }
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(sibling_with_suffix(path, ".manifest.json"))?)?;
+    if manifest["nodeCount"].as_i64() != Some(table_count(&db, "nodes")?)
+        || manifest["edgeCount"].as_i64() != Some(table_count(&db, "edges")?)
+        || manifest["dbSizeBytes"].as_u64() != Some(fs::metadata(path)?.len())
+    {
+        return Err(ExportError::Integrity("backup manifest mismatch".into()));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "gui")]
+    #[test]
+    fn html_snapshot_is_inert_and_excludes_quarantined_text_paths_and_metadata() {
+        let dir = temp_dir("html");
+        let (path, db) = make_store(&dir, 2);
+        db.execute(
+            "UPDATE nodes SET content=?1 WHERE id='id-1'",
+            ["<script>demo()</script> & C:\\Users\\Example\\private.txt"],
+        )
+        .unwrap();
+        let output = dir.join("share.html");
+        let report = export_store(&path, ExportFormat::Html, &output).unwrap();
+        assert_eq!(report.count, 1);
+        let page = fs::read_to_string(output).unwrap();
+        assert!(page.contains("&lt;script&gt;demo()&lt;/script&gt; &amp;"));
+        for hidden in [
+            "<script>",
+            "private.txt",
+            "memory number 0",
+            "confidence",
+            "deploy",
+            "id-1",
+        ] {
+            assert!(!page.contains(hidden), "{hidden}");
+        }
+    }
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -658,6 +767,14 @@ mod tests {
         assert_eq!(manifest["edgeCount"], 1);
         assert_eq!(manifest["dbSizeBytes"], report.bytes);
         assert!(report.manifest_path.ends_with("backup.db.manifest.json"));
+        verify_backup(&out).expect("reopen the saved snapshot");
+        let mut damaged = manifest;
+        damaged["nodeCount"] = json!(5);
+        fs::write(&report.manifest_path, damaged.to_string()).unwrap();
+        assert!(matches!(
+            verify_backup(&out),
+            Err(ExportError::Integrity(_))
+        ));
 
         // The live store is untouched and still writable by its owner.
         writer

@@ -10,6 +10,59 @@
 //! Hashtags in the middle of a sentence stay in the text and are also added as
 //! tags, so "Ship #auth changes Friday" keeps reading naturally.
 
+#[cfg(any(feature = "gui", test))]
+use crate::core::write_bridge::{ReviewQueueItem, StoreInput};
+
+/// Session-only proposals. MCP `memos_store` cannot guarantee quarantine.
+#[cfg(any(feature = "gui", test))]
+#[derive(Default)]
+pub(crate) struct PendingCaptures(Vec<(ReviewQueueItem, StoreInput)>);
+
+#[cfg(any(feature = "gui", test))]
+pub(crate) struct CaptureDecision(Option<StoreInput>);
+
+#[cfg(any(feature = "gui", test))]
+impl CaptureDecision {
+    pub(crate) fn apply<E>(self, store: impl FnOnce(StoreInput) -> Result<(), E>) -> Result<(), E> {
+        self.0.map_or(Ok(()), store)
+    }
+}
+
+#[cfg(any(feature = "gui", test))]
+impl PendingCaptures {
+    pub(crate) fn stage(&mut self, input: StoreInput) -> String {
+        let id = format!("draft:{}", uuid::Uuid::new_v4());
+        self.0.push((
+            ReviewQueueItem {
+                id: id.clone(),
+                short_id: "draft".into(),
+                preview: crate::core::model::make_single_line_preview(&input.content, 180),
+                content: input.content.clone(),
+                node_type: input.node_type.clone().unwrap_or_else(|| "fact".into()),
+                namespace: input.namespace.clone().unwrap_or_else(|| "default".into()),
+                created_at: crate::core::health::now_unix_ms(),
+                confidence: None,
+                reason: Some("Local draft. Approve to save; closing the app discards it.".into()),
+            },
+            input,
+        ));
+        id
+    }
+
+    pub(crate) fn items(&self) -> impl ExactSizeIterator<Item = &ReviewQueueItem> {
+        self.0.iter().rev().map(|(item, _)| item)
+    }
+
+    pub(crate) fn decision(&self, id: &str, approve: bool) -> Option<CaptureDecision> {
+        let (_, input) = self.0.iter().find(|(item, _)| item.id == id)?;
+        Some(CaptureDecision(approve.then(|| input.clone())))
+    }
+
+    pub(crate) fn remove(&mut self, id: &str) {
+        self.0.retain(|(item, _)| item.id != id);
+    }
+}
+
 /// Structured result of parsing quick-capture text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CaptureDraft {
@@ -136,6 +189,37 @@ pub fn parse_capture(raw: &str) -> CaptureDraft {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pending_capture_never_calls_writer_on_rejection_or_loses_a_failed_approval() {
+        let mut queue = PendingCaptures::default();
+        let input = StoreInput {
+            content: "Not yet approved".into(),
+            tags: vec!["work".into()],
+            ..Default::default()
+        };
+        let id = queue.stage(input.clone());
+        assert_eq!(queue.items().next().unwrap().content, input.content);
+        let rejected = queue.decision(&id, false).unwrap();
+        rejected
+            .apply(|_| -> Result<(), ()> { panic!("rejection must not store") })
+            .unwrap();
+        queue.remove(&id);
+        assert!(queue.items().next().is_none());
+        let id = queue.stage(input.clone());
+        assert_eq!(
+            queue.decision(&id, true).unwrap().apply(|_| Err("offline")),
+            Err("offline")
+        );
+        queue
+            .decision(&id, true)
+            .unwrap()
+            .apply(|approved| {
+                assert_eq!(approved, input);
+                Ok::<_, ()>(())
+            })
+            .unwrap();
+    }
 
     #[test]
     fn trailing_and_leading_directives_become_fields() {

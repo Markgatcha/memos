@@ -10,17 +10,21 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
     AnyElement, AppContext, ClipboardItem, Context, Entity, Focusable, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, ScrollHandle, SharedString,
+    InteractiveElement, IntoElement, ParentElement, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, div, hsla, point,
     prelude::FluentBuilder, px,
 };
 
-use super::MemOSApp;
-use crate::core::model::format_relative_age;
+use super::{MemOSApp, WorkspaceSurface};
+use crate::core::accuracy::Scorecard;
+use crate::core::model::{ViewMode, format_relative_age};
+use crate::core::recall_audit::{RecallDecision, Timeline};
 use crate::core::recall_lab::{
-    RecallBudget, RecallExportFormat, RecallHit, RecallQueryOptions, RecallSimulation,
-    TimeDiffBadge, TimeTravelPreset,
+    PromptBaseline, PromptDelta, RecallBudget, RecallExportFormat, RecallHit, RecallQueryOptions,
+    RecallSimulation, SlotChange, TimeDiffBadge, TimeTravelPreset,
 };
+use crate::core::settings::SessionMode;
+use crate::core::store_init::SampleStore;
 use crate::ui::request::RequestToken;
 use crate::ui::views::kit::{
     self, ButtonKind, ModalShell, NoticeKind, Segment, button, button_disabled, empty_state,
@@ -31,8 +35,24 @@ use crate::ui::views::{
     tabular_nums,
 };
 
+#[derive(Default, Clone, Copy, PartialEq)]
+enum LabPanel {
+    #[default]
+    Prompt,
+    Decision,
+    History,
+    Accuracy,
+}
+
 #[derive(Default)]
 pub(super) struct RecallLabState {
+    panel: LabPanel,
+    min_coverage: u8,
+    scorecard: Option<Scorecard>,
+    decision: Option<RecallDecision>,
+    history: Option<Timeline>,
+    target_input: Option<Entity<TextInput>>,
+    target_sub: Option<Subscription>,
     pub open: bool,
     pub query_input: Option<Entity<TextInput>>,
     pub input_sub: Option<Subscription>,
@@ -42,6 +62,9 @@ pub(super) struct RecallLabState {
     pub muted_ids: Vec<String>,
     pub loading: bool,
     pub simulation: Option<RecallSimulation>,
+    baseline: Option<PromptBaseline>,
+    delta: Option<PromptDelta>,
+    show_changes: bool,
     pub error: Option<String>,
     pub scroll: ScrollHandle,
     pub generation: RequestToken,
@@ -55,9 +78,135 @@ impl RecallLabState {
             ..Self::default()
         }
     }
+
+    fn invalidate_results(&mut self) {
+        self.generation.advance();
+        self.task = None;
+        self.loading = false;
+        self.error = None;
+        self.simulation = None;
+        self.decision = None;
+        self.history = None;
+        self.scorecard = None;
+        self.delta = None;
+    }
+
+    pub(super) fn close(&mut self) {
+        if self.open {
+            self.open = false;
+            self.target_input = None;
+            self.target_sub = None;
+            self.panel = LabPanel::Prompt;
+            self.invalidate_results();
+            self.baseline = None;
+            self.show_changes = false;
+        }
+    }
+
+    fn accept(&mut self, simulation: RecallSimulation) {
+        self.delta = self.baseline.as_ref().map(|b| b.compare(&simulation));
+        self.simulation = Some(simulation);
+    }
 }
 
 impl MemOSApp {
+    pub(super) fn show_sample_guide(&self) -> bool {
+        self.settings.session == SessionMode::Sample
+            && self.active_surface == WorkspaceSurface::Memories
+            && self.view_mode == ViewMode::List
+            && self.filter.is_empty()
+    }
+
+    pub(super) fn open_sample_conflict(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let [old, current] = SampleStore::INSTALL_PAIR;
+        self.open_compare(old.into(), current.into(), window, cx);
+    }
+
+    pub(super) fn render_sample_guide(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = self.theme;
+        let command = |label: &'static str, source: &'static str, color| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .w(px(116.))
+                        .font_family(kit::MONO_FONT)
+                        .text_size(px(kit::text::BASE))
+                        .text_color(color)
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .text_size(px(kit::text::XS))
+                        .text_color(theme.text_secondary)
+                        .child(source),
+                )
+        };
+        div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap(px(kit::space::S3))
+            .px(px(kit::space::S5))
+            .py(px(kit::space::S3))
+            .bg(theme.accent_soft)
+            .border_b_1()
+            .border_color(theme.border_subtle)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.))
+                    .child(
+                        div()
+                            .text_size(px(kit::text::READ))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme.text_primary)
+                            .child("Why does my agent still suggest npm?"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(kit::text::SM))
+                            .text_color(theme.text_secondary)
+                            .child("Atlas switched to pnpm. Compare the notes or try muting the old guide."),
+                    ),
+            )
+            .when(!self.compact_layout, |row| {
+                row.child(
+                    div()
+                        .flex_shrink_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(3.))
+                        .px(px(kit::space::S4))
+                        .border_l_1()
+                        .border_color(theme.border_strong)
+                        .child(command("- npm install", "Old README", theme.warning))
+                        .child(command("+ pnpm install", "Team notes", theme.success)),
+                )
+            })
+            .child(
+                button("sample-compare", "Compare notes", ButtonKind::Secondary, &theme)
+                    .on_click(cx.listener(|app, _, window, cx| app.open_sample_conflict(window, cx))),
+            )
+            .child(
+                button("sample-recall", "Try Recall Lab", ButtonKind::Primary, &theme)
+                    .on_click(cx.listener(|app, _, window, cx| {
+                        app.recall_lab.muted_ids.clear();
+                        app.recall_lab.time_preset = TimeTravelPreset::default();
+                        if let Some(input) = &app.recall_lab.query_input {
+                            input.update(cx, |ti, cx| ti.set_text(SampleStore::INSTALL_QUERY, cx));
+                        }
+                        app.open_recall_lab(window, cx);
+                    })),
+            )
+            .into_any_element()
+    }
+
     /// Open the Recall X-Ray & Time-Travel Lab modal, pre-seeding the query
     /// with the current search bar text if present.
     pub(super) fn open_recall_lab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -65,7 +214,12 @@ impl MemOSApp {
         self.close_all_modals();
 
         let theme = self.theme;
-        let initial_query = self.filter.query.clone();
+        let initial_query =
+            if self.settings.session == SessionMode::Sample && self.filter.is_empty() {
+                SampleStore::INSTALL_QUERY.to_owned()
+            } else {
+                self.filter.query.clone()
+            };
 
         let input = match self.recall_lab.query_input.clone() {
             Some(existing) => existing,
@@ -80,12 +234,19 @@ impl MemOSApp {
                 });
                 let sub =
                     cx.subscribe_in(&entity, window, |this, _, event, _window, cx| match event {
-                        InputEvent::Submit(_) => this.run_recall_simulation(cx),
+                        InputEvent::Submit(_) => {
+                            this.recall_lab.panel = LabPanel::Prompt;
+                            this.run_recall_simulation(cx);
+                        }
                         InputEvent::Cancel => {
                             this.close_recall_lab(cx);
                         }
-                        InputEvent::Changed(_)
-                        | InputEvent::MoveUp
+                        InputEvent::Changed(_) => {
+                            this.recall_lab.panel = LabPanel::Prompt;
+                            this.recall_lab.invalidate_results();
+                            cx.notify();
+                        }
+                        InputEvent::MoveUp
                         | InputEvent::MoveDown
                         | InputEvent::BackspaceWhenEmpty => {}
                     });
@@ -102,17 +263,62 @@ impl MemOSApp {
             }
         });
 
+        let target = self.selected_id.clone().or_else(|| {
+            (self.settings.session == SessionMode::Sample).then(|| "atlas-npm".to_owned())
+        });
+        let id_input = cx.new(|cx| TextInput::new(cx, "Full memory ID", theme));
+        if let Some(id) = target {
+            id_input.update(cx, |field, cx| field.set_text(id, cx));
+        }
+        self.recall_lab.target_sub =
+            Some(
+                cx.subscribe_in(&id_input, window, |app, _, event, _, cx| match event {
+                    InputEvent::Submit(_) => app.run_recall_simulation(cx),
+                    InputEvent::Changed(_) => {
+                        app.recall_lab.invalidate_results();
+                        cx.notify();
+                    }
+                    InputEvent::Cancel => app.close_recall_lab(cx),
+                    _ => {}
+                }),
+            );
+        self.recall_lab.target_input = Some(id_input);
         self.recall_lab.open = true;
         self.recall_lab.scroll.set_offset(point(px(0.), px(0.)));
-        let focus_handle = input.focus_handle(cx);
-        window.focus(&focus_handle, cx);
+        // On Windows the shortcut's character can arrive after key-down.
+        // Focus the field only after the dialog has been drawn.
+        let lab = cx.entity().downgrade();
+        window.on_next_frame(move |window, cx| {
+            if let Some(app) = lab.upgrade()
+                && app.read(cx).recall_lab.open
+            {
+                window.focus(&input.focus_handle(cx), cx);
+            }
+        });
         self.run_recall_simulation(cx);
     }
 
     pub(super) fn close_recall_lab(&mut self, cx: &mut Context<Self>) {
-        self.recall_lab.open = false;
-        self.recall_lab.generation.advance();
-        self.recall_lab.task = None;
+        self.recall_lab.close();
+        cx.notify();
+    }
+
+    pub(super) fn toggle_prompt_baseline(&mut self, cx: &mut Context<Self>) {
+        let lab = &mut self.recall_lab;
+        if lab.baseline.take().is_some() {
+            lab.delta = None;
+        } else if let Some(sim) = &lab.simulation {
+            lab.baseline = Some(sim.prompt_baseline());
+            lab.delta = Some(PromptDelta::default());
+        }
+        lab.show_changes = false;
+        cx.notify();
+    }
+
+    pub(super) fn toggle_prompt_changes(&mut self, cx: &mut Context<Self>) {
+        if self.recall_lab.delta.is_some() {
+            self.recall_lab.show_changes = !self.recall_lab.show_changes;
+        }
         cx.notify();
     }
 
@@ -205,8 +411,8 @@ impl MemOSApp {
     }
 
     pub(super) fn run_recall_simulation(&mut self, cx: &mut Context<Self>) {
-        let request = self.recall_lab.generation.advance();
-        self.recall_lab.error = None;
+        self.recall_lab.invalidate_results();
+        let request = self.recall_lab.generation.current();
         self.recall_lab.loading = true;
         cx.notify();
 
@@ -222,6 +428,7 @@ impl MemOSApp {
             .unwrap_or(0);
         let opts = RecallQueryOptions {
             query,
+            min_coverage: self.recall_lab.min_coverage,
             namespace: self.filter.namespace.clone(),
             as_of_ms: self.recall_lab.time_preset.as_of_ms(now_ms),
             budget_tokens: self.recall_lab.budget.max_tokens(),
@@ -232,11 +439,42 @@ impl MemOSApp {
 
         let db_path = self.resolved_db.path.clone();
         let shared = self.shared_store.clone();
+        let panel = self.recall_lab.panel;
+        let selected = self
+            .recall_lab
+            .target_input
+            .as_ref()
+            .map(|input| input.read(cx).text().trim().to_string())
+            .filter(|id| !id.is_empty());
+        let sample = self.settings.session == SessionMode::Sample;
 
         self.recall_lab.task = Some(cx.spawn(async move |this, cx| {
             let res = cx
                 .background_executor()
-                .spawn(async move { shared.with_store(&db_path, |s| s.simulate_recall(&opts)) })
+                .spawn(async move {
+                    shared.with_store(&db_path, |s| {
+                        let sim = s.simulate_recall(&opts)?;
+                        let decision = selected
+                            .as_deref()
+                            .filter(|_| panel == LabPanel::Decision)
+                            .map(|id| s.explain_recall(id, &opts, &sim))
+                            .transpose()?;
+                        let report =
+                            (panel == LabPanel::Accuracy).then(|| s.accuracy(None, sample, &opts));
+                        let history = selected
+                            .as_deref()
+                            .filter(|_| panel == LabPanel::History)
+                            .map(|id| {
+                                s.timeline(
+                                    id,
+                                    opts.namespace.as_deref(),
+                                    sim.as_of_ms.unwrap_or(sim.reference_now_ms),
+                                )
+                            })
+                            .transpose()?;
+                        Ok((sim, decision, report, history))
+                    })
+                })
                 .await;
             let _ = this.update(cx, |app, cx| {
                 if !app.recall_lab.generation.is_current(request) {
@@ -244,11 +482,18 @@ impl MemOSApp {
                 }
                 app.recall_lab.loading = false;
                 match res {
-                    Ok(sim) => {
+                    Ok((sim, decision, report, history)) => {
+                        app.recall_lab.history = history;
+                        app.recall_lab.decision = decision;
+                        match report {
+                            Some(Ok(data)) => app.recall_lab.scorecard = Some(data),
+                            Some(Err(message)) => app.recall_lab.error = Some(message),
+                            None => {}
+                        }
                         for hit in &sim.hits {
                             crate::telemetry::register_sensitive_text(&hit.content);
                         }
-                        app.recall_lab.simulation = Some(sim);
+                        app.recall_lab.accept(sim);
                     }
                     Err(err) => {
                         app.recall_lab.error =
@@ -270,6 +515,13 @@ impl MemOSApp {
         let sim = self.recall_lab.simulation.as_ref();
 
         let subtitle = match sim {
+            _ if self.recall_lab.panel == LabPanel::Accuracy => {
+                "Labeled prompt checks using the current filters, budget and term coverage."
+                    .to_string()
+            }
+            _ if self.recall_lab.panel == LabPanel::History => {
+                "When each revision was recorded and when it applied.".to_string()
+            }
             Some(s) => {
                 let ms = (s.elapsed_us as f64) / 1000.0;
                 let ns_tag = s
@@ -278,14 +530,18 @@ impl MemOSApp {
                     .map(|n| format!(" · ns:{n}"))
                     .unwrap_or_default();
                 format!(
-                    "{ms:.1} ms · Focus {}% · {} candidates{ns_tag}",
-                    s.focus_pct(),
-                    s.candidate_count
+                    "Local simulation · {} {}{ns_tag} · Focus {}% · {ms:.1} ms",
+                    s.candidate_count,
+                    if s.candidate_count == 1 {
+                        "candidate"
+                    } else {
+                        "candidates"
+                    },
+                    s.focus_pct()
                 )
             }
-            None if self.recall_lab.loading => "Simulating local hybrid recall...".to_string(),
-            None => "Simulate what your agent recalls, why it ranked, and what changed over time"
-                .to_string(),
+            None if self.recall_lab.loading => "Running a local simulation...".to_string(),
+            None => "Press Enter to simulate this query on your device.".to_string(),
         };
 
         // Time-travel scrubber segments.
@@ -316,6 +572,29 @@ impl MemOSApp {
 
         // Query bar + Run button.
         let run_entity = entity.clone();
+        let baseline = self.recall_lab.baseline.is_some();
+        let baseline_button = if baseline || sim.is_some() {
+            button(
+                "recall-baseline",
+                if baseline {
+                    "Clear baseline"
+                } else {
+                    "Set baseline"
+                },
+                ButtonKind::Secondary,
+                &theme,
+            )
+            .on_click(cx.listener(|app, _, _, cx| app.toggle_prompt_baseline(cx)))
+            .into_any_element()
+        } else {
+            button_disabled(
+                "recall-baseline",
+                "Set baseline",
+                "Run a simulation first",
+                &theme,
+            )
+            .into_any_element()
+        };
         let query_row = div()
             .flex()
             .items_center()
@@ -323,10 +602,14 @@ impl MemOSApp {
             .when_some(self.recall_lab.query_input.clone(), |el, input| {
                 el.child(div().flex_1().min_w_0().child(input))
             })
+            .child(baseline_button)
             .child(
                 button("recall-lab-run", "Simulate", ButtonKind::Primary, &theme).on_click(
                     move |_, _, cx| {
-                        run_entity.update(cx, |app, cx| app.run_recall_simulation(cx));
+                        run_entity.update(cx, |app, cx| {
+                            app.recall_lab.panel = LabPanel::Prompt;
+                            app.run_recall_simulation(cx)
+                        });
                     },
                 ),
             );
@@ -336,6 +619,13 @@ impl MemOSApp {
         let u_active = self.recall_lab.u_shape;
         let u_btn = div()
             .id("recall-lab-ushape")
+            .focusable()
+            .role(Role::Button)
+            .aria_label(if u_active {
+                "Use ranked order"
+            } else {
+                "Use U-shape order"
+            })
             .h(px(kit::CONTROL_H))
             .px(px(10.))
             .rounded(px(kit::CONTROL_RADIUS))
@@ -359,11 +649,7 @@ impl MemOSApp {
             .on_click(move |_, _, cx| {
                 u_entity.update(cx, |app, cx| app.toggle_recall_u_shape(cx));
             })
-            .child(if u_active {
-                "U-Shape: ON"
-            } else {
-                "U-Shape: OFF"
-            });
+            .child(if u_active { "U-shape" } else { "Ranked" });
 
         let controls_row = div()
             .flex()
@@ -380,7 +666,7 @@ impl MemOSApp {
                         div()
                             .text_size(px(kit::text::XS))
                             .text_color(theme.text_muted)
-                            .child("As-Of"),
+                            .child("As of"),
                     )
                     .child(segmented(
                         "recall-as-of",
@@ -409,19 +695,378 @@ impl MemOSApp {
                     .child(u_btn),
             );
 
-        let mut shell = ModalShell::new("recall-lab-dialog", "Recall X-Ray & Time-Travel")
+        let panels = [
+            (LabPanel::Prompt, "Prompt"),
+            (LabPanel::Decision, "Why this note?"),
+            (LabPanel::Accuracy, "Accuracy"),
+            (LabPanel::History, "History"),
+        ]
+        .into_iter()
+        .map(|(mode, label)| {
+            let e = entity.clone();
+            Segment::new(label, self.recall_lab.panel == mode, move |_, _, cx| {
+                e.update(cx, |app, cx| {
+                    app.recall_lab.panel = mode;
+                    app.recall_lab.scroll.set_offset(point(px(0.), px(0.)));
+                    app.run_recall_simulation(cx);
+                });
+            })
+        })
+        .collect();
+        let coverage = [(0, "Off"), (50, "50%"), (100, "100%")]
+            .into_iter()
+            .map(|(min, label)| {
+                let e = entity.clone();
+                Segment::new(
+                    label,
+                    self.recall_lab.min_coverage == min,
+                    move |_, _, cx| {
+                        e.update(cx, |app, cx| {
+                            app.recall_lab.min_coverage = min;
+                            app.run_recall_simulation(cx);
+                        });
+                    },
+                )
+            })
+            .collect();
+        let mut shell = ModalShell::new("recall-lab-dialog", "Recall Lab")
             .subtitle(subtitle)
             .width(820.)
             .child(query_row)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(segmented("recall-panel", "Recall view", panels, &theme))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .text_size(px(kit::text::SM))
+                                    .text_color(theme.text_muted)
+                                    .child("Term coverage"),
+                            )
+                            .child(segmented(
+                                "recall-floor",
+                                "Minimum term coverage",
+                                coverage,
+                                &theme,
+                            )),
+                    ),
+            )
             .child(controls_row);
 
+        if matches!(
+            self.recall_lab.panel,
+            LabPanel::Decision | LabPanel::History
+        ) && let Some(input) = self.recall_lab.target_input.clone()
+        {
+            shell = shell.child(
+                div()
+                    .flex()
+                    .gap(px(10.))
+                    .items_center()
+                    .child(
+                        div()
+                            .text_color(theme.text_muted)
+                            .text_size(px(kit::text::SM))
+                            .child("Memory ID"),
+                    )
+                    .child(div().flex_1().min_w_0().child(input))
+                    .child(
+                        button(
+                            "inspect-revision",
+                            "Check ID",
+                            ButtonKind::Secondary,
+                            &theme,
+                        )
+                        .on_click(cx.listener(|app, _, _, cx| app.run_recall_simulation(cx))),
+                    ),
+            );
+        }
         if let Some(err) = self.recall_lab.error.as_deref() {
             shell = shell.child(notice(NoticeKind::Danger, err, &theme));
         }
 
+        if self.recall_lab.panel != LabPanel::Prompt {
+            if self.recall_lab.loading {
+                shell = shell.child(
+                    div()
+                        .text_color(theme.text_muted)
+                        .child("Checking local evidence..."),
+                );
+            } else if self.recall_lab.panel == LabPanel::Decision {
+                if let Some(d) = &self.recall_lab.decision {
+                    shell = shell.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.))
+                            .py(px(12.))
+                            .child(
+                                div()
+                                    .text_color(theme.accent_text)
+                                    .child(d.reason.replace('_', " ")),
+                            )
+                            .child(div().text_color(theme.text_primary).child(d.detail.clone()))
+                            .child(
+                                div()
+                                    .text_color(theme.text_muted)
+                                    .text_size(px(kit::text::SM))
+                                    .child(d.id.clone()),
+                            ),
+                    );
+                } else if self.recall_lab.error.is_none() {
+                    shell = shell.child(empty_state(
+                        "Check a memory",
+                        "Enter a full memory ID and choose Check ID.",
+                        &theme,
+                    ));
+                }
+            } else if self.recall_lab.panel == LabPanel::History {
+                if let Some(history) = self
+                    .recall_lab
+                    .history
+                    .as_ref()
+                    .filter(|h| !h.revisions.is_empty())
+                {
+                    let at = sim
+                        .map(|s| s.as_of_ms.unwrap_or(s.reference_now_ms))
+                        .unwrap_or_default();
+                    let mut rows = div()
+                        .id("revision-list")
+                        .flex()
+                        .flex_col()
+                        .max_h(px((viewport_h - 340.).clamp(130., 370.)))
+                        .overflow_y_scroll();
+                    for (index, row) in history.revisions.iter().enumerate() {
+                        let selected = self
+                            .recall_lab
+                            .target_input
+                            .as_ref()
+                            .is_some_and(|input| input.read(cx).text().trim() == row.id);
+                        rows = rows.child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_shrink_0()
+                                .gap(px(6.))
+                                .py(px(10.))
+                                .px(px(12.))
+                                .border_l_2()
+                                .border_color(if selected { theme.accent } else { theme.border })
+                                .when(selected, |el| el.bg(theme.accent_soft))
+                                .child(div().text_color(theme.text_primary).truncate().child(
+                                    format!(
+                                        "{:02}   {}   /   {}",
+                                        index + 1,
+                                        row.status(at).replace('_', " "),
+                                        row.id
+                                    ),
+                                ))
+                                .child(
+                                    div()
+                                        .text_size(px(kit::text::SM))
+                                        .font_features(tabular_nums())
+                                        .text_color(theme.text_muted)
+                                        .child(row.dates()),
+                                ),
+                        );
+                    }
+                    shell = shell.child(rows);
+                    if history.truncated {
+                        shell=shell.child(div().text_color(theme.text_muted).child("History stops at a hidden, missing or ambiguous revision, or the depth limit."));
+                    }
+                } else if self.recall_lab.error.is_none() {
+                    shell = shell.child(empty_state(
+                        "No visible revision",
+                        "Check the full memory ID and the As-Of date.",
+                        &theme,
+                    ));
+                }
+            } else if let Some(report) = &self.recall_lab.scorecard {
+                let totals = [
+                    (
+                        "Checks passed",
+                        format!("{} / {}", report.passed, report.cases.len()),
+                    ),
+                    (
+                        "All expected found",
+                        format!("{} / {}", report.hits, report.answerable),
+                    ),
+                    ("Unwanted hits", report.forbidden_hits.to_string()),
+                    ("False answers", report.false_answers.to_string()),
+                ];
+                let mut strip = div().flex().bg(theme.bg_sunken).rounded(px(6.)).py(px(10.));
+                for (label, value) in totals {
+                    strip = strip.child(
+                        div()
+                            .flex_1()
+                            .px(px(12.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .child(
+                                div()
+                                    .text_size(px(kit::text::SM))
+                                    .text_color(theme.text_muted)
+                                    .child(label),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(20.))
+                                    .font_features(tabular_nums())
+                                    .text_color(theme.text_primary)
+                                    .child(value),
+                            ),
+                    );
+                }
+                let mut rows = div()
+                    .id("recall-accuracy-cases")
+                    .flex()
+                    .flex_col()
+                    .max_h(px((viewport_h - 380.).clamp(125., 380.)))
+                    .track_scroll(&self.recall_lab.scroll)
+                    .overflow_y_scroll();
+                for (i, case) in report.cases.iter().enumerate() {
+                    let query = case.query.clone();
+                    let summary = case.summary();
+                    rows = rows.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .flex_shrink_0()
+                            .gap(px(12.))
+                            .py(px(4.))
+                            .border_b_1()
+                            .border_color(theme.border_subtle)
+                            .child(
+                                div()
+                                    .w(px(54.))
+                                    .text_color(if case.passed {
+                                        theme.text_muted
+                                    } else {
+                                        theme.accent_text
+                                    })
+                                    .child(if case.passed { "Pass" } else { "Review" }),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(3.))
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_color(theme.text_primary)
+                                            .child(query.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(kit::text::SM))
+                                            .text_color(theme.text_muted)
+                                            .child(summary),
+                                    ),
+                            )
+                            .child(
+                                button(
+                                    ("replay-case", i),
+                                    "Inspect",
+                                    ButtonKind::Secondary,
+                                    &theme,
+                                )
+                                .on_click(cx.listener(
+                                    move |app, _, _, cx| {
+                                        if let Some(input) = app.recall_lab.query_input.clone() {
+                                            input.update(cx, |ti, cx| {
+                                                ti.set_text(query.clone(), cx)
+                                            });
+                                        }
+                                        app.recall_lab.panel = LabPanel::Prompt;
+                                        app.run_recall_simulation(cx);
+                                    },
+                                )),
+                            ),
+                    );
+                }
+                shell = shell.child(strip).child(div().relative().child(rows).child(
+                    render_vertical_scroll_overlay(
+                        self.recall_lab.scroll.clone(),
+                        theme.bg_floating,
+                        theme,
+                    ),
+                ));
+            }
+            let dismiss = entity.clone();
+            return shell
+                .footer_note(
+                    div()
+                        .text_size(px(kit::text::SM))
+                        .text_color(theme.text_muted)
+                        .child(if self.recall_lab.panel == LabPanel::History {
+                            "Explicit corrections only. The highlighted row is the selected memory."
+                        } else if self.recall_lab.panel == LabPanel::Decision {
+                            "Uses the selected memory and current simulation settings."
+                        } else if self.settings.session == SessionMode::Sample {
+                            "Sample checks only. Change settings to compare results."
+                        } else {
+                            "Local labels from <store-name>.accuracy.json. No data uploaded."
+                        }),
+                )
+                .action(
+                    button("recall-panel-close", "Close", ButtonKind::Secondary, &theme)
+                        .on_click(cx.listener(|app, _, _, cx| app.close_recall_lab(cx))),
+                )
+                .render(
+                    &theme,
+                    Rc::new(move |_, cx| dismiss.update(cx, |app, cx| app.close_recall_lab(cx))),
+                );
+        }
         if let Some(sim) = sim {
             // Token budget & context-density gauge.
             shell = shell.child(render_budget_gauge(sim, &theme));
+
+            if let Some(delta) = &self.recall_lab.delta {
+                shell = shell.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.))
+                        .text_size(px(kit::text::SM))
+                        .font_features(tabular_nums())
+                        .text_color(theme.text_primary)
+                        .child(if delta.changes.is_empty() && delta.token_delta == 0 {
+                            "Baseline set. Change the query, budget or muted memories to compare."
+                                .into()
+                        } else {
+                            format!(
+                                "vs. baseline: {} added, {} removed, {} moved, {:+} tokens",
+                                delta.added, delta.removed, delta.moved, delta.token_delta
+                            )
+                        })
+                        .child(
+                            button(
+                                "recall-changes",
+                                if self.recall_lab.show_changes {
+                                    "Show results"
+                                } else {
+                                    "Show changes"
+                                },
+                                ButtonKind::Secondary,
+                                &theme,
+                            )
+                            .on_click(cx.listener(|app, _, _, cx| app.toggle_prompt_changes(cx))),
+                        ),
+                );
+            }
 
             // Time-Travel diff banner when scrubbed into the past.
             if sim.as_of_ms.is_some() {
@@ -444,8 +1089,22 @@ impl MemOSApp {
             }
 
             // Results list.
-            let list_h = (viewport_h - 410.0).clamp(180.0, 360.0);
-            if sim.hits.is_empty() {
+            let extra = if baseline { 44.0 } else { 0.0 };
+            let list_h = (viewport_h - 462.0 - extra).clamp(100.0, 360.0);
+            if let Some(delta) = self
+                .recall_lab
+                .delta
+                .as_ref()
+                .filter(|_| self.recall_lab.show_changes)
+            {
+                shell = shell.child(render_prompt_changes(delta, list_h, &theme));
+            } else if sim.abstained && sim.withheld_count > 0 && sim.hits.is_empty() {
+                shell = shell.child(empty_state(
+                    "Not enough evidence",
+                    "No note met the term coverage setting. Reduce it or change the query.",
+                    &theme,
+                ));
+            } else if sim.hits.is_empty() {
                 shell = shell.child(empty_state(
                     "No matching memories",
                     "Try a broader query, switch As-Of back to Now, or clear active namespace filters.",
@@ -462,7 +1121,14 @@ impl MemOSApp {
                     .gap(px(6.));
 
                 let mut showed_cutoff_divider = false;
-                for hit in &sim.hits {
+                // Smaller lower-ranked memories can still fit after a large
+                // one is cut. Keep them above the budget divider.
+                for hit in sim
+                    .hits
+                    .iter()
+                    .filter(|h| h.included_in_budget)
+                    .chain(sim.hits.iter().filter(|h| !h.included_in_budget))
+                {
                     if !hit.included_in_budget && !showed_cutoff_divider {
                         showed_cutoff_divider = true;
                         rows = rows.child(
@@ -476,7 +1142,7 @@ impl MemOSApp {
                                 .text_size(px(kit::text::XS))
                                 .text_color(theme.text_muted)
                                 .child(format!(
-                                    "─── Cut off by {} token budget ({} dropped) ───",
+                                    "Outside the {} token budget ({})",
                                     self.recall_lab.budget.label(),
                                     sim.dropped_count
                                 )),
@@ -501,7 +1167,9 @@ impl MemOSApp {
             }
 
             // Compact signal color legend.
-            shell = shell.child(render_signal_legend(&theme));
+            if !self.recall_lab.show_changes && !sim.hits.is_empty() {
+                shell = shell.child(render_signal_legend(&theme));
+            }
         }
 
         // Footer actions.
@@ -513,7 +1181,7 @@ impl MemOSApp {
         let copy_plain_btn = if has_included {
             button(
                 "recall-copy-plain",
-                "Copy Prompt",
+                "Copy prompt",
                 ButtonKind::Primary,
                 &theme,
             )
@@ -526,7 +1194,7 @@ impl MemOSApp {
         } else {
             button_disabled(
                 "recall-copy-plain",
-                "Copy Prompt",
+                "Copy prompt",
                 "No memories inside token budget",
                 &theme,
             )
@@ -568,7 +1236,11 @@ impl MemOSApp {
                 div()
                     .text_size(px(kit::text::XS))
                     .text_color(theme.text_muted)
-                    .child("Click any memory to open in Inspector · Local read-only"),
+                    .child(if baseline {
+                        "The baseline clears when you close the lab."
+                    } else {
+                        "Set a baseline to compare simulated prompts."
+                    }),
             )
             .action(close_btn)
             .action(copy_md_btn)
@@ -580,6 +1252,54 @@ impl MemOSApp {
                 }),
             )
     }
+}
+
+fn render_prompt_changes(delta: &PromptDelta, list_h: f32, theme: &ThemePalette) -> AnyElement {
+    if delta.changes.is_empty() {
+        return empty_state(
+            "Same memories, same order",
+            "Try changing the time or budget, or mute a memory in the results.",
+            theme,
+        )
+        .into_any_element();
+    }
+    div()
+        .id("recall-prompt-changes")
+        .max_h(px(list_h))
+        .overflow_y_scroll()
+        .children(delta.changes.iter().map(|change| {
+            let (label, color) = match change.slot {
+                SlotChange::Moved { from, to } => {
+                    (format!("Slot {from} to {to}"), theme.text_secondary)
+                }
+                SlotChange::Removed(slot) => (format!("Removed #{slot}"), theme.danger),
+                SlotChange::Added(slot) => (format!("Added #{slot}"), theme.success),
+            };
+            div()
+                .flex()
+                .items_start()
+                .py(px(8.))
+                .border_b_1()
+                .border_color(theme.border_subtle)
+                .text_size(px(kit::text::SM))
+                .child(
+                    div()
+                        .w(px(116.))
+                        .flex_shrink_0()
+                        .font_features(tabular_nums())
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(color)
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(theme.text_primary)
+                        .child(change.preview.clone()),
+                )
+        }))
+        .into_any_element()
 }
 
 fn render_budget_gauge(sim: &RecallSimulation, theme: &ThemePalette) -> AnyElement {
@@ -826,7 +1546,7 @@ fn render_recall_hit_row(
         ));
     }
     if hit.has_contradiction {
-        badges = badges.child(pill("CONFLICT", theme.danger_soft, theme.danger));
+        badges = badges.child(pill("Conflict", theme.danger_soft, theme.danger));
     }
 
     let mute_entity = entity.clone();
@@ -924,6 +1644,9 @@ fn render_recall_hit_row(
                         .child(
                             div()
                                 .id(mute_btn_id)
+                                .focusable()
+                                .role(Role::Button)
+                                .aria_label(format!("Mute {}", hit.short_id))
                                 .px(px(6.))
                                 .py(px(1.))
                                 .rounded(px(4.))
@@ -938,6 +1661,7 @@ fn render_recall_hit_row(
                                         .border_color(theme.danger)
                                         .text_color(theme.danger)
                                 })
+                                .focus_visible(|s| s.border_color(theme.accent))
                                 .on_click(move |_, _, cx| {
                                     cx.stop_propagation();
                                     mute_entity.update(cx, |app, cx| {
@@ -1076,11 +1800,7 @@ fn render_what_if_and_redundancy_bar(
         .rounded(px(8.))
         .bg(theme.bg_elevated)
         .border_1()
-        .border_color(if sim.redundant_count > 0 {
-            theme.danger
-        } else {
-            theme.accent
-        })
+        .border_color(theme.border_subtle)
         .flex()
         .flex_col()
         .gap(px(6.));

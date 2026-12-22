@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui::{App, AppContext, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui::{App, AppContext};
 
+use crate::core::context_pack::{PACK_VIEW_FETCH_LIMIT, PackBudget, PackDraft, PackFormat};
 use crate::core::db::{DEFAULT_GRAPH_NODE_CAP, DbError, DbProbeSummary, ReadOnlyStore};
 use crate::core::easter_eggs::{
     Celebrate100Outcome, Celebrate100Tracker, KonamiDetector, KonamiKey,
@@ -14,10 +15,12 @@ use crate::core::easter_eggs::{
 use crate::core::harness;
 use crate::core::health::{StoreHealthStatus, assess_store_health, now_unix_ms};
 use crate::core::model::{GraphMode, QueryFilter, RowDensity, SortOrder, ViewMode};
+use crate::core::recall_lab::RecallQueryOptions;
 use crate::core::settings::{AppSettings, ResolvedDbPath, ThemeMode, WindowBoundsSetting};
+use crate::core::store_init::SampleStore;
 use crate::core::write_bridge::{BridgeError, WriteBridge};
-use crate::telemetry::{self, StartupTimeline, TelemetryHandle};
-use crate::ui::app::{LaunchOptions, MemOSApp, register_app_key_bindings};
+use crate::telemetry::{self, TelemetryHandle};
+use crate::ui::app::register_app_key_bindings;
 use crate::ui::views::TextInput;
 use crate::ui::views::ThemePalette;
 use crate::ui::views::detail::DetailView;
@@ -26,14 +29,12 @@ use crate::ui::views::list::MemoryListView;
 use crate::ui::views::onboarding::{
     DbValidationState, OnboardingState, OnboardingStep, OnboardingView,
 };
-use crate::ui::views::palette::CommandPalette;
 use crate::ui::views::sidebar::SidebarView;
 
 pub fn run_self_test(
     resolved_db: ResolvedDbPath,
     settings: AppSettings,
     telemetry: Arc<TelemetryHandle>,
-    timeline: Arc<StartupTimeline>,
 ) -> anyhow::Result<()> {
     use anyhow::ensure;
     use rusqlite::{Connection, TransactionBehavior};
@@ -46,8 +47,19 @@ pub fn run_self_test(
         }
     }
 
-    fn run_check(name: &str, f: impl FnOnce() -> anyhow::Result<()>) -> anyhow::Result<()> {
-        f().map_err(|err| anyhow::anyhow!("[check:{name}] {err}"))
+    struct Checks {
+        passed: usize,
+    }
+    impl Checks {
+        fn run(
+            &mut self,
+            name: &str,
+            f: impl FnOnce() -> anyhow::Result<()>,
+        ) -> anyhow::Result<()> {
+            f().map_err(|err| anyhow::anyhow!("[check:{name}] {err}"))?;
+            self.passed += 1;
+            Ok(())
+        }
     }
 
     fn create_rich_schema(conn: &mut Connection) -> anyhow::Result<()> {
@@ -113,8 +125,57 @@ pub fn run_self_test(
     std::fs::create_dir_all(&tmp_root)?;
     let _cleanup = TempDirCleanup(tmp_root.clone());
 
+    let mut checks = Checks { passed: 0 };
+    checks.run("sample_recall", || {
+        let sample = SampleStore::new()?;
+        let store = ReadOnlyStore::open(sample.path())?;
+        let sim = store.simulate_recall(&RecallQueryOptions {
+            query: SampleStore::INSTALL_QUERY.into(),
+            ..Default::default()
+        })?;
+        for id in SampleStore::INSTALL_PAIR {
+            ensure!(
+                sim.hits
+                    .iter()
+                    .any(|h| h.id == id && h.included_in_budget && h.has_contradiction),
+                "Missing sample conflict in the simulated prompt: {id}"
+            );
+        }
+        Ok(())
+    })?;
+
+    checks.run("sample_context_pack", || {
+        let sample = SampleStore::new()?;
+        let store = ReadOnlyStore::open(sample.path())?;
+        let overview = store.load_overview()?;
+        let (items, total) = store.load_context_items_for_filter(
+            &QueryFilter::default(),
+            &overview.contradiction_node_ids,
+            PACK_VIEW_FETCH_LIMIT,
+        )?;
+        let draft = PackDraft::new(&items, PackFormat::Json);
+        let pack = draft.build(
+            total,
+            "Sample",
+            PackBudget::Tokens2k,
+            &overview.contradiction_node_ids,
+        );
+        ensure!(
+            pack.included_count() == 14
+                && !pack.payload.contains("atlas-npm")
+                && !pack.payload.contains("atlas-pnpm"),
+            "Expected both sides of the sample conflict to be excluded"
+        );
+        let restored = draft.build(total, "Sample", PackBudget::Tokens2k, &Default::default());
+        ensure!(
+            restored.included_count() == 16,
+            "Restoring the pack lost a sample memory"
+        );
+        Ok(())
+    })?;
+
     // 1. Missing DB check
-    run_check("db_missing", || {
+    checks.run("db_missing", || {
         let missing = tmp_root.join("does-not-exist.db");
         let err = ReadOnlyStore::open(&missing)
             .err()
@@ -131,7 +192,7 @@ pub fn run_self_test(
     })?;
 
     // 2. Empty DB (0 rows) + health Empty + all 5 graph modes empty
-    run_check("db_empty_0_rows", || {
+    checks.run("db_empty_0_rows", || {
         let empty_db = tmp_root.join("empty.db");
         {
             let mut conn = Connection::open(&empty_db)?;
@@ -163,7 +224,7 @@ pub fn run_self_test(
     })?;
 
     // 3. Invalid DB (non-SQLite bytes & SQLite DB lacking `nodes` table)
-    run_check("db_invalid", || {
+    checks.run("db_invalid", || {
         let corrupt = tmp_root.join("corrupt.db");
         std::fs::write(&corrupt, b"definitely-not-a-sqlite-header")?;
         let corrupt_res = ReadOnlyStore::open(&corrupt);
@@ -196,7 +257,7 @@ pub fn run_self_test(
 
     // 4. Legacy DB schema (minimal columns, no optional/FTS tables, read-only enforcement)
     let legacy_db = tmp_root.join("legacy.db");
-    run_check("db_legacy", || {
+    checks.run("db_legacy", || {
         {
             let conn = Connection::open(&legacy_db)?;
             conn.execute_batch(
@@ -216,6 +277,15 @@ pub fn run_self_test(
         ensure!(ov.node_count == 2, "expected 2 legacy rows");
         ensure!(ov.missing_tables.contains(&"edges".to_string()));
         ensure!(ov.missing_tables.contains(&"nodes_fts".to_string()));
+        ensure!(
+            ov.has_fts5() == Some(false),
+            "legacy store should use substring search"
+        );
+        let stats = store.load_health_raw_stats(1_720_000_000_000, 1_710_000_000_000)?;
+        ensure!(
+            stats.stale_count == 2 && stats.expired_count == 0,
+            "legacy health counts"
+        );
         let filter = QueryFilter {
             query: "searchable".to_string(),
             ..Default::default()
@@ -245,7 +315,7 @@ pub fn run_self_test(
     })?;
 
     // 5. 10k rows + FTS5 + all 5 graph modes & layout finiteness
-    run_check("db_10k_rows_and_5_graph_modes", || {
+    checks.run("db_10k_rows_and_5_graph_modes", || {
         let db10k = tmp_root.join("10k.db");
         let now = now_unix_ms();
         {
@@ -362,7 +432,7 @@ pub fn run_self_test(
     })?;
 
     // 6. 50k rows pagination + graph snapshot
-    run_check("db_50k_rows", || {
+    checks.run("db_50k_rows", || {
         let db50k = tmp_root.join("50k.db");
         let now = now_unix_ms();
         {
@@ -411,7 +481,7 @@ pub fn run_self_test(
     })?;
 
     // 7. All onboarding branches (missing/stale/valid, Ready options, Back, Skip, Finish)
-    run_check("onboarding_all_branches", || {
+    checks.run("onboarding_all_branches", || {
         let mut st = OnboardingState::new(resolved_db.path.clone(), &settings);
         ensure!(st.step == OnboardingStep::Database);
         ensure!(!st.can_advance());
@@ -488,9 +558,13 @@ pub fn run_self_test(
     })?;
 
     // 8. Settings round-trip + celebrated_100 + write mode
-    run_check("settings_round_trip", || {
+    checks.run("settings_round_trip", || {
         let cfg_path = tmp_root.join("settings.json");
         let original = AppSettings {
+            first_steps: crate::core::settings::FirstSteps::Pack,
+            text_scale: crate::core::model::TextScale::Large,
+            global_capture: false,
+            session: Default::default(),
             install_id: "self-test-install-id".to_string(),
             crash_reporting_consent: Some(true),
             theme: ThemeMode::Dark,
@@ -522,6 +596,8 @@ pub fn run_self_test(
         ensure!(loaded.theme == ThemeMode::Dark);
         ensure!(loaded.default_view == ViewMode::Graph);
         ensure!(loaded.onboarding_completed);
+        ensure!(loaded.first_steps == original.first_steps);
+        ensure!(loaded.text_scale == original.text_scale);
         ensure!(loaded.celebrated_100);
         ensure!(loaded.preferred_db_path == original.preferred_db_path);
         ensure!(loaded.window_bounds == original.window_bounds);
@@ -535,7 +611,7 @@ pub fn run_self_test(
     })?;
 
     // 9. Harness detection 0/16 and 16/16 in isolated directory (no host leak)
-    run_check("harness_detection_0_of_16_and_16_of_16", || {
+    checks.run("harness_detection_0_of_16_and_16_of_16", || {
         let empty_home = tmp_root.join("harness-empty");
         std::fs::create_dir_all(&empty_home)?;
         let zero = harness::adapters::detect_all_for_isolated_home_and_path(
@@ -614,7 +690,7 @@ pub fn run_self_test(
     })?;
 
     // 10. Crash reporting off/on & secret scrubbing
-    run_check("crash_reporting_off_and_on", || {
+    checks.run("crash_reporting_off_and_on", || {
         let mut s_off = settings.clone();
         s_off.crash_reporting_consent = None;
         ensure!(!s_off.crash_reporting_enabled());
@@ -649,8 +725,8 @@ pub fn run_self_test(
         Ok(())
     })?;
 
-    // 11. Easter eggs state machines + GPUI headless render & views across all modes/themes
-    run_check("easter_eggs_and_headless_ui", || {
+    // 11. Exercise the view models, key bindings and inputs without a display.
+    checks.run("easter_eggs_and_headless_ui", || {
         let now = Instant::now();
         let mut konami = KonamiDetector::new();
         for (ix, k) in [
@@ -685,56 +761,24 @@ pub fn run_self_test(
             }
         }
 
-        let db_clone = resolved_db.clone();
-        let settings_clone = settings.clone();
-        let tl_clone = timeline.clone();
-        let tel_clone = telemetry.clone();
+        // GPUI 2 disallows windows on a headless platform. Test the real window
+        // separately with --sample --smoke-exit-after-first-frame.
+        let path = resolved_db.path.clone();
+        let settings = settings.clone();
         gpui_platform::headless().run(move |cx: &mut App| {
             register_app_key_bindings(cx);
-            let bounds = Bounds::centered(None, size(px(1100.), px(720.)), cx);
-            let window_opts = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(900.), px(600.))),
-                show: false,
-                focus: false,
-                ..Default::default()
-            };
-            let _ = cx.open_window(window_opts, move |window, cx| {
-                let theme = ThemePalette::resolve(settings_clone.theme, window.appearance());
-                let _input = cx.new(|cx| TextInput::new(cx, "self-test", theme));
-                let _multiline =
-                    cx.new(|cx| TextInput::new_multiline(cx, "self-test multi", theme));
-                let _palette = cx.new(|cx| CommandPalette::new(theme, window, cx));
-                let _onboarding = cx.new(|cx| {
-                    OnboardingView::new(db_clone.path.clone(), settings_clone.clone(), theme, cx)
-                });
-                cx.new(|cx| {
-                    MemOSApp::new(
-                        db_clone,
-                        settings_clone,
-                        tel_clone,
-                        tl_clone,
-                        LaunchOptions {
-                            smoke_exit_after_first_frame: true,
-                            bench_frames: 0,
-                            no_fun: false,
-                        },
-                        window,
-                        cx,
-                    )
-                })
-            });
-            cx.spawn(async move |cx| {
-                cx.update(|cx| cx.quit());
-            })
-            .detach();
+            let theme = ThemePalette::for_mode(settings.theme);
+            let _input = cx.new(|cx| TextInput::new(cx, "self-test", theme));
+            let _multiline = cx.new(|cx| TextInput::new_multiline(cx, "self-test multi", theme));
+            let _onboarding = cx.new(|cx| OnboardingView::new(path, settings, theme, cx));
+            cx.quit();
         });
         ensure!(crate::ui::views::detail::is_sticky_header_visible(60.0));
         Ok(())
     })?;
 
     // 12. WriteBridge error handling (invalid command surfaces SpawnFailed without DB mutation)
-    run_check("write_bridge_config_and_errors", || {
+    checks.run("write_bridge_config_and_errors", || {
         let bridge = WriteBridge::new("memos-nonexistent-writer-cmd-xyz", legacy_db.clone());
         let err = bridge
             .ping()
@@ -745,7 +789,8 @@ pub fn run_self_test(
     })?;
 
     println!(
-        "SELF_TEST_OK checks=12 harnesses=0/16,16/16 db_source={}",
+        "SELF_TEST_OK checks={} harnesses=0/16,16/16 db_source={}",
+        checks.passed,
         resolved_db.source.label()
     );
     Ok(())
