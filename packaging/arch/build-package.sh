@@ -24,7 +24,7 @@ docker run --rm -e MEMOS_ARCH_VERSION="$version" -v "$work:/stage" archlinux:bas
 '
 docker run --rm -v "$work:/stage:ro" archlinux:base bash -euc '
     set -o pipefail
-    pacman -Syu --noconfirm --needed desktop-file-utils
+    pacman -Syu --noconfirm --needed desktop-file-utils diffutils
     pacman -U --noconfirm /stage/out/*.pkg.tar.zst
     pacman -Qk memos-desktop
     cmp /stage/input/memos-desktop /usr/bin/memos-desktop
