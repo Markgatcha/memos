@@ -127,7 +127,7 @@
     "check:server-json": "node scripts/check-server-json.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "^2.5.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@yarflam/potion-base-8m": "1.0.4",
     "better-sqlite3": "^13.2.0",
     "zod": "^4.6.7"
@@ -155,18 +155,18 @@
     "cross-spawn": "^7.1.2"
   },
   "devDependencies": {
-    "@huggingface/transformers": "^4.3.2",
-    "@swc/core": "^1.16.30",
+    "@huggingface/transformers": "^4.4.0",
+    "@swc/core": "^1.16.32",
     "@swc/jest": "^0.2.39",
     "@types/better-sqlite3": "^9.6.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.12",
-    "@typescript/native": "npm:typescript@7.1.0-beta",
+    "@typescript/native": "npm:typescript@7.1.2",
     "jest": "^30.5.2",
-    "oxlint": "^1.98.0",
-    "tsx": "^4.23.16",
-    "typescript": "7.1.0-dev.20261121.1",
-    "unpdf": "^3.1.0"
+    "oxlint": "^1.100.0",
+    "tsx": "^4.23.18",
+    "typescript": "7.1.2",
+    "unpdf": "^3.1.1"
   },
   "engines": {
     "node": ">=20.0.0"

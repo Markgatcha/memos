@@ -67,6 +67,6 @@ packageExtensions:
   # ("Tensor.location must be a string"), which silently degrades the SDK
   # to its local-hash fallback. Declaring the edge pins transformers to the
   # onnxruntime-common version that matches its own onnxruntime-node.
-  '@huggingface/transformers@4.3.2':
+  '@huggingface/transformers@4.4.0':
     dependencies:
-      onnxruntime-common: 1.30.0
+      onnxruntime-common: 1.31.1
