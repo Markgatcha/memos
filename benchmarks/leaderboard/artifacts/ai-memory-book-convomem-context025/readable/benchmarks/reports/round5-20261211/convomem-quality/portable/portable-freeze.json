@@ -1,0 +1,118 @@
+{
+  "createdAt": "2026-12-11T09:07:45.175124+00:00",
+  "variant": "separate-portable-replay",
+  "parentSourceCommit": "33b2dd402067dbedc42658830634a81fb6a18f99",
+  "sourceBaseCommit": "e62b3014f606049ecd03352148d3f3440e8bfcf8",
+  "parentFreezeSha256": "5bb2a941570d6f6a914fc8b663205eebd62b43c501c1069d8350282bb201384c",
+  "wrapperHashes": {
+    "replay.py": "c06d4f68f75b442ac72fbc38075f4c729455873c9382a8fc4be68953b7e2169b",
+    "validate.mjs": "9feaa5d8ca4ead1abd99a05d599122e16beabc8a1f467260dcbb1c3c86c1a8f5",
+    "prepare_freeze.py": "80a3228e1bae0b2024276317b5df2d62cdb8c50d4c751b63f745c6c1d91055d2",
+    "test_guards.py": "59a4ce8b5c6b50ef61c8da1ebc1026e2a4b98d226a5dd9b4391749cb15e06105",
+    "README.md": "cef8b5adc9b850318200fdf9b656da71e4e1b51a3b7f4545aa30b7485d0ed2a3"
+  },
+  "selection": {
+    "dense_candidates": 40,
+    "context_mix": 0.25,
+    "fusion_weight": 0,
+    "protected": 5,
+    "neighbor_penalty": 0
+  },
+  "fixedNumericVersions": {
+    "numpy": "2.4.3",
+    "onnxruntime": "1.24.3",
+    "tokenizers": "0.22.2"
+  },
+  "fixedBenchmarkTokenizer": "0.12.0",
+  "referenceTrials": [
+    1,
+    2,
+    3
+  ],
+  "referenceFiles": {
+    "trial-1/started.json": {
+      "sha256": "6ae4c400eedc73c79a045d56a8884cb66962360618514be9887b481a3daf0fcf",
+      "bytes": 793
+    },
+    "trial-1/completion.json": {
+      "sha256": "cfeb0b9d7b0fb85915064318c596c4aaf8cd908883991cf021bb436d4909438b",
+      "bytes": 1083
+    },
+    "trial-1/retrieval.jsonl": {
+      "sha256": "3b4a39444441656289dff4ea1dde59d3ed6fb1a8caa23032abb43fd3b0cbf746",
+      "bytes": 136438
+    },
+    "trial-1/audit.json": {
+      "sha256": "b1267dac4f5f5ca617c69e402b00da9d4641c5d6f8496de9344ce6181abbe7f0",
+      "bytes": 7954
+    },
+    "trial-1/scored.json.gz": {
+      "sha256": "b8d1ff48021e10f47fc4d43d5bd4b14a49e7249b9578a41b7f133800781a0f17",
+      "bytes": 40438
+    },
+    "trial-2/started.json": {
+      "sha256": "681904382dffcd0dc7870986e1e3f6781391c1cf2067d565df7fd4e73962a285",
+      "bytes": 793
+    },
+    "trial-2/completion.json": {
+      "sha256": "b40b4650f8e0030ff7578c1253cf634fa640ba1cf1cbb528a05df4b55d3509e0",
+      "bytes": 1083
+    },
+    "trial-2/retrieval.jsonl": {
+      "sha256": "69122da3e335ae9605a5b8cd635d8b6cf3bd951593bdbae67835363debd7606b",
+      "bytes": 136435
+    },
+    "trial-2/audit.json": {
+      "sha256": "55eed1ddb4814b9d6d810028c202e4ef4d48b457ec5f0c5864ff5e0bde541628",
+      "bytes": 7953
+    },
+    "trial-2/scored.json.gz": {
+      "sha256": "90358d01e7f8c6ee3b6da03eb682ea8005e2c2d8d8c320de00edad48a98ae808",
+      "bytes": 40479
+    },
+    "trial-3/started.json": {
+      "sha256": "7da851e1606cc2a41430b43499227ecfcb64f5e574de8e31bf49ca403320c5a2",
+      "bytes": 793
+    },
+    "trial-3/completion.json": {
+      "sha256": "aebfd90d1870d9e77e20f2fd77b0a07e0d56d0a38f38fc663555491d927fbb10",
+      "bytes": 1083
+    },
+    "trial-3/retrieval.jsonl": {
+      "sha256": "78d0dfadd8f6a53ab031dcd9f6a709ef4e9f62c3f3dce77e3ee5377ff53ef64a",
+      "bytes": 136436
+    },
+    "trial-3/audit.json": {
+      "sha256": "a33eceaba13a162258134d6b160fe3b34947692108f23aa763840268e83fe65a",
+      "bytes": 7954
+    },
+    "trial-3/scored.json.gz": {
+      "sha256": "9e14ae26a26327c671a1752c5f08f8931112efbba6e10d669857dbddf838ccb6",
+      "bytes": 40448
+    },
+    "summary.json": {
+      "sha256": "d9065898e189fac37a02987b1f984e4f08e4c0ec683b1190a6f869e525beb51e",
+      "bytes": 36123
+    }
+  },
+  "parentIndependentAuditSha256": "b983f2962dc16f8382c17333ffa3dd3d85c72d9fc3d92b47106c61f175129c6e",
+  "parentIndependentAuditStatus": "PASS_FULL_THREE_TRIAL_AUDIT",
+  "parentReferenceOrderedRankingsIdentical": true,
+  "contract": {
+    "strictParentRuntimeExecution": false,
+    "countsTowardOriginalFrozenTrials": false,
+    "parentFreezeIsReadOnly": true,
+    "newRuntimeReceipt": "portable-execution.json",
+    "runtimeAudit": "Rehash actual installed core/native/Python/package files on the replay runtime during offline validation; no model inference in that audit",
+    "fixedPipeline": "unchanged parent transfer.query_once, CrossEncoder, SemanticModel, HybridSelection and original official metric",
+    "comparison": "Compare every original ordered source-ID list and all official quality fields with each of the three full references; retain all differences",
+    "requiredPopulation": {
+      "inputs": 525,
+      "scoreable": 387,
+      "emptyGold": 138,
+      "sourceMessages": 24696
+    },
+    "cap": "min(10,max(0,N-1))",
+    "scope": "Historical public replay on a separately recorded runtime; no unseen-test, identical-logit or controlled-speed claim"
+  }
+}

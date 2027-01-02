@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "system": "AI-Memory-Book",
+  "system_version": "0.13.0 + dialogue context v1",
+  "system_commit": "856775d4e0d7fde81fb7ccc922b9922dff2cdd7f",
+  "track": "retrieval",
+  "dataset": "locomo",
+  "dataset_version": "locomo10.json SHA-256 79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+  "split": "full-1986",
+  "k": 10,
+  "runs": 3,
+  "metrics": {
+    "hit_at_k": 0.8249243188698284,
+    "evidence_recall_at_k": 0.7720012616260346,
+    "all_evidence_at_k": 0.7260343087790111
+  },
+  "stddev": {
+    "hit_at_k": 0.0,
+    "evidence_recall_at_k": 0.0,
+    "all_evidence_at_k": 0.0
+  },
+  "cost": {
+    "tokens_per_query": null,
+    "latency_p50_ms": 0.3481089997876552,
+    "index_build_seconds": 0.7048651346661549
+  },
+  "config": {
+    "embedder": null,
+    "reranker": "Local SQLite FTS5 Porter hits with same-session proximity and speaker features, dialogue.py SHA-256 eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+    "chunking": "One raw speaker-prefixed utterance per turn page in its original session",
+    "contextual_header": false,
+    "top_k": 10
+  },
+  "disclosures": {
+    "judge_model": null,
+    "judge_prompt_sha256": null,
+    "reader_model": null,
+    "post_processing": "No post-pass score edits. Search ranks individual turns before returning up to 10 distinct IDs. Unchanged scripts/lib/bench-metrics.ts scores evidence IDs.",
+    "known_limitations": "Retrieval only. No LLM at ingestion or search. Three development variants compared on conversations 0 and 1. Full split includes these conversations. 1986 queries, 1982 scoreable. The contextual ranker is an opt-in extension to the core. Its lexical stack differs from the MemOS embedding stack."
+  },
+  "artifacts_url": "https://github.com/Afloat16/memos/tree/submission/ai-memory-book-20261210/benchmarks/leaderboard/artifacts/ai-memory-book",
+  "reproduction_command": "bash benchmarks/leaderboard/artifacts/ai-memory-book/reproduce.sh ai-memory-book-replay",
+  "submitted_by": "Afloat16",
+  "submitted_at": "2026-12-10"
+}

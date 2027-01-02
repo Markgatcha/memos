@@ -1,0 +1,18 @@
+{
+  "createdAt": "2026-12-11T09:21:53.619781+00:00",
+  "scope": "Context025 packaging setup only; zero model inference",
+  "attempts": [
+    {
+      "kind": "local shared harness clone",
+      "status": "failed before checkout",
+      "reason": "Source partial-clone promisor objects could not be served by local upload-pack"
+    },
+    {
+      "kind": "full remote harness checkout at8916",
+      "status": "failed during materialization",
+      "reason": "No space left on device; unrelated historical report blobs made this unnecessarily large",
+      "cleanup": "Removed only this newly created incomplete disposable clone after recording failure; original worktrees, input/model caches and scientific evidence untouched"
+    }
+  ],
+  "nextStep": "Sparse immutable harness checkout covering required portable code, full references and independent audit; no need for unrelated historical report trees"
+}

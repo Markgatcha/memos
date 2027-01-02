@@ -1,0 +1,23 @@
+{
+  "status": "license metadata read from immutable model cards",
+  "models": [
+    {
+      "family": "reranker",
+      "sourceUrl": "https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2/raw/233902d25c440f23af6f7d6e94d2946bac0bee0a/README.md",
+      "readmeSha256": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+      "readmeBytes": 3673,
+      "licenseMetadata": [
+        "license: apache-2.0"
+      ]
+    },
+    {
+      "family": "embedding",
+      "sourceUrl": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/raw/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/README.md",
+      "readmeSha256": "1e98ea05b0de579fcaad3d625b62ea55647142ed674d5f5ebf1440e4bbbb6f23",
+      "readmeBytes": 3888,
+      "licenseMetadata": [
+        "license: apache-2.0"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,174 @@
+{
+  "status": "PASS",
+  "fresh_inference": false,
+  "index_sha256": "fad7200bade251d56473d5d37056721d41fec2b03d55422db913ae0857e72206",
+  "original_files": 399,
+  "original_bytes": 21613631,
+  "direct_scientific_source_protocol_freeze_records": 67,
+  "direct_paths": [
+    "ai-memory-book-convomem/audit_archived.py",
+    "ai-memory-book-convomem/bootstrap.py",
+    "ai-memory-book-convomem/check_packaging.py",
+    "ai-memory-book-convomem/convomem_support.py",
+    "ai-memory-book-convomem/freezes/hybrid-original.json",
+    "ai-memory-book-convomem/freezes/native-original.json",
+    "ai-memory-book-convomem/protocols/hybrid.json",
+    "ai-memory-book-convomem/protocols/native.json",
+    "ai-memory-book-convomem/reproduce.sh",
+    "ai-memory-book-convomem/validation/clean-native-execution-freeze.json",
+    "ai-memory-book-convomem/validation/prepared-hybrid-execution-freeze.json",
+    "ai-memory-book-convomem/validation/prepared-native-execution-freeze.json",
+    "ai-memory-book-hybrid-dialogue/bootstrap.py",
+    "ai-memory-book-hybrid-dialogue/check_packaging.py",
+    "ai-memory-book-hybrid-dialogue/compare_repeats.py",
+    "ai-memory-book-hybrid-dialogue/hybrid-freeze.json",
+    "ai-memory-book-hybrid-dialogue/models/license-provenance.json",
+    "ai-memory-book-hybrid-dialogue/models/manifest.json",
+    "ai-memory-book-hybrid-dialogue/replay_support.py",
+    "ai-memory-book-hybrid-dialogue/reproduce.sh",
+    "ai-memory-book-longmemeval-s/artifact_io.mjs",
+    "ai-memory-book-longmemeval-s/artifact_io.py",
+    "ai-memory-book-longmemeval-s/bench-metrics.ts",
+    "ai-memory-book-longmemeval-s/check_replay.py",
+    "ai-memory-book-longmemeval-s/download.py",
+    "ai-memory-book-longmemeval-s/freeze.json",
+    "ai-memory-book-longmemeval-s/historical-harness/run.py.txt",
+    "ai-memory-book-longmemeval-s/historical-harness/score.mjs.txt",
+    "ai-memory-book-longmemeval-s/packaging-audit/independent-review.py.txt",
+    "ai-memory-book-longmemeval-s/packaging_tests.py",
+    "ai-memory-book-longmemeval-s/replay.sh",
+    "ai-memory-book-longmemeval-s/reproduce.sh",
+    "ai-memory-book-longmemeval-s/run.py",
+    "ai-memory-book-longmemeval-s/score.mjs",
+    "ai-memory-book-longmemeval-s/session_retrieval.py",
+    "ai-memory-book-longmemeval-s/summarize.mjs",
+    "ai-memory-book-longmemeval-s/summarize_cli_tests.py",
+    "ai-memory-book-longmemeval-s/verify.py",
+    "ai-memory-book-neural-dialogue/baseline.py",
+    "ai-memory-book-neural-dialogue/bootstrap.py",
+    "ai-memory-book-neural-dialogue/candidate.py",
+    "ai-memory-book-neural-dialogue/compare_repeats.py",
+    "ai-memory-book-neural-dialogue/core-wrapper.sh.in",
+    "ai-memory-book-neural-dialogue/dialogue.py",
+    "ai-memory-book-neural-dialogue/experiment.py",
+    "ai-memory-book-neural-dialogue/independent_compare.py",
+    "ai-memory-book-neural-dialogue/lexical-freeze.json",
+    "ai-memory-book-neural-dialogue/models/manifest.json",
+    "ai-memory-book-neural-dialogue/neural-freeze.json",
+    "ai-memory-book-neural-dialogue/neural_budget_grid.py",
+    "ai-memory-book-neural-dialogue/neural_dialogue.py",
+    "ai-memory-book-neural-dialogue/neural_grid.py",
+    "ai-memory-book-neural-dialogue/neural_independent_compare.py",
+    "ai-memory-book-neural-dialogue/neural_replay.mjs",
+    "ai-memory-book-neural-dialogue/neural_search.py",
+    "ai-memory-book-neural-dialogue/prepare_development.py",
+    "ai-memory-book-neural-dialogue/protocol.json",
+    "ai-memory-book-neural-dialogue/replay.mjs",
+    "ai-memory-book-neural-dialogue/reproduce.py",
+    "ai-memory-book-neural-dialogue/reproduce.sh",
+    "ai-memory-book-neural-dialogue/rerank.py",
+    "ai-memory-book-neural-dialogue/score_dev.mjs",
+    "ai-memory-book-neural-dialogue/search.py",
+    "ai-memory-book/dialogue.py",
+    "ai-memory-book/replay.mjs",
+    "ai-memory-book/reproduce.sh",
+    "ai-memory-book/search.py"
+  ],
+  "original_scientific_protocol_records": 85,
+  "exact_duplicate_freeze_copies_archived": 18,
+  "every_distinct_scientific_protocol_content_still_readable": true,
+  "canonical_mapping_receipt_sha256": "a443bef9089058f11df6ebfddb5d76db15ad60ce0a41fa84eefa5cea0c6814ec",
+  "active_manifests": [
+    {
+      "path": "benchmarks/leaderboard/ai-memory-book-retrieval.json",
+      "sha256": "26cf73bc056039f1b5ebb4fa94940a2ca0f575a654d37d943f3a9e9d601b6b25",
+      "bytes": 3623,
+      "unchanged_from_scientific_promotion_96e32e": true
+    },
+    {
+      "path": "benchmarks/leaderboard/ai-memory-book-convomem-retrieval.json",
+      "sha256": "970ae942437896773dc568212a3cbc4ba3e99d7c0c1e83a86a4235ba630c9309",
+      "bytes": 6089,
+      "unchanged_from_scientific_promotion_96e32e": true
+    },
+    {
+      "path": "benchmarks/leaderboard/ai-memory-book-longmemeval-s-retrieval.json",
+      "sha256": "cb51563ffd412cded9b74ef910095522c952f3136cc28fdb8383829f6db104ff",
+      "bytes": 2711,
+      "unchanged_from_scientific_promotion_96e32e": true
+    }
+  ],
+  "helpers": [
+    {
+      "path": "ai-memory-book-evidence/pack.py",
+      "sha256": "c68648592cea0a7cec3704d748dcbfa0067e9d95ba95aa674b8dbeb376deb2d4",
+      "python_ast_valid": true
+    },
+    {
+      "path": "ai-memory-book-evidence/restore.py",
+      "sha256": "10f6ca94d6460835173a2fea836e7234407ed21b845b54a82a2b7a12b1d4ab29",
+      "python_ast_valid": true
+    },
+    {
+      "path": "ai-memory-book-convomem-context025/pack.py",
+      "sha256": "8ced9c50b8213f9af70f1c7728336d8f0281d3f8919ff0a2569f3bbb2bcd68fb",
+      "python_ast_valid": true
+    },
+    {
+      "path": "ai-memory-book-convomem-context025/evidence.py",
+      "sha256": "0a33bb7f99e6bf9163da92b479c7c7c3cd5a0b3e488684b41742ea75d3737e38",
+      "python_ast_valid": true
+    }
+  ],
+  "public_launcher_modes": [
+    {
+      "path": "ai-memory-book/reproduce.sh",
+      "sha256": "0ba0c6bcd5468fe33800898aa9b887b40ce5266062eb35f371b74669f200089a",
+      "mode": "0644",
+      "matches_independent_build": true
+    },
+    {
+      "path": "ai-memory-book-convomem/reproduce.sh",
+      "sha256": "9a9b51d30cf3ee1225a32aa8d4ef3ab5ba13c239f5cb8ac073f80887eb508558",
+      "mode": "0644",
+      "matches_independent_build": true
+    },
+    {
+      "path": "ai-memory-book-hybrid-dialogue/reproduce.sh",
+      "sha256": "e8c64bd8dc21edf84d0478a23785409b457c29edcf942fc7e6f79ed6d1482653",
+      "mode": "0644",
+      "matches_independent_build": true
+    },
+    {
+      "path": "ai-memory-book-longmemeval-s/reproduce.sh",
+      "sha256": "ef28b3eca238b6456c25f6a3995fef10011b77c02db2ad3e6586b7d3dc29dfcb",
+      "mode": "0644",
+      "matches_independent_build": true
+    },
+    {
+      "path": "ai-memory-book-longmemeval-s/replay.sh",
+      "sha256": "e6efd6484c3cbf27dce8c4e9fdd368374ff79a5a67a3b70da78c9b4eed2054d8",
+      "mode": "0644",
+      "matches_independent_build": true
+    },
+    {
+      "path": "ai-memory-book-neural-dialogue/reproduce.sh",
+      "sha256": "c394e3ff2700d9a5aa58ad9b29db778f92e03b01156270c68f11b1d326577c64",
+      "mode": "0755",
+      "matches_independent_build": true
+    }
+  ],
+  "prior_full_static_receipt": "pre-canonical-static-and-readable-scope.json.gz",
+  "note": "The prior 33/18 full suites and 14 index controls remain preserved. Current changes rerun only the two actual review regressions; all index/payload/manifest bytes equal a595. All original scientific identities are unchanged.",
+  "full_index_raw_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5",
+  "index_encoding": "Pinned readable metadata summary plus byte-identical full inventory gzip",
+  "index_boundary_controls_passed": 14,
+  "full_original_index_bytes_identical_to": "82d7c2e51f5b64b07f5885f2e9c68814ae009631",
+  "both_complete_inventory_objects_unchanged": true,
+  "independent_all559_original_records_verified": true,
+  "preceding_complete_contract_execution_commit": "a59516cc07e0630aec60be16b74ee18ec0d6b0c6",
+  "current_focused_compatibility_controls": [
+    "../ai-memory-book-convomem-context025/validation/checkout-mode-verification.json",
+    "validation/gzip-inventory-compatibility.json"
+  ]
+}

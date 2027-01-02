@@ -1,0 +1,93 @@
+{
+  "status": "PASS",
+  "checks_passed": 14,
+  "checks": [
+    {
+      "bundle": "ai-memory-book-evidence",
+      "case": "valid",
+      "passed": true,
+      "observation": "Complete original inventory decoded"
+    },
+    {
+      "bundle": "ai-memory-book-evidence",
+      "case": "summary_tamper",
+      "passed": true,
+      "observation": "Evidence index differs from its published source pin"
+    },
+    {
+      "bundle": "ai-memory-book-evidence",
+      "case": "compressed_tamper",
+      "passed": true,
+      "observation": "Compressed inventory changed"
+    },
+    {
+      "bundle": "ai-memory-book-evidence",
+      "case": "compressed_truncation",
+      "passed": true,
+      "observation": "Compressed inventory changed"
+    },
+    {
+      "bundle": "ai-memory-book-evidence",
+      "case": "raw_size",
+      "passed": true,
+      "observation": "Raw inventory size differs"
+    },
+    {
+      "bundle": "ai-memory-book-evidence",
+      "case": "raw_hash",
+      "passed": true,
+      "observation": "Raw inventory hash differs"
+    },
+    {
+      "bundle": "ai-memory-book-evidence",
+      "case": "payload_path",
+      "passed": true,
+      "observation": "Unknown inventory payload path"
+    },
+    {
+      "bundle": "ai-memory-book-convomem-context025",
+      "case": "valid",
+      "passed": true,
+      "observation": "Complete original inventory decoded"
+    },
+    {
+      "bundle": "ai-memory-book-convomem-context025",
+      "case": "summary_tamper",
+      "passed": true,
+      "observation": "Evidence index changed"
+    },
+    {
+      "bundle": "ai-memory-book-convomem-context025",
+      "case": "compressed_tamper",
+      "passed": true,
+      "observation": "Compressed inventory changed"
+    },
+    {
+      "bundle": "ai-memory-book-convomem-context025",
+      "case": "compressed_truncation",
+      "passed": true,
+      "observation": "Compressed inventory changed"
+    },
+    {
+      "bundle": "ai-memory-book-convomem-context025",
+      "case": "raw_size",
+      "passed": true,
+      "observation": "Raw inventory size differs"
+    },
+    {
+      "bundle": "ai-memory-book-convomem-context025",
+      "case": "raw_hash",
+      "passed": true,
+      "observation": "Raw inventory hash differs"
+    },
+    {
+      "bundle": "ai-memory-book-convomem-context025",
+      "case": "payload_path",
+      "passed": true,
+      "observation": "Unknown inventory payload path"
+    }
+  ],
+  "restoration_outputs_created": 0,
+  "model_queries": 0,
+  "fault_fixture_scope": "Raw-size/hash/path producer faults rebind only an isolated in-memory summary pin; published sources and data are untouched."
+}

@@ -1,0 +1,8 @@
+{
+  "status": "RETAINED_TEST_FIXTURE_FAILURE",
+  "fresh_inference": false,
+  "reason": "The damaged-package test flattened the official artifacts directory layout. REPOSITORY then resolved to an ancestor of the planned output, so the existing destination-overlap guard rejected before archive integrity was reached.",
+  "observed_error": "Destination overlaps a source or input path",
+  "correction": "Preserve benchmarks/leaderboard/artifacts/package hierarchy in the disposable damaged-repository fixture. No production verifier or protected-path check was weakened.",
+  "next_run": "memos-round5-context025-final-controls"
+}

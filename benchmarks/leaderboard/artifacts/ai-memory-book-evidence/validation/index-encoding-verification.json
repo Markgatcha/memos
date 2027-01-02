@@ -1,0 +1,25 @@
+{
+  "status": "PASS_PINNED_LOSSLESS_INDEX_ENCODING",
+  "previous_head": "82d7c2e51f5b64b07f5885f2e9c68814ae009631",
+  "summary_sha256": "fad7200bade251d56473d5d37056721d41fec2b03d55422db913ae0857e72206",
+  "summary_bytes": 2069,
+  "full_index": {
+    "path": "evidence-index.full.json.gz",
+    "bytes": 29752,
+    "sha256": "a663a19fad8f4b49d756df47bf1c18004a77ab8d66dfd50af987767a392d5baa",
+    "raw_bytes": 136832,
+    "raw_sha256": "815fe5a77e10e4ac92cbc2d388bc934194d59c398944eee79cc5a21e355de1e5"
+  },
+  "original_json_bytes_unchanged": true,
+  "complete_parsed_index_unchanged": true,
+  "original_files": 399,
+  "original_bytes": 21613631,
+  "fixed_payload_path": true,
+  "compressed_hash_and_length_checked_before_decode": true,
+  "bounded_raw_size_and_hash_checked_before_parse": true,
+  "summary_metadata_equals_full_index_metadata": true,
+  "new_index_controls_passed": 14,
+  "legacy_restore_controls_passed": 33,
+  "selected_restore_controls_passed": 18,
+  "model_queries": 0
+}

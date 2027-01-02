@@ -1,0 +1,436 @@
+{
+  "utc": "2026-12-11T03:59:27.354115+00:00",
+  "status": "Candidate frozen after development; not promoted. One complete previously-exposed regression is the next gate.",
+  "name": "hybrid40-mix0.75-fusion0-protect5",
+  "selection": {
+    "dense_candidates": 40,
+    "context_mix": 0.75,
+    "fusion_weight": 0,
+    "protected": 5,
+    "neighbor_penalty": 0
+  },
+  "coreCommit": "856775d4e0d7fde81fb7ccc922b9922dff2cdd7f",
+  "upstreamCommit": "aa01c7e9efddf81a2b0ab75747315ca7431a7ebc",
+  "datasetSha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+  "metricsSha256": "b057679e1e1b1376605f3ee3dd01b4881f134869fc70c4534469680546581dd8",
+  "developmentConversations": [
+    0,
+    1
+  ],
+  "regressionConversations": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "regressionDisclosure": "All public conversations were used in prior project rounds. Conversations2\u20139 were not used for this selection but are not a new hidden holdout.",
+  "development": {
+    "baseline": {
+      "name": "frozen-neural-fresh",
+      "selection": null,
+      "at5": {
+        "hitRate": 0.8642384105960265,
+        "evidenceRecall": 0.811092715231788,
+        "evidenceRecallMicro": 0.7244094488188977,
+        "allEvidenceRecall": 0.7649006622516556,
+        "precision": 0.18294701986755038,
+        "precisionMicro": 0.18290258449304175,
+        "mrr": 0.6637969094922738,
+        "ndcg": 0.6836236223123113,
+        "questionCount": 302
+      },
+      "at10": {
+        "hitRate": 0.9006622516556292,
+        "evidenceRecall": 0.859326710816777,
+        "evidenceRecallMicro": 0.7847769028871391,
+        "allEvidenceRecall": 0.8211920529801324,
+        "precision": 0.10055844633659246,
+        "precisionMicro": 0.09996656636576395,
+        "mrr": 0.6687335751077472,
+        "ndcg": 0.7012698062916806,
+        "questionCount": 302
+      },
+      "perCategory": {
+        "adversarial": {
+          "questionCount": 71,
+          "hitAt10": 0.9859154929577465,
+          "evidenceRecallAt10": 0.9859154929577465,
+          "allEvidenceRecallAt10": 0.9859154929577465,
+          "precisionAt10": 0.10156494522691695,
+          "mrr": 0.6832830315224683,
+          "ndcgAt10": 0.7556985875120495
+        },
+        "multi_hop": {
+          "questionCount": 43,
+          "hitAt10": 0.7674418604651163,
+          "evidenceRecallAt10": 0.5120155038759691,
+          "allEvidenceRecallAt10": 0.27906976744186046,
+          "precisionAt10": 0.1205980066445183,
+          "mrr": 0.46828165374677,
+          "ndcgAt10": 0.4006062161430744
+        },
+        "open_domain": {
+          "questionCount": 11,
+          "hitAt10": 0.5454545454545454,
+          "evidenceRecallAt10": 0.45454545454545453,
+          "allEvidenceRecallAt10": 0.36363636363636365,
+          "precisionAt10": 0.09545454545454546,
+          "mrr": 0.356060606060606,
+          "ndcgAt10": 0.32284368804331903
+        },
+        "single_hop": {
+          "questionCount": 114,
+          "hitAt10": 0.8947368421052632,
+          "evidenceRecallAt10": 0.8903508771929824,
+          "allEvidenceRecallAt10": 0.8859649122807017,
+          "precisionAt10": 0.09307992202729028,
+          "mrr": 0.6709795321637426,
+          "ndcgAt10": 0.7230103468576946
+        },
+        "temporal": {
+          "questionCount": 63,
+          "hitAt10": 0.9682539682539683,
+          "evidenceRecallAt10": 0.9682539682539683,
+          "allEvidenceRecallAt10": 0.9682539682539683,
+          "precisionAt10": 0.1001700680272108,
+          "mrr": 0.8396825396825397,
+          "ndcgAt10": 0.8718786409893075
+        }
+      },
+      "latency": {
+        "p50": 0,
+        "p95": 0,
+        "mean": 0
+      },
+      "perConversation": [
+        {
+          "hitRate": 0.8934010152284264,
+          "evidenceRecall": 0.8515228426395939,
+          "evidenceRecallMicro": 0.772,
+          "allEvidenceRecall": 0.8121827411167513,
+          "precision": 0.09967367657722995,
+          "precisionMicro": 0.09892362890825218,
+          "mrr": 0.6623217307227459,
+          "ndcg": 0.6917008597313984,
+          "questionCount": 197
+        },
+        {
+          "hitRate": 0.9142857142857143,
+          "evidenceRecall": 0.873968253968254,
+          "evidenceRecallMicro": 0.8091603053435115,
+          "allEvidenceRecall": 0.8380952380952381,
+          "precision": 0.10221844293272847,
+          "precisionMicro": 0.10192307692307692,
+          "mrr": 0.6807634164777023,
+          "ndcg": 0.7192229726952581,
+          "questionCount": 105
+        }
+      ]
+    },
+    "selected": {
+      "name": "hybrid40-mix0.75-fusion0-protect5",
+      "selection": {
+        "dense_candidates": 40,
+        "context_mix": 0.75,
+        "fusion_weight": 0,
+        "protected": 5,
+        "neighbor_penalty": 0
+      },
+      "at5": {
+        "hitRate": 0.8642384105960265,
+        "evidenceRecall": 0.811092715231788,
+        "evidenceRecallMicro": 0.7244094488188977,
+        "allEvidenceRecall": 0.7649006622516556,
+        "precision": 0.18278145695364306,
+        "precisionMicro": 0.1827814569536424,
+        "mrr": 0.6637969094922738,
+        "ndcg": 0.6836236223123113,
+        "questionCount": 302
+      },
+      "at10": {
+        "hitRate": 0.9139072847682119,
+        "evidenceRecall": 0.8722958057395144,
+        "evidenceRecallMicro": 0.7926509186351706,
+        "allEvidenceRecall": 0.8344370860927153,
+        "precision": 0.10000000000000044,
+        "precisionMicro": 0.1,
+        "mrr": 0.6701487438242405,
+        "ndcg": 0.7049065110946166,
+        "questionCount": 302
+      },
+      "perCategory": {
+        "adversarial": {
+          "questionCount": 71,
+          "hitAt10": 0.971830985915493,
+          "evidenceRecallAt10": 0.971830985915493,
+          "allEvidenceRecallAt10": 0.971830985915493,
+          "precisionAt10": 0.0999999999999999,
+          "mrr": 0.6798848647440198,
+          "ndcgAt10": 0.7496031081910239
+        },
+        "multi_hop": {
+          "questionCount": 43,
+          "hitAt10": 0.7441860465116279,
+          "evidenceRecallAt10": 0.5100775193798449,
+          "allEvidenceRecallAt10": 0.3023255813953488,
+          "precisionAt10": 0.11627906976744189,
+          "mrr": 0.46537467700258384,
+          "ndcgAt10": 0.4001522685662251
+        },
+        "open_domain": {
+          "questionCount": 11,
+          "hitAt10": 0.7272727272727273,
+          "evidenceRecallAt10": 0.5454545454545454,
+          "allEvidenceRecallAt10": 0.36363636363636365,
+          "precisionAt10": 0.0909090909090909,
+          "mrr": 0.3791486291486292,
+          "ndcgAt10": 0.34405882582393627
+        },
+        "single_hop": {
+          "questionCount": 114,
+          "hitAt10": 0.9210526315789473,
+          "evidenceRecallAt10": 0.9166666666666666,
+          "allEvidenceRecallAt10": 0.9122807017543859,
+          "precisionAt10": 0.09561403508771911,
+          "mrr": 0.6748363965469228,
+          "ndcgAt10": 0.7320292265610219
+        },
+        "temporal": {
+          "questionCount": 63,
+          "hitAt10": 0.9841269841269841,
+          "evidenceRecallAt10": 0.9841269841269841,
+          "allEvidenceRecallAt10": 0.9841269841269841,
+          "precisionAt10": 0.09841269841269831,
+          "mrr": 0.8412698412698414,
+          "ndcgAt10": 0.8764669715657819
+        }
+      },
+      "latency": {
+        "p50": 0,
+        "p95": 0,
+        "mean": 0
+      },
+      "perConversation": [
+        {
+          "hitRate": 0.9187817258883249,
+          "evidenceRecall": 0.866751269035533,
+          "evidenceRecallMicro": 0.784,
+          "allEvidenceRecall": 0.817258883248731,
+          "precision": 0.0994923857868021,
+          "precisionMicro": 0.09949238578680203,
+          "mrr": 0.6655547498187091,
+          "ndcg": 0.6962072575929987,
+          "questionCount": 197
+        },
+        {
+          "hitRate": 0.9047619047619048,
+          "evidenceRecall": 0.8826984126984128,
+          "evidenceRecallMicro": 0.8091603053435115,
+          "allEvidenceRecall": 0.8666666666666667,
+          "precision": 0.10095238095238078,
+          "precisionMicro": 0.10095238095238095,
+          "mrr": 0.6787679516250946,
+          "ndcg": 0.7212279676643191,
+          "questionCount": 105
+        }
+      ]
+    },
+    "paired": {
+      "name": "hybrid40-mix0.75-fusion0-protect5",
+      "counts": {
+        "hitTied": 290,
+        "allTied": 288,
+        "hitImproved": 8,
+        "allImproved": 9,
+        "allLost": 5,
+        "hitLost": 4
+      },
+      "detailsPath": "development/hybrid-protected/selected-development-paired.json"
+    }
+  },
+  "developmentSearch": {
+    "newConfigurations": 28,
+    "cachedLexicalConfigurations": 12,
+    "freshHybridConfigurations": 8,
+    "tailProtectionConfigurations": 8,
+    "previousProjectConfigurations": 213,
+    "previousConversation0ScreenConfigurations": 9
+  },
+  "baselineParity": {
+    "freshIndependentQuestions": 304,
+    "allRankingsMatched": true,
+    "receipt": "development/hybrid-fresh/completion.json"
+  },
+  "models": {
+    "reranker": {
+      "repository": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "files": {
+        "rerank.onnx": {
+          "source": "onnx/model_qint8_avx512.onnx",
+          "bytes": 23200716,
+          "sha256": "3573b6b9593cb2f75987a31815d409ca3dd8808629118fd20451bb1a5d90cec7"
+        },
+        "tokenizer.json": {
+          "source": "tokenizer.json",
+          "bytes": 711396,
+          "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"
+        },
+        "config.json": {
+          "source": "config.json",
+          "bytes": 794,
+          "sha256": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc"
+        }
+      }
+    },
+    "embedding": {
+      "repository": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+      "revision": "e8f8c211226b894fcb81acc59f3b34ba3efd5f42",
+      "files": [
+        {
+          "path": "onnx/model_quint8_avx2.onnx",
+          "bytes": 118453870,
+          "sha256": "98a01d88b7de996cdea58c32ca71208c09968d143798814b2ea09d3439dc334f"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 9081518,
+          "sha256": "2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8"
+        }
+      ],
+      "dimensions": 384,
+      "max_sequence_tokens": 128,
+      "overlap_tokens": 32,
+      "pooling": "attention-mask mean pooling followed by L2 normalization",
+      "semantic_version": 1
+    }
+  },
+  "sourceHashes": {
+    "benchmarks/dialogue_multihop.py": "0385c06c754f4e2adc8ebee5b3e8c3c2ae60d228f3cffcdce0ef24eb8ff427cf",
+    "benchmarks/dialogue_retrieval.py": "eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+    "benchmarks/reports/round3-20261210/dialogue-neural/baseline.py": "eb10b22c96365ff8d3b52481e1ab78955ea598e355aa5072cb581458d5fc3cda",
+    "benchmarks/reports/round3-20261210/dialogue-neural/neural_dialogue.py": "399f515d60da01aa63e82671a2e0088847ba7fee3860b2f74a52e5b279ef8939",
+    "benchmarks/reports/round3-20261210/dialogue-neural/rerank.py": "9313d79dfe10fef5f42882874d5ae5d9a2a761c2cc2bec1890bb9abcbf3d1718",
+    "benchmarks/reports/round4-20261211/dialogue/search_worker.py": "3a553f57b9730b3649431b610adf6678cee0177f013563caf579946e838c81bb",
+    "benchmarks/reports/round4-20261211/dialogue/replay_hybrid.mjs": "9d080e9cf02f46bdaf56be0a9ef058e74baf9bbce7b9dc153eb36601de9103d5",
+    "benchmarks/reports/round4-20261211/dialogue/aggregate_hybrid.mjs": "b5297fea72cc7bed98238d8cf0dd40e48b77c4376d1c122184ef3279242bee54"
+  },
+  "coreSourceHashes": {
+    "__init__.py": "aa31fe48ed04c8878e13536813d1f3332a0e07203c2568f90ffaefea7ba14738",
+    "__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+    "_native.c": "e0189243908da1035181911244301083877f44502064f8435ff3ce6363f88aad",
+    "_native_excerpt.h": "973e1c0490b2287e117c9b67b2b27f39105996b27e11317085226e1da0d5dab2",
+    "_native_lexical.h": "9e97f50d818cbdd8db61462e1f5d5b73ba82a871815d92a1403a64855d62913f",
+    "_native_rank.h": "6f21ef972190dc65545e0b9109ab6b529881fbe1e8be3acb198441c95a1f320c",
+    "_native_segmentation.h": "c0360b03583067e53509b822c34ec544d4dd4c218e9d1a2638df7a1803c503e6",
+    "_native_source.h": "ff0fba96f09dfe103887b564e68f987b3840431c2d569558f204e29ec1c1bc5e",
+    "_text_backend.py": "b8268cbc11d49be34fa83e1c8d7a46b481f2caf159ab7f4425f8198e76063b45",
+    "aml.py": "15b8be5df14904be80772cc2825f57dc7732bb77437ff375ce7235b6fe83c8af",
+    "cli.py": "5c7e8d571d0fd641d142dec00f73ed8fd7d2e224515e673beecfc018b8f53947",
+    "clients.py": "b1329fb564acc79a14e2d281bae0687224d63323ac129aa602899a4d0f0b576c",
+    "context_budget.py": "cab5bb22c729a56ab7a0b8464beabe0f619bbcc9219c22246c47367a2b2014d9",
+    "directory.py": "019d1b06482c2287cc5f192d44d2a379753f83910a1945dd3ad77834bbfb9e6d",
+    "evidence_pack.py": "bed65c5356196e980765f6fc5ed3a69bffd05c089a3134bdce1efdde5f6f6fdf",
+    "evidence_pack_fast.py": "73787438f1e7956903b26acc6e3e33d82c3422056b24a1491df205b49d1bb3df",
+    "formats.py": "9b03524f6ae77aa1f0b73b4b74266da506421919135a6975ea692cac30eb48d1",
+    "importers.py": "aa5c0ab87f4727762f9e69af7cf2ea539f0c1ab73bf8f524714a2935356ffcc8",
+    "integration.py": "ea0447b2e04c266b3a269315f1c11c4b2d9fba14eb9e2702cd7368413df301ff",
+    "maintenance.py": "a9fb2d53b2afc7fcf8347750118b6f581dbdd80dbb270f1808daa14af73ba7ba",
+    "mcp_server.py": "e438d4769fda40a993580324ff695cdddade2c881a5cb1db05b17687e6ced8c4",
+    "paths.py": "d7865c48e2c09eca14c00b20efd306f591d3876fa5c19ba39c2716eb09be7137",
+    "precision_recall.py": "3a4851fb2f6a2b6f005ca0584966b0299c479f2b62ef62e8f347299d88af2209",
+    "scope.py": "58eeaf7257b65275550507582ee25a62aaf19734bceb6f6cc253cf4febb60f2c",
+    "segmentation.py": "4eb0eb70fc3a0751a511811fcf54a147e78a427d93a719cda060cc01c0aa6f8b",
+    "semantic.py": "76aaaf40144146c5b3e6c542c1a3dedcad1a19f78d654da613dc085586bec6fd",
+    "service.py": "2ab8da2433fb3573547f8c16fb0fccaa0493da5ba001d18d74b5da3622cc0c3a",
+    "store.py": "7e8157f651204fcbad01e28fb968d8bb22957b8c578189bb36ce4ac981aba8a1",
+    "sync.py": "bd149afe6bb93594cfb64bcfd908eb358fb31b3e2c0ca741edac72d705b64372",
+    "text.py": "b27b2a4992d1530736b502f00d80b6c442ccaca534b16c1eb6a750e31436b6c7",
+    "token_budget.py": "910de5a73eecbf3b6ebde521c2a274f3d31ba251a90f12a46abd3e0f3d2dbfce",
+    "web.py": "dc3be1b8dda2f46c6dc8312e64e4b7f9c1a1cc2fca15bbba639c71c8d04f34d1"
+  },
+  "runtimePins": {
+    "python": "3.12",
+    "onnxruntime": "1.24.3",
+    "tokenizers": "0.22.2",
+    "numpy": "2.4.3",
+    "node": "24",
+    "crossEncoderThreads": 2,
+    "semanticThreads": 1
+  },
+  "promotionGate": "Reject if any full-corpus Hit@10, macro evidence recall@10, or all-evidence recall@10 regresses against the fresh preserved baseline40 trace. Report losses, exposed2\u20139 subset, category changes, and added runtime/model costs. Repeat only after one complete source-audited run passes.",
+  "fullQualityMode": "Optional5conversation-pair shards constitute one trial, not five. Baseline latency is unmeasured/null in shared-quality mode; candidate search latency is measured. No comparative latency claim from a shared-quality full run.",
+  "artifacts": {
+    "development/cached-lexical/provenance.json": {
+      "sha256": "d42e635de1dbc20013c36b3d26198945c4be94bdf13419d43e87e63dfc09d0d1",
+      "bytes": 3639,
+      "uncompressedSha256": "d42e635de1dbc20013c36b3d26198945c4be94bdf13419d43e87e63dfc09d0d1"
+    },
+    "development/cached-lexical/scores.json": {
+      "sha256": "647cd8846c35f71174438518af4ed182f99fbbd1fe4aa636a2b1328376eed797",
+      "bytes": 44978,
+      "uncompressedSha256": "647cd8846c35f71174438518af4ed182f99fbbd1fe4aa636a2b1328376eed797"
+    },
+    "development/cached-lexical/ranks.json.gz": {
+      "sha256": "28fb911349f4864b5df0d8297f477d2e2a72671da3242a65380b62cbd52f408a",
+      "bytes": 13308,
+      "uncompressedSha256": "6f8df19c4ede90ef0585a837b6ad09f4e4d8071813c89085e0c17f123dc75531"
+    },
+    "development/hybrid-fresh/provenance.json": {
+      "sha256": "fe7e3973fed72b8d545b9405a16ea4cde9cdeff2330c527c3e36c05b5aabcdcb",
+      "bytes": 4488,
+      "uncompressedSha256": "fe7e3973fed72b8d545b9405a16ea4cde9cdeff2330c527c3e36c05b5aabcdcb"
+    },
+    "development/hybrid-fresh/scores.json": {
+      "sha256": "00cb6b8aa299438b58701bd3cf32e62d5411acac0c60def92a9bb8efc234000c",
+      "bytes": 30981,
+      "uncompressedSha256": "00cb6b8aa299438b58701bd3cf32e62d5411acac0c60def92a9bb8efc234000c"
+    },
+    "development/hybrid-fresh/completion.json": {
+      "sha256": "ec9825c3980ff7d0e1f2964bbdfec1c1b9cec9d24d7947894695c8cac936e087",
+      "bytes": 116,
+      "uncompressedSha256": "ec9825c3980ff7d0e1f2964bbdfec1c1b9cec9d24d7947894695c8cac936e087"
+    },
+    "development/hybrid-fresh/features.json.gz": {
+      "sha256": "bac773505782790f5bc97458c22f63169b06d0b7eb1f069bb8e42c741d6e687c",
+      "bytes": 530122,
+      "uncompressedSha256": "024fb6163c931dbf8923c8e3521645f394ea5deced3cfd0cbd05c6cc8a4c369c"
+    },
+    "development/hybrid-fresh/timings.json.gz": {
+      "sha256": "1bfbc0738763925115f71fade9070d5f86b85f1b69442b51330160606bd97d10",
+      "bytes": 6731,
+      "uncompressedSha256": "9743f68eb9e4ae609b5e5d313bb1d639611db98481b0ff0b1fd4e58311b4a13c"
+    },
+    "development/hybrid-fresh/ranks.json.gz": {
+      "sha256": "cf5f333d3f997b121cbfc3c68f33be138358ac6037540eacb5631da8a6c852b8",
+      "bytes": 30948,
+      "uncompressedSha256": "e1f52f6115529450374e6ca5d9a51bffa00a73aa759f463b44cf994a214cbfc5"
+    },
+    "development/hybrid-protected/provenance.json": {
+      "sha256": "17afaff8e5eedd084eda37d07260ab0e735c97ddc05e56ffab759915dba87348",
+      "bytes": 2388,
+      "uncompressedSha256": "17afaff8e5eedd084eda37d07260ab0e735c97ddc05e56ffab759915dba87348"
+    },
+    "development/hybrid-protected/scores.json": {
+      "sha256": "ca7e224e38e3d99a2a4bb209f105bcd86ff004beedf24c0dc8491c54e0c74062",
+      "bytes": 31040,
+      "uncompressedSha256": "ca7e224e38e3d99a2a4bb209f105bcd86ff004beedf24c0dc8491c54e0c74062"
+    },
+    "development/hybrid-protected/selected-development-paired.json": {
+      "sha256": "136f87a8e3bbc99b2242d817512492043b8a9a73c9c8ca0310c7612cf13959b0",
+      "bytes": 2029,
+      "uncompressedSha256": "136f87a8e3bbc99b2242d817512492043b8a9a73c9c8ca0310c7612cf13959b0"
+    },
+    "development/hybrid-protected/ranks.json.gz": {
+      "sha256": "b721fe3f55456e20f5137d109996cef108341303c410ef0e4c295e39a4f05669",
+      "bytes": 21418,
+      "uncompressedSha256": "ede9f7d73d9387d2ae4ea65432c9160fa1a918ea688ed20e4fbda7b9eed7dcb1"
+    }
+  }
+}

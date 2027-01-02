@@ -1,0 +1,151 @@
+{
+  "status": "PASS",
+  "fresh_inference": false,
+  "source_commit": "6be63f38383aa838123ed2aa58f30be96070b1bc",
+  "index_sha256": "fad7200bade251d56473d5d37056721d41fec2b03d55422db913ae0857e72206",
+  "passed": 33,
+  "original_files": 399,
+  "original_bytes": 21613631,
+  "checks": [
+    {
+      "name": "all 399 original files equal their committed Git blobs",
+      "passed": true
+    },
+    {
+      "name": "existing destination preserved",
+      "passed": true
+    },
+    {
+      "name": "output inside source checkout",
+      "passed": true
+    },
+    {
+      "name": "symlinked output parent",
+      "passed": true
+    },
+    {
+      "name": "dangling output symlink",
+      "passed": true
+    },
+    {
+      "name": "output aliases --source",
+      "passed": true
+    },
+    {
+      "name": "output aliases --input-cache",
+      "passed": true
+    },
+    {
+      "name": "output aliases --model-root",
+      "passed": true
+    },
+    {
+      "name": "archive traversal",
+      "passed": true
+    },
+    {
+      "name": "archive symlink",
+      "passed": true
+    },
+    {
+      "name": "archive hardlink",
+      "passed": true
+    },
+    {
+      "name": "duplicate archive member",
+      "passed": true
+    },
+    {
+      "name": "missing archive member",
+      "passed": true
+    },
+    {
+      "name": "archive content corruption",
+      "passed": true
+    },
+    {
+      "name": "file and directory collision in inventory",
+      "passed": true
+    },
+    {
+      "name": "corrupt real payload rejected before any output",
+      "passed": true
+    },
+    {
+      "name": "direct wrapper preserves arguments, cwd and all sibling bundles",
+      "passed": true
+    },
+    {
+      "name": "symlink wrapper preserves arguments, cwd and all sibling bundles",
+      "passed": true
+    },
+    {
+      "name": "actual original ConvoMem bootstrap --help loads pinned sibling helpers",
+      "passed": true
+    },
+    {
+      "name": "all public launcher modes preserved, including direct neural execution",
+      "passed": true
+    },
+    {
+      "name": "prepared LongMemEval-S replay restores exact originals and preserves argv/cwd",
+      "passed": true
+    },
+    {
+      "name": "prepared replay rejects output under original checkout before any restore/write",
+      "passed": true
+    },
+    {
+      "name": "prepared replay rejects original checkout symlink output with zero snapshots",
+      "passed": true
+    },
+    {
+      "name": "other positional reproduction outputs retain original checkout isolation",
+      "passed": true
+    },
+    {
+      "name": "all named write arguments reject checkout writes, including equals/abbreviations",
+      "passed": true
+    },
+    {
+      "name": "read-only checkout inputs remain allowed with fresh external work/output",
+      "passed": true
+    },
+    {
+      "name": "prepared replay selects LME_PYTHON with no usable default python3",
+      "passed": true
+    },
+    {
+      "name": "explicit restoration interpreter overrides prepared LME_PYTHON",
+      "passed": true
+    },
+    {
+      "name": "actual prepared replay verifies all frozen harness and 32 native core sources",
+      "passed": true
+    },
+    {
+      "name": "read-only checkout parent falls back outside source and requested output",
+      "passed": true
+    },
+    {
+      "name": "unwritable explicit parent fails without silently choosing another destination",
+      "passed": true
+    },
+    {
+      "name": "temporary fallback inside source checkout is rejected before snapshot creation",
+      "passed": true
+    },
+    {
+      "name": "original compact artifacts remain unchanged after all controls",
+      "passed": true
+    }
+  ],
+  "full_report": {
+    "path": "packaging-verification.full.json.gz",
+    "bytes": 2735,
+    "sha256": "eaaadec6940561fc3d8c31f9c2d4c522fdcc2d02f1454a8b5e8261871ae99317",
+    "raw_bytes": 27165,
+    "raw_sha256": "e5800edf57436d37baed8f11d719097695eae097c7e3136ad78b225b630cfebf"
+  },
+  "original82d7_report_preserved": "pre-index-gzip-packaging-verification.json.gz"
+}
