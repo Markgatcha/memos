@@ -4,19 +4,8 @@ from memos.server.main import _BRIDGE_SCRIPT, _native_binding_present, app
 
 
 def _registered_paths() -> set[str]:
-    """Paths from plain routes and FastAPI's included-router wrapper."""
-    paths: set[str] = set()
-    for route in app.routes:
-        path = getattr(route, "path", None)
-        if path:
-            paths.add(path)
-        candidates = getattr(route, "effective_candidates", None)
-        if callable(candidates):
-            for candidate in candidates():
-                candidate_path = getattr(candidate, "path", None)
-                if candidate_path:
-                    paths.add(candidate_path)
-    return paths
+    """Registered API paths, independent of FastAPI's route-wrapper internals."""
+    return set(app.openapi().get("paths", {}))
 
 
 def test_new_agent_routes_are_registered() -> None:
